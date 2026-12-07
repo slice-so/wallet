@@ -403,3 +403,7 @@ bun run test
 `bun run test` runs the unit and integration test suite.
 
 For real two-chain contract tests (Anvil chain IDs `10` and `8453`, seeded with `SeedKernel.s.sol`), run `bun run test:e2e:account-changes`. It exercises recovery by recovery code, by two wallet guardians, across guardian generations, and request cancellation across chains. Each run isolates ports (`--port 0`), temporary Foundry output/cache directories, and PID/start-time-tracked teardown (`scripts/lib/local-chain-run.sh`). Requires Foundry (`anvil`, `forge`, `cast`), Bun, `jq`, installed contract dependencies (`forge soldeer install` in `packages/contracts`), and `SEED_KERNEL_SOURCE_RPC` (any Base RPC URL) or `SLICEGLOBAL_INTERNAL_ALCHEMY_ID` in `.env` so seeding can copy EntryPoint and the P-256 verifiers from Base.
+
+## License
+
+[MIT](./LICENSE-MIT) OR [Apache-2.0](./LICENSE-APACHE), at your option. The prebuilt `lean-sphincs/signer.wasm` is leanVM's, under its [MIT license](./lean-sphincs/LICENSE-MIT).

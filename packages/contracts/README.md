@@ -273,4 +273,4 @@ No independent security firm has audited these contracts yet. Internal reviews s
 
 ## License
 
-This Solidity project is licensed under the [MIT License](./LICENSE). The TypeScript package (`@slicekit/wallet`) is dual-licensed `MIT OR Apache-2.0`.
+[MIT](./LICENSE). The Kernel sources vendored in `src/kernel-v3/` keep their own license headers.

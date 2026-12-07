@@ -30,3 +30,7 @@ Requires Lean ([elan](https://github.com/leanprover/elan)) and Foundry:
 ./check-all.sh                                   # bytecode pin, forbidden terms, proofs, axioms, vectors
 lean_sphincs_verifier/check-contract.sh          # bytecode pin only (seconds, no Lean required)
 ```
+
+## License
+
+MIT OR Apache-2.0, at your option.
