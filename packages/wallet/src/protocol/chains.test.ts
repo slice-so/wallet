@@ -207,13 +207,11 @@ describe("Slice Wallet chain manifest", () => {
         if (!(name in awaitingDeployment))
           expect(contract.runtimeCodeHash).not.toBeNull()
       }
-      // The co-signed session signer and store management's hook run on
-      // Base alone.
+      // The co-signed session signer awaits its deployment everywhere, and
+      // store management's hook runs on Base alone.
       expect(contracts.cosignedSessionSigner).toEqual({
-        address: "0xc1b090731D952F8a457A630d209011dF95496bA1",
-        runtimeCodeHash: onBase
-          ? "0xfd28a34ee0fcc1913c66ba27b4bbaf0fa9e1c825c2312f4037b516b32f62e7ed"
-          : null
+        address: "0xf357D7b81AC71cE741FCed155C4713558A580E83",
+        runtimeCodeHash: null
       })
       expect(contracts.slicerRegistryHook).toEqual({
         address: "0xaf2D796b4F8FC40d1c7B3F725904CF480E1D2e16",

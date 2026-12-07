@@ -142,7 +142,7 @@ const canonicalContracts = {
     address: "0xD7D40810CD4AB04349eFC235b5513010EFF3F2d8"
   },
   cosignedSessionSigner: {
-    address: "0xc1b090731D952F8a457A630d209011dF95496bA1"
+    address: "0xf357D7b81AC71cE741FCed155C4713558A580E83"
   },
   grantSignaturePolicy: {
     address: "0xa2FF6eAeBC7d9A148041d28522868D3543e9e37B"
@@ -530,8 +530,7 @@ const deployments = [
         "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
-      cosignedSessionSigner:
-        "0xfd28a34ee0fcc1913c66ba27b4bbaf0fa9e1c825c2312f4037b516b32f62e7ed",
+      cosignedSessionSigner: null,
       grantSignaturePolicy:
         "0x838fb2015ba09542f4e292824720b58c77a1b4114154533a60f85ce928cd455b",
       p256KeyVerifier:
