@@ -1,12 +1,16 @@
 import {
+  type BundlerRpcSchema,
   type Chain,
   type Client,
+  type Hash,
   http,
   type JsonRpcAccount,
   type LocalAccount,
   type Transport
 } from "viem"
 import {
+  type BundlerActions,
+  type BundlerClient,
   createBundlerClient,
   type SmartAccount,
   type UserOperation
@@ -19,6 +23,19 @@ import { createSliceWalletUserOperationFees } from "../protocol/execution/utils/
 import { SliceWalletPrefundError } from "../protocol/prefundError"
 import type { SliceWalletRequestPaymasterService } from "../types/bundler"
 
+type SliceWalletBundlerClient = BundlerClient<
+  Transport,
+  Chain,
+  SmartAccount,
+  Client<
+    Transport,
+    Chain | undefined,
+    JsonRpcAccount | LocalAccount | undefined
+  >
+>
+
+// The return type is written out so declarations name viem's client types
+// instead of expanding every bundler action.
 export const createSliceWalletAccountBundler = ({
   account,
   accountPaysFees = false,
@@ -48,7 +65,22 @@ export const createSliceWalletAccountBundler = ({
   fetchSponsorshipRequest?: (request: Request) => Promise<Response>
   paymasterService?: SliceWalletRequestPaymasterService
   transportForUrl?: (url: string) => Transport
-}) => {
+}): Client<
+  Transport,
+  Chain,
+  SmartAccount,
+  BundlerRpcSchema,
+  {
+    prepareUserOperation: (
+      parameters: Parameters<
+        SliceWalletBundlerClient["prepareUserOperation"]
+      >[0]
+    ) => Promise<UserOperation<"0.9">>
+    sendUserOperation: (
+      parameters: Parameters<SliceWalletBundlerClient["sendUserOperation"]>[0]
+    ) => Promise<Hash>
+  } & BundlerActions<SmartAccount>
+> => {
   if (account.entryPoint.version !== "0.9")
     throw new Error("Slice wallet preparation requires EntryPoint 0.9.")
   // Slice ID's own paymaster, when the request names none of its own.
@@ -88,7 +120,7 @@ export const createSliceWalletAccountBundler = ({
   // (`withSliceIdSponsorship`); an app's own paymaster is used as named,
   // unless the account pays what it doesn't.
   const sponsoredWherePossible = <Result>(
-    run: (client: typeof bundler) => Promise<Result>
+    run: (client: SliceWalletBundlerClient) => Promise<Result>
   ) =>
     paymasterService?.url !== undefined && !accountPaysFees
       ? run(bundler)
@@ -104,7 +136,9 @@ export const createSliceWalletAccountBundler = ({
         })
   return bundler.extend(() => ({
     prepareUserOperation: async (
-      parameters: Parameters<typeof bundler.prepareUserOperation>[0]
+      parameters: Parameters<
+        SliceWalletBundlerClient["prepareUserOperation"]
+      >[0]
     ) =>
       normalizeSliceWalletUserOperation(
         (await sponsoredWherePossible((target) =>
@@ -112,7 +146,7 @@ export const createSliceWalletAccountBundler = ({
         )) as UserOperation<"0.9">
       ),
     sendUserOperation: (
-      parameters: Parameters<typeof bundler.sendUserOperation>[0]
+      parameters: Parameters<SliceWalletBundlerClient["sendUserOperation"]>[0]
     ) =>
       sponsoredWherePossible((target) => target.sendUserOperation(parameters))
   }))

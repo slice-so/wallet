@@ -1,15 +1,16 @@
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
+import type { SliceWalletEntryPoint } from "../types/deploymentProfile"
 
 export const kernelVersion = "0.4.0" as const
 
 export const kernelDummyEcdsaSignature =
   "0xfffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c" as const
 
-export const kernelEntryPoint = {
+export const kernelEntryPoint: SliceWalletEntryPoint = {
   abi: entryPoint09Abi,
   address: entryPoint09Address,
   version: "0.9"
-} as const
+}
 
 export const kernelModuleType = {
   executor: 2n,

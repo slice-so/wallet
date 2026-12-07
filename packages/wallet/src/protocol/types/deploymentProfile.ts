@@ -1,4 +1,5 @@
 import type { Address, Hex } from "viem"
+import type { entryPoint09Abi } from "viem/account-abstraction"
 import type { SliceWalletContractDeployments } from "./chains"
 
 export type SliceWalletDeploymentProfileId = "slice-kernel-v4-ep09-r1"
@@ -50,4 +51,14 @@ export type SliceWalletDeploymentProfile = {
   readonly id: SliceWalletDeploymentProfileId
   readonly kernelVersion: "0.4.0"
   readonly proxyRuntimeCodeHash: Hex
+}
+
+/**
+ * EntryPoint v0.9 at a chain's address. Typed by name, so declarations
+ * reference viem's ABI instead of writing it out.
+ */
+export type SliceWalletEntryPoint = {
+  readonly abi: typeof entryPoint09Abi
+  readonly address: Address
+  readonly version: "0.9"
 }

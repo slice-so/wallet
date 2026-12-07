@@ -1,6 +1,7 @@
 import { entryPoint09Abi } from "viem/account-abstraction"
 import { getSliceWalletChainPolicy } from "./chains"
 import { sliceWalletCurrentDeploymentProfileId } from "./kernel/deploymentProfiles"
+import type { SliceWalletEntryPoint } from "./types/deploymentProfile"
 
 /**
  * The latest end a grant may have: the last second of year 9999, the last
@@ -24,11 +25,11 @@ export const sliceWalletPermit2Address =
 export const sliceWalletKernelVersion =
   baseManifest.contracts.kernelImplementation.version
 export { sliceWalletCurrentDeploymentProfileId }
-export const sliceWalletEntryPoint = {
+export const sliceWalletEntryPoint: SliceWalletEntryPoint = {
   abi: entryPoint09Abi,
   address: baseManifest.contracts.entryPoint.address,
   version: baseManifest.contracts.entryPoint.version
-} as const
+}
 
 // Deployed root-account simulation must pass through EntryPoint so Kernel can
 // establish its transient validation context before executing the call.

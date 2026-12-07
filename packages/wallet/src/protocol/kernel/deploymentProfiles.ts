@@ -5,7 +5,8 @@ import {
 } from "../chains"
 import type {
   SliceWalletDeploymentProfile,
-  SliceWalletDeploymentProfileId
+  SliceWalletDeploymentProfileId,
+  SliceWalletEntryPoint
 } from "../types/deploymentProfile"
 
 export const sliceWalletKernelV4Ep09R1DeploymentProfileId =
@@ -99,12 +100,13 @@ export const resolveSliceWalletDeployment = ({
     sliceWalletDevelopmentChainIds.includes(
       chainId as (typeof sliceWalletDevelopmentChainIds)[number]
     )
+  const entryPointContract: SliceWalletEntryPoint = {
+    abi: entryPoint09Abi,
+    address: entryPoint.address,
+    version: entryPoint.version
+  }
   return {
-    entryPoint: {
-      abi: entryPoint09Abi,
-      address: entryPoint.address,
-      version: entryPoint.version
-    },
+    entryPoint: entryPointContract,
     erc6492BootstrapFactory: deployed(erc6492BootstrapFactory)
       ? erc6492BootstrapFactory.address
       : undefined,
