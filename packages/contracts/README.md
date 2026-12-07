@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Not for production use yet.** These contracts have not been independently audited, and their addresses change with every revision. Do not hold funds in accounts that rely on them until an audited release.
 
-The onchain layer of Slice Wallet: Slice-owned Kernel v4 modules, ERC-7913 key verifiers, the revocation registry and ERC-8395 grant verifier, vendored upstream contracts, deployment manifests, and Foundry tests/scripts. `@slicekit/wallet` generates its chain manifests from [`deployments/addresses.json`](./deployments/addresses.json); see [`packages/wallet/README.md`](../wallet/README.md) for SDK usage.
+The onchain layer of Slice Wallet: Slice-owned Kernel v4 modules, ERC-7913 key verifiers, the revocation registry and ERC-8395 grant verifier, vendored upstream contracts, deployment manifests, and Foundry tests/scripts. `@slicekit/wallet` generates its chain manifests from [`deployments/addresses.json`](./deployments/addresses.json); see [`packages/wallet/REFERENCE.md`](../wallet/REFERENCE.md) for SDK usage.
 
 ## Architecture
 
