@@ -107,12 +107,15 @@ export const hasVerifiedGenericAuthorityDeployment = (
   hasRuntime(deployment, "rateLimitPolicy") &&
   hasRuntime(deployment, "denySignaturePolicy")
 
+// Checkout and store-management keys are leanSPHINCS keys: they sign through
+// LeanSphincsVerifier, so a chain without it takes none.
 export const hasVerifiedCheckoutAuthorityDeployment = (
   deployment: AdmissionEvidence,
   sliceStaker: SliceStakerAdmissionRequirement
 ) =>
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
-  hasRuntime(deployment, "cosignedSessionSigner")
+  hasRuntime(deployment, "cosignedSessionSigner") &&
+  hasRuntime(deployment, "leanSphincsVerifier")
 
 export const hasVerifiedManagementAuthorityDeployment = (
   deployment: AdmissionEvidence,
@@ -120,4 +123,5 @@ export const hasVerifiedManagementAuthorityDeployment = (
 ) =>
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
   hasRuntime(deployment, "cosignedSessionSigner") &&
+  hasRuntime(deployment, "leanSphincsVerifier") &&
   hasRuntime(deployment, "slicerRegistryHook")
