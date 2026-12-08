@@ -68,7 +68,6 @@ const callData = (buyer: Address = account) =>
     }
   ])
 const signer = createSliceWalletCosignedSigner({
-  appOrigin: "https://id.slice.so",
   privateKey: key.privateKey,
   session,
   now: () => now
@@ -148,7 +147,6 @@ describe("shared browser and hosted checkout signer", () => {
       )
     ).rejects.toThrow()
     const future = createSliceWalletCosignedSigner({
-      appOrigin: "https://id.slice.so",
       privateKey: key.privateKey,
       session,
       now: () => now - 2
@@ -160,7 +158,6 @@ describe("shared browser and hosted checkout signer", () => {
   it("opens the session strictly after validAfter, as EntryPoint v0.9 does", async () => {
     const at = (timestamp: number) =>
       createSliceWalletCosignedSigner({
-        appOrigin: "https://id.slice.so",
         privateKey: key.privateKey,
         session,
         now: () => timestamp
@@ -197,7 +194,6 @@ describe("shared browser and hosted store-management signer", () => {
     publicKey: key.publicKey
   })
   const managementSigner = createSliceWalletCosignedSigner({
-    appOrigin: "https://id.slice.so",
     privateKey: key.privateKey,
     session: management,
     now: () => now
@@ -301,7 +297,6 @@ describe("shared browser and hosted store-management signer", () => {
     // A minute before the key ends: the proposal ends before the key does,
     // as Slice's co-signer takes it.
     const ending = createSliceWalletCosignedSigner({
-      appOrigin: "https://id.slice.so",
       privateKey: key.privateKey,
       session: management,
       now: () => management.expiresAt - 60
@@ -331,7 +326,6 @@ describe("shared browser and hosted store-management signer", () => {
       })
     )
     const ended = createSliceWalletCosignedSigner({
-      appOrigin: "https://id.slice.so",
       privateKey: key.privateKey,
       session: management,
       now: () => management.expiresAt
@@ -384,7 +378,6 @@ describe("shared browser and hosted store-management signer", () => {
       signerId: appKey.signerId
     }
     const genericSigner = createSliceWalletCosignedSigner({
-      appOrigin: "https://id.slice.so",
       privateKey: key.privateKey,
       session: generic,
       now: () => now

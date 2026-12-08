@@ -6,7 +6,6 @@ import { sliceWalletEntryPoint } from "./protocol/constants"
 import { getSliceWalletAccountPaidMaxFee } from "./protocol/execution/chainPolicy"
 import { validateSliceWalletCheckoutSessionCalls } from "./protocol/execution/commerce/checkout"
 import { sliceWalletManagementCoSignValiditySec } from "./protocol/execution/session"
-import { hashSliceWalletCoSignRequest } from "./protocol/frame/messages"
 import {
   encodeSliceWalletSessionProposal,
   hashSliceWalletSessionProposal
@@ -58,7 +57,6 @@ const assertManagementCalls = (
  * proposal binds the most the operation charges the account.
  */
 export const createSliceWalletCosignedSigner = ({
-  appOrigin,
   privateKey,
   session,
   leanSphincs,
@@ -66,7 +64,6 @@ export const createSliceWalletCosignedSigner = ({
   decodeScopedCalls = decodeErc7579WalletCalls,
   validateCheckoutCalls = validateSliceWalletCheckoutSessionCalls
 }: {
-  appOrigin: string
   privateKey: Uint8Array
   session: SliceWalletFrameSession
   leanSphincs?: SliceWalletLeanSphincsOptions
@@ -185,27 +182,12 @@ export const createSliceWalletCosignedSigner = ({
         validUntil: params.validUntil
       }
       const proposalHash = hashSliceWalletSessionProposal(proposal)
-      const digest = hashSliceWalletCoSignRequest({
-        accountNonce: params.userOperation.nonce,
-        appOrigin: appOrigin,
-        challenge: params.challenge,
-        challengeExpiresAt: params.challengeExpiresAt,
-        challengeIssuedAt: params.challengeIssuedAt,
-        walletPermissionId: params.walletPermissionId,
-        proposalHash,
-        session: session,
-        userOperationHash,
-        validUntil: params.validUntil,
-        windowEndExclusive: params.windowEndExclusive,
-        windowId: params.windowId,
-        windowStart: params.windowStart
-      })
-      const proofSignature = await sign(hexToBytes(digest))
+      // The proposal is the whole request: Slice's co-signer checks this
+      // signature, the one the chain checks, as the key's proof.
       const signature = await sign(
         hexToBytes(encodeSliceWalletSessionProposal(proposal))
       )
       return {
-        proofSignature,
         proposalHash,
         signature,
         userOperationHash

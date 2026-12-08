@@ -270,7 +270,6 @@ export const formatSliceWalletExecutionGrantMessage = ({
   ].join("\n")
 }
 
-const coSignDomain = keccak256(stringToHex("Slice Wallet Checkout Co-sign v1"))
 const sessionRequestDomain = keccak256(
   stringToHex("Slice Wallet Execution Session Request v1")
 )
@@ -319,78 +318,6 @@ export const hashSliceWalletSessionRequest = ({
         session.permissionId,
         challenge,
         expiresAt
-      ]
-    )
-  )
-
-export const hashSliceWalletCoSignRequest = ({
-  accountNonce,
-  appOrigin,
-  challenge,
-  challengeExpiresAt,
-  challengeIssuedAt,
-  walletPermissionId,
-  proposalHash,
-  session,
-  userOperationHash,
-  validUntil,
-  windowEndExclusive,
-  windowId,
-  windowStart
-}: {
-  accountNonce: bigint
-  appOrigin: string
-  challenge: Hex
-  challengeExpiresAt: number
-  challengeIssuedAt: number
-  walletPermissionId: string
-  proposalHash: Hex
-  session: SliceWalletFrameSession
-  userOperationHash: Hex
-  validUntil: number
-  windowEndExclusive: number
-  windowId: string
-  windowStart: number
-}) =>
-  keccak256(
-    encodeAbiParameters(
-      [
-        { name: "domain", type: "bytes32" },
-        { name: "origin", type: "string" },
-        { name: "account", type: "address" },
-        { name: "chainId", type: "uint256" },
-        { name: "walletPermissionId", type: "string" },
-        { name: "signerId", type: "address" },
-        { name: "permissionId", type: "bytes4" },
-        { name: "userOperationHash", type: "bytes32" },
-        { name: "proposalHash", type: "bytes32" },
-        { name: "challenge", type: "bytes32" },
-        { name: "challengeIssuedAt", type: "uint48" },
-        { name: "challengeExpiresAt", type: "uint48" },
-        { name: "windowId", type: "string" },
-        { name: "windowStart", type: "uint48" },
-        { name: "windowEndExclusive", type: "uint48" },
-        { name: "validUntil", type: "uint48" },
-        { name: "accountNonce", type: "uint256" }
-      ],
-      [
-        coSignDomain,
-        new URL(appOrigin).origin,
-        session.account,
-        BigInt(session.chainId),
-        walletPermissionId,
-        session.signerId,
-        session.permissionId,
-        userOperationHash,
-        proposalHash,
-        challenge,
-        challengeIssuedAt,
-        challengeExpiresAt,
-        windowId,
-        windowStart,
-        windowEndExclusive,
-        validUntil,
-        accountNonce
       ]
     )
   )

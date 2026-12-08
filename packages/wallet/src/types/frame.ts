@@ -387,7 +387,6 @@ export type SliceWalletFrameResponse =
             signature: Hex
           }
         | {
-            proofSignature: Hex
             proposalHash: Hex
             signature: Hex
             userOperationHash: Hex

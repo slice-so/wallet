@@ -387,20 +387,12 @@ export const createSliceWalletPermissionAccount = async (
               }
             })
           )
-    if (
-      !("proofSignature" in result) ||
-      !("userOperationHash" in result) ||
-      !isHex(result.proofSignature) ||
-      !isHex(result.userOperationHash)
-    ) {
-      throw new Error(
-        "Slice wallet signer returned an incomplete co-sign proof."
-      )
-    }
+    if (!("userOperationHash" in result) || !isHex(result.userOperationHash))
+      throw new Error("Slice wallet signer returned an incomplete proposal.")
     const coSigned = await parameters.checkoutCoSigner.coSign({
       ...challenge,
       walletPermissionId: parameters.walletPermissionId,
-      proofSignature: result.proofSignature,
+      signature: result.signature,
       userOperation: unsigned
     })
     if (

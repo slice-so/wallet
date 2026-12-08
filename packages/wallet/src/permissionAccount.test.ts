@@ -336,7 +336,6 @@ describe("Kernel v4 permission lifecycle", () => {
           frameMethods.push(request.method)
           if (request.method === "signCoSignRequest") {
             return {
-              proofSignature: `0x${"88".repeat(64)}` as Hex,
               proposalHash,
               signature: `0x${"99".repeat(64)}` as Hex,
               userOperationHash
@@ -427,7 +426,8 @@ describe("Kernel v4 permission lifecycle", () => {
       expect(coSign).toHaveBeenCalledWith(
         expect.objectContaining({
           walletPermissionId: "permission-1",
-          proofSignature: `0x${"88".repeat(64)}`,
+          // The key's one signature: its proposal, which the chain checks too.
+          signature: `0x${"99".repeat(64)}`,
           userOperation: {
             callData: operation.callData,
             callGasLimit: operation.callGasLimit,
@@ -794,7 +794,6 @@ describe("Kernel v4 permission lifecycle", () => {
         signerId: key.signerId
       } satisfies SliceWalletFrameSession
       const signer = createSliceWalletCosignedSigner({
-        appOrigin: "https://id.slice.so",
         privateKey: key.privateKey,
         session
       })

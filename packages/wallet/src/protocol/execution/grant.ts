@@ -5,11 +5,9 @@ import {
 } from "../executionPermission"
 import {
   formatSliceWalletExecutionGrantMessage,
-  hashSliceWalletCoSignRequest,
   hashSliceWalletSessionRequest
 } from "../frame/messages"
 import { getSliceWalletSignerId } from "../ownerKey"
-import { hashSliceWalletSessionProposal } from "../p256Server"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
@@ -158,67 +156,6 @@ export const prepareSliceWalletExecutionGrant = ({
     }),
     serializedPolicy: serializeWalletPolicyDescriptor(policy),
     session
-  }
-}
-
-export const getSliceWalletExecutionCoSignProofHashes = ({
-  accountNonce,
-  appOrigin,
-  callData,
-  challenge,
-  challengeExpiresAt,
-  challengeIssuedAt,
-  maxAccountFee,
-  walletPermissionId,
-  session,
-  validUntil,
-  windowEndExclusive,
-  windowId,
-  windowStart,
-  userOperationHash
-}: {
-  accountNonce: bigint
-  appOrigin: string
-  callData: Hex
-  challenge: Hex
-  challengeExpiresAt: number
-  challengeIssuedAt: number
-  /** The most the operation charges its account (`getSliceWalletAccountPaidMaxFee`). */
-  maxAccountFee: bigint
-  walletPermissionId: string
-  session: SliceWalletFrameSession
-  validUntil: number
-  windowEndExclusive: number
-  windowId: string
-  windowStart: number
-  userOperationHash: Hex
-}) => {
-  const proposalHash = hashSliceWalletSessionProposal({
-    account: session.account,
-    callData,
-    chainId: session.chainId,
-    maxAccountFee,
-    nonce: accountNonce,
-    permissionId: session.permissionId,
-    validUntil
-  })
-  return {
-    proofDigest: hashSliceWalletCoSignRequest({
-      accountNonce,
-      appOrigin,
-      challenge,
-      challengeExpiresAt,
-      challengeIssuedAt,
-      walletPermissionId,
-      proposalHash,
-      session,
-      validUntil,
-      windowEndExclusive,
-      windowId,
-      windowStart,
-      userOperationHash
-    }),
-    proposalHash
   }
 }
 

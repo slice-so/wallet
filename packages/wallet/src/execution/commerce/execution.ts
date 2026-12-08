@@ -238,7 +238,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
             challenge: input.challenge,
             challengeExpiresAt: input.challengeExpiresAt,
             challengeIssuedAt: input.challengeIssuedAt,
-            proofSignature: input.proofSignature,
+            signature: input.signature,
             validUntil: input.validUntil,
             windowEndExclusive: input.windowEndExclusive,
             windowId: input.windowId,

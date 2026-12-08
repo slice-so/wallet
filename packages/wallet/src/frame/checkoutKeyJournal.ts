@@ -51,6 +51,8 @@ export const createSliceWalletStoredCosignedSigner = ({
   Parameters<typeof createSliceWalletCosignedSigner>[0],
   "privateKey" | "session"
 > & {
+  /** The origin whose store holds the key. */
+  appOrigin: string
   record: SliceWalletStoredSession
   sessionStore: SliceWalletSessionStore
 }): SliceWalletCosignedSigner => {
@@ -59,7 +61,6 @@ export const createSliceWalletStoredCosignedSigner = ({
     throw new Error("A co-signed key is a leanSPHINCS key.")
   const signer = createSliceWalletCosignedSigner({
     ...options,
-    appOrigin,
     privateKey: record.privateKey,
     session: record.session
   })

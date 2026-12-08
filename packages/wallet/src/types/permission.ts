@@ -30,12 +30,7 @@ export type SliceWalletCosignedSigner = {
       SliceWalletFrameRequest,
       { method: "signCoSignRequest" }
     >["params"]
-  ) => Promise<{
-    proofSignature: Hex
-    proposalHash: Hex
-    signature: Hex
-    userOperationHash: Hex
-  }>
+  ) => Promise<{ proposalHash: Hex; signature: Hex; userOperationHash: Hex }>
 }
 export type SliceWalletCheckoutCoSignChallenge = {
   challenge: Hex
@@ -64,7 +59,8 @@ export type SliceWalletCheckoutCoSignerClient = {
     challengeExpiresAt: number
     challengeIssuedAt: number
     walletPermissionId: string
-    proofSignature: Hex
+    /** The key's signature of the operation's proposal. */
+    signature: Hex
     userOperation: SliceWalletUnsignedUserOperation
     validUntil: number
     windowEndExclusive: number
