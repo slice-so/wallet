@@ -42,15 +42,15 @@ contract DelegationVerifierTest is Test {
     bytes32 constant CREATION_CODE_HASH = 0x3818217dd613e7cf5e06610f235b42d4fb0f3c25620838ca8fbbe6ee2c06c96c;
     bytes32 constant RUNTIME_CODE_HASH = 0x38029aa988e61d6481d38247260be946e1b969170fdb3f3a5fb78d4d9d2d220e;
     // Computed independently by the TypeScript SDK (viem EIP-712) for grant(vm.addr(2)).
-    bytes32 constant STRUCT_HASH_G0 = 0xd60bfb138406e0673d769f70717e5f12f73d5997ec7306c3979096278d671719;
-    bytes32 constant DIGEST_G0 = 0xbfc6a0fa843eaddb4413f6bddf428811e0436fa9bfd7a34d44d85b2407a63768;
-    bytes32 constant STRUCT_HASH_EMPTY_ENTRY = 0xe5fd3c3678ae87995e1df719b5d8b17cdb0f6596704ee314558705be4f57f455;
+    bytes32 constant STRUCT_HASH_G0 = 0x529983268ec163a9437017cd804e3cba723dd7c57e612b1f44f9e7b4361283cd;
+    bytes32 constant DIGEST_G0 = 0x6f0c76d8a4948d3a605b4da24d46a35bf57be72ed5b70f188e35f817ec4c5043;
+    bytes32 constant STRUCT_HASH_EMPTY_ENTRY = 0x3db0a1d57435745537de56bc08e34efd0682166e4cee6f34e3233e847fc262ab;
     // Further g0 mutations from the ERC-8395 test vectors, also pinned by the TypeScript SDK.
-    bytes32 constant STRUCT_HASH_THREE_ENTRIES = 0x018de96d287fb69bceb36af5e036cc26f2197c2b0fb08729d1b60ec83decdbfa;
-    bytes32 constant STRUCT_HASH_ROTATED_ENTRIES = 0xd162b8a7771411c2812611962927b6470a4a26af0c74f0e64d76daf79a25e040;
-    bytes32 constant STRUCT_HASH_SWAPPED_TOKENS = 0xc79f17170275bafc31451dc93291afc0af37e4d3d2e61eb7bd35206e2c318c4e;
-    bytes32 constant STRUCT_HASH_EMPTY_STRINGS = 0x29468a4e4bfbf28cf19a524ccf2da4b7d915ab20d591ae346c8cea01d392c53d;
-    bytes32 constant STRUCT_HASH_NO_COMPONENTS = 0x0b25fa16ad2d962b3e5f818ca0363dc37efa40697336c51dfbab7346a2454c37;
+    bytes32 constant STRUCT_HASH_THREE_ENTRIES = 0x935aafae84d18d17004ccd475d2cc2c5739507cff4f39251a0fb818af2a63b20;
+    bytes32 constant STRUCT_HASH_ROTATED_ENTRIES = 0x02b233d67019685e26d05d3eaf3184ec9ec9bb10dd51e3dc0ff8dc06a2429a8f;
+    bytes32 constant STRUCT_HASH_SWAPPED_TOKENS = 0xe64c9d5a959a828e7e755a53d7c88e7b0642b058a4931d0e1d99c04b253e100e;
+    bytes32 constant STRUCT_HASH_EMPTY_STRINGS = 0xdd228e3ae13d11ce2a9aa74a23bb5073a2afd236c7c6a751d28f43aae3f016f1;
+    bytes32 constant STRUCT_HASH_NO_COMPONENTS = 0xbbe5ff4ae9aa964a98f15c830d02d8ef75913cc60ceb6f64680d76afc96d7491;
     bytes32 constant SUFFIX = 0x6492649264926492649264926492649264926492649264926492649264926492;
 
     function setUp() public {
@@ -74,7 +74,7 @@ contract DelegationVerifierTest is Test {
         g.validUntil = 1700003600;
         g.maxRequestValiditySeconds = 60;
         g.remainingDelegations = 2;
-        g.delegateProfile = "erc8128-eoa";
+        g.delegateProfile = "erc8128";
         g.requiredComponents = new string[](1);
         g.requiredComponents[0] = "@authority";
     }
@@ -199,7 +199,7 @@ contract DelegationVerifierTest is Test {
             if (i == 6) ++g.validUntil;
             if (i == 7) ++g.maxRequestValiditySeconds;
             if (i == 8) ++g.remainingDelegations;
-            if (i == 9) g.delegateProfile = "erc8128";
+            if (i == 9) g.delegateProfile = "ecdsa-p256-sha256";
             if (i == 10) g.requiredComponents[0] = "@method";
             if (i == 11) g.audienceScopes[1].scopes[0] = "resource:write";
             if (i == 12) g.parentGrantHash = bytes32(uint256(1));
