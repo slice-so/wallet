@@ -206,7 +206,7 @@ const deployments = [
       weightedSigner: 26567321,
       scopedCallPolicy: 26445932,
       domainSignaturePolicy: 26445927,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy: 26588418,
       spendingLimitHook: 26491738,
       parentExecutor: 26445930,
       gasPolicy: 26493775
@@ -276,7 +276,8 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy:
+        "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -332,7 +333,7 @@ const deployments = [
       weightedSigner: 160457627,
       scopedCallPolicy: 159727200,
       domainSignaturePolicy: 159727197,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy: 160584877,
       spendingLimitHook: 160002712,
       parentExecutor: 159727199,
       gasPolicy: 160014982
@@ -402,7 +403,8 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy:
+        "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -458,7 +460,7 @@ const deployments = [
       weightedSigner: 66618510,
       scopedCallPolicy: 59314228,
       domainSignaturePolicy: 59314201,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy: 67890933,
       spendingLimitHook: 62069241,
       parentExecutor: 59314221,
       gasPolicy: 62191954
@@ -528,8 +530,10 @@ const deployments = [
         "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
-      cosignedSessionSigner: null,
-      grantSignaturePolicy: null,
+      cosignedSessionSigner:
+        "0x3c9b1a026165a5746da3e1043e8f784df86aa744bf4c5ff024d0687e6fde9c3e",
+      grantSignaturePolicy:
+        "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -586,7 +590,7 @@ const deployments = [
       weightedSigner: 530601925,
       scopedCallPolicy: 525487151,
       domainSignaturePolicy: 525487146,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy: 531547414,
       spendingLimitHook: 527401081,
       parentExecutor: 525487149,
       gasPolicy: 527494509
@@ -656,7 +660,8 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy: null,
+      grantSignaturePolicy:
+        "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
