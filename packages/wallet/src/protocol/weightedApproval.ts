@@ -3,7 +3,9 @@ import {
   compactSignatureToSignature,
   concat,
   getAddress,
+  getTypesForEIP712Domain,
   type Hex,
+  hashStruct,
   hexToBytes,
   isHex,
   numberToHex,
@@ -93,6 +95,39 @@ export const getSliceWalletWeightedOperationTypedData = ({
     }
   }
 }
+
+/**
+ * The EIP-712 encoding of an operation's final approval
+ * (`getSliceWalletWeightedOperationTypedData`), whose keccak-256 is its
+ * digest: what a key that signs its message's keccak-256, a leanSPHINCS key,
+ * signs to approve the operation.
+ */
+export const encodeSliceWalletWeightedOperationTypedData = (
+  parameters: Parameters<typeof getSliceWalletWeightedOperationTypedData>[0]
+) => {
+  const { domain, message, primaryType, types } =
+    getSliceWalletWeightedOperationTypedData(parameters)
+  return concat([
+    "0x1901",
+    hashStruct({
+      data: domain,
+      primaryType: "EIP712Domain",
+      types: { EIP712Domain: getTypesForEIP712Domain({ domain }) }
+    }),
+    hashStruct({ data: message, primaryType, types })
+  ])
+}
+
+/**
+ * WeightedSigner's install data: its signers (each a key's signer id, an
+ * Ethereum key's address), their weights, the threshold and a salt.
+ */
+export const sliceWalletWeightedSignerInstallParameters = [
+  { name: "signers", type: "address[]" },
+  { name: "weights", type: "uint24[]" },
+  { name: "threshold", type: "uint24" },
+  { name: "salt", type: "bytes32" }
+] as const
 
 /**
  * Every approval of an operation but the last: its account, the

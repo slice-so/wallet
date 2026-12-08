@@ -17,7 +17,6 @@ import { createSliceWalletLeanSphincsSigner } from "./leanSphincsSigner"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
 import {
   encodeSliceWalletSessionProposal,
-  getSliceWalletP256SignerId,
   hashSliceWalletSessionProposal
 } from "./p256Server"
 import {
@@ -60,23 +59,10 @@ describe("a co-signed key's signer", () => {
     expect(getSliceWalletSignerId(signer).toLowerCase()).toBe(
       slice(keccak256(signer), 12)
     )
-    expect(
-      getSliceWalletSessionSignerId({
-        grantKind: "checkout",
-        publicKey: signer
-      })
-    ).toBe(getSliceWalletSignerId(signer))
-    expect(
-      getSliceWalletSessionSignerId({
-        grantKind: "management",
-        publicKey: signer
-      })
-    ).toBe(getSliceWalletSignerId(signer))
-    // An app grant's key stays P-256.
-    const p256 = `0x04${"11".repeat(64)}` as Hex
-    expect(
-      getSliceWalletSessionSignerId({ grantKind: "generic", publicKey: p256 })
-    ).toBe(getSliceWalletP256SignerId(p256))
+    // A checkout, store-management and app grant key's id alike.
+    expect(getSliceWalletSessionSignerId(signer)).toBe(
+      getSliceWalletSignerId(signer)
+    )
   })
 
   test("refuses a key of another size, another verifier and a P-256 key", () => {
@@ -91,12 +77,7 @@ describe("a co-signed key's signer", () => {
       expect(() => readSliceWalletSessionSigner(signer)).toThrow(
         "leanSPHINCS key under its verifier"
       )
-      expect(() =>
-        getSliceWalletSessionSignerId({
-          grantKind: "checkout",
-          publicKey: signer
-        })
-      ).toThrow()
+      expect(() => getSliceWalletSessionSignerId(signer)).toThrow()
     }
   })
 

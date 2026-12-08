@@ -17,7 +17,7 @@ import {
 } from "viem/account-abstraction"
 import { createDefaultSliceKernelPasskeyPaymasterClient } from "../execution/kernelPasskey/clients"
 import { getSliceBundlerAdmissionRejectionReason } from "../execution/utils/bundlerRejection"
-import { withSliceWalletCosignedSessionGas } from "../execution/utils/cosignedSessionGas"
+import { withSliceWalletSessionKeyGas } from "../execution/utils/sessionKeyGas"
 import { normalizeSliceWalletUserOperation } from "../protocol/execution/utils/normalizeUserOperation"
 import { withSliceIdSponsorship } from "../protocol/execution/utils/sliceIdSponsorship"
 import { createSliceWalletUserOperationFees } from "../protocol/execution/utils/userOperationFees"
@@ -93,7 +93,7 @@ export const createSliceWalletAccountBundler = ({
     account,
     chain,
     client,
-    transport: withSliceWalletCosignedSessionGas(transportForUrl(bundlerUrl)),
+    transport: withSliceWalletSessionKeyGas(transportForUrl(bundlerUrl)),
     userOperation
   })
   const paymasterUrl = paymasterService?.url ?? sliceIdPaymasterUrl
@@ -114,9 +114,7 @@ export const createSliceWalletAccountBundler = ({
           ...(paymasterService?.context === undefined
             ? {}
             : { paymasterContext: paymasterService.context.value }),
-          transport: withSliceWalletCosignedSessionGas(
-            transportForUrl(bundlerUrl)
-          ),
+          transport: withSliceWalletSessionKeyGas(transportForUrl(bundlerUrl)),
           userOperation
         })
   // Slice ID sponsors what it can and the account pays the rest

@@ -26,6 +26,7 @@ import {
   kernelValidatorLifecycleAbi
 } from "./protocol/kernel/abi"
 import {
+  encodeSliceWalletAppGrantSignerData,
   encodeSliceWalletCosignedSessionSignerData,
   encodeSliceWalletPermissionInstallCall
 } from "./protocol/permission"
@@ -411,11 +412,11 @@ describe("no wallet policy rule may reach the wallet", () => {
 
 describe("no permission signs messages for the account", () => {
   const noConfiguration = "0x" as const
-  // An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
-  const sessionPublicKey = `0x04${"33".repeat(64)}` as const
-  const cosignedPublicKey = encodeSliceWalletSessionSigner(
+  // Every session key is a leanSPHINCS signer.
+  const sessionPublicKey = encodeSliceWalletSessionSigner(
     `0x${"33".repeat(32)}`
   )
+  const cosignedPublicKey = sessionPublicKey
   const signerId = "0x4444444444444444444444444444444444444444" as Address
   const appPolicy: WalletPolicyDescriptor = {
     ...descriptor([
@@ -478,10 +479,14 @@ describe("no permission signs messages for the account", () => {
       manifest.contracts.rateLimitPolicy.address,
       manifest.contracts.gasPolicy.address,
       manifest.contracts.denySignaturePolicy.address,
-      manifest.contracts.webAuthnSigner.address,
+      manifest.contracts.weightedSigner.address,
       // Kernel installs the permission's hook once the validation is.
       manifest.contracts.spendingLimitHook.address
     ])
+    // WeightedSigner holds the grant's one leanSPHINCS key.
+    expect(modules[5]?.data).toBe(
+      encodeSliceWalletAppGrantSignerData(sessionPublicKey)
+    )
     expect(modules[4]).toEqual({
       address: manifest.contracts.denySignaturePolicy.address,
       data: noConfiguration,

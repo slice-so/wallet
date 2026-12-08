@@ -5,7 +5,6 @@ import {
   IDBFactory
 } from "fake-indexeddb"
 import type { Address } from "viem"
-import { generateSliceWalletP256KeyPair } from "../p256"
 import { createSliceCheckoutPolicyDescriptor } from "../protocol/execution"
 import type { SliceWalletFrameSession } from "../protocol/index"
 import {
@@ -42,7 +41,7 @@ const putRawRecords = (
 
 describe("signer-frame session store", () => {
   it("partitions records by normalized app origin", async () => {
-    const keyPair = await generateSliceWalletP256KeyPair()
+    const keyPair = await generateSliceWalletSessionKey()
     const session = {
       account,
       chainId: 8453,
@@ -65,7 +64,7 @@ describe("signer-frame session store", () => {
         validUntil: 4_000_000_000,
         version: 1
       },
-      publicKey: keyPair.publicKeyHex,
+      publicKey: keyPair.publicKey,
       signerId: keyPair.signerId
     } as const satisfies SliceWalletFrameSession
     const store = createSliceWalletMemorySessionStore()
@@ -87,8 +86,8 @@ describe("signer-frame session store", () => {
   })
 
   it("preserves an active key when a replacement is discarded", async () => {
-    const first = await generateSliceWalletP256KeyPair()
-    const replacement = await generateSliceWalletP256KeyPair()
+    const first = await generateSliceWalletSessionKey()
+    const replacement = await generateSliceWalletSessionKey()
     const session = {
       account,
       chainId: 8453,
@@ -104,7 +103,7 @@ describe("signer-frame session store", () => {
         validUntil: 200,
         version: 1
       },
-      publicKey: first.publicKeyHex,
+      publicKey: first.publicKey,
       signerId: first.signerId
     } as const satisfies SliceWalletFrameSession
     const store = createSliceWalletMemorySessionStore()
@@ -119,7 +118,7 @@ describe("signer-frame session store", () => {
       privateKey: replacement.privateKey,
       session: {
         ...session,
-        publicKey: replacement.publicKeyHex,
+        publicKey: replacement.publicKey,
         signerId: replacement.signerId
       }
     })

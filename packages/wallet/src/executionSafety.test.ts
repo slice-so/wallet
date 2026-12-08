@@ -131,6 +131,27 @@ describe("Slice Wallet execution safety", () => {
     })
   })
 
+  test("accepts a fresh Anvil chain's tip locally without widening Base", () => {
+    const anvilTipOperation = {
+      ...validUserOperation,
+      maxFeePerGas: 2_064_100_762n,
+      maxPriorityFeePerGas: 2_035_776_223n
+    }
+
+    expect(() =>
+      assertSliceWalletExecutionSafety({
+        chainId: 8453,
+        userOperation: anvilTipOperation
+      })
+    ).toThrow("Wallet operation exceeds the gas safety envelope.")
+    expect(() =>
+      assertSliceWalletExecutionSafety({
+        chainId: 31_337,
+        userOperation: anvilTipOperation
+      })
+    ).not.toThrow()
+  })
+
   test("rejects unknown chains instead of accepting parent-supplied policy", () => {
     expect(() => getSliceWalletExecutionSafetyEnvelope(137)).toThrow(
       "Slice Wallet chain 137 is unsupported."

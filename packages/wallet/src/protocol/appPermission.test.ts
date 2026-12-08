@@ -7,12 +7,15 @@ import {
   parseSliceWalletAppPermissionIdentity,
   parseSliceWalletAppPermissionRecord
 } from "./appPermission"
-import { getSliceWalletP256SignerId } from "./p256Server"
 import {
   getWalletPermissionId,
   getWalletPolicyHash,
   serializeWalletPolicyDescriptor
 } from "./policy"
+import {
+  encodeSliceWalletSessionSigner,
+  getSliceWalletSessionSignerId
+} from "./sessionKey"
 import type {
   SliceWalletAppPermissionIdentity,
   SliceWalletAppPermissionJsonValue
@@ -20,8 +23,9 @@ import type {
 
 const account = "0x1000000000000000000000000000000000000001" as const
 const recipient = "0x2000000000000000000000000000000000000002" as const
-const publicKey = `0x04${"11".repeat(64)}` as const
-const signerAddress = getSliceWalletP256SignerId(publicKey)
+// The grant's key: a leanSPHINCS signer.
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const signerAddress = getSliceWalletSessionSignerId(publicKey)
 const policyDescriptor = {
   account,
   calls: [
@@ -87,6 +91,13 @@ describe("Slice wallet app-permission contract", () => {
         displayOrigin: identity.appOrigin
       } as SliceWalletAppPermissionJsonValue)
     ).toThrow("unknown or missing")
+    // A grant's key is leanSPHINCS: a P-256 key is refused.
+    expect(() =>
+      parseSliceWalletAppPermissionIdentity({
+        ...identity,
+        signerPublicKey: `0x04${"11".repeat(64)}`
+      } as SliceWalletAppPermissionJsonValue)
+    ).toThrow("52-byte")
     // The registry's record names every limit; one that drops them isn't a
     // permission's description.
     const { spendingLimits: _, ...withoutLimits } = identity.policy

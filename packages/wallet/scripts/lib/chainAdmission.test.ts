@@ -276,7 +276,7 @@ describe("Kernel v4 chain admission", () => {
     ).toBe(true)
   })
 
-  test("admits checkout and store-management keys only where their leanSPHINCS verifier is deployed", () => {
+  test("admits checkout and store-management keys and app grants only where their leanSPHINCS verifier is deployed", () => {
     const withoutVerifier = {
       ...admitted,
       runtimeCodeHashes: { ...runtimeCodeHashes, leanSphincsVerifier: null }
@@ -287,12 +287,12 @@ describe("Kernel v4 chain admission", () => {
     expect(
       hasVerifiedManagementAuthorityDeployment(withoutVerifier, requirement)
     ).toBe(false)
-    // Owners and app grants don't wait for it.
-    expect(
-      hasCompleteSliceWalletAdmissionEvidence(withoutVerifier, requirement)
-    ).toBe(true)
     expect(
       hasVerifiedGenericAuthorityDeployment(withoutVerifier, requirement)
+    ).toBe(false)
+    // Owners don't wait for it.
+    expect(
+      hasCompleteSliceWalletAdmissionEvidence(withoutVerifier, requirement)
     ).toBe(true)
   })
 })

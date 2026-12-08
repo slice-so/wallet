@@ -16,6 +16,9 @@ const localExecutionSafetyEnvelope = {
   maxPaymasterPostOpGasLimit: 2_400_000n,
   maxPaymasterVerificationGasLimit: 6_500_000n,
   maxPrefundWei: 648_000_000_000_000_000n,
+  // Alto's standard tier on a fresh Anvil chain tips about 2 gwei, Anvil's
+  // 1 gwei with its buffer: above Base's cap, which the fork's fees stay under.
+  maxPriorityFeePerGas: 10_000_000_000n,
   maxVerificationGasLimit: 13_000_000n
 } as const
 

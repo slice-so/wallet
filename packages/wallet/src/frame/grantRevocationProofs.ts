@@ -51,14 +51,13 @@ export const signSliceWalletGrantRevocationProofs = async ({
         answer !== null &&
         typeof answer === "object" &&
         "permissionId" in answer &&
-        "signature" in answer
+        "signature" in answer &&
+        "signer" in answer
       ) {
         proof = {
           permissionId: answer.permissionId,
           signature: answer.signature,
-          ...("signer" in answer && answer.signer !== undefined
-            ? { signer: answer.signer }
-            : {})
+          signer: answer.signer
         }
         break
       }

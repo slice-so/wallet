@@ -10,11 +10,12 @@ import {
 import { accountNameValue } from "../ceremony/validation"
 import {
   assertSliceWalletAccountIndex,
-  getSliceWalletP256SignerId,
+  getSliceWalletSessionSignerId,
   parseSliceWalletRecoveryGuardians,
   type SliceWalletRecoveryGuardians,
   sliceWalletGrantLatestEndSec,
   sliceWalletOwnerKeyPattern,
+  sliceWalletSessionSignerPattern,
   type WalletPolicyJsonValue
 } from "../protocol/index"
 import { resolveSliceWalletDeploymentProfileId } from "../protocol/kernel"
@@ -247,7 +248,7 @@ const parseStoredSliceWalletGrant = (
     typeof value.permissionId !== "string" ||
     !/^0x[0-9a-fA-F]{8}$/.test(value.permissionId) ||
     typeof value.publicKey !== "string" ||
-    !/^0x04[0-9a-fA-F]{128}$/.test(value.publicKey) ||
+    !sliceWalletSessionSignerPattern.test(value.publicKey) ||
     typeof value.signerId !== "string" ||
     !isAddress(value.signerId) ||
     typeof value.enableNonce !== "string" ||
@@ -295,7 +296,7 @@ const parseStoredSliceWalletGrant = (
       policy.validAfter > value.createdAt ||
       value.createdAt - policy.validAfter > 600 ||
       getWalletPolicyHash(expectedPolicy) !== getWalletPolicyHash(policy) ||
-      getSliceWalletP256SignerId(value.publicKey as Hex).toLowerCase() !==
+      getSliceWalletSessionSignerId(value.publicKey as Hex).toLowerCase() !==
         value.signerId.toLowerCase() ||
       getWalletPermissionId(policy, value.signerId).toLowerCase() !==
         value.permissionId.toLowerCase()

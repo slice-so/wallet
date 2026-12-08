@@ -1,6 +1,6 @@
 import {
   cosignedSessionSignerAbi,
-  webAuthnSignerAbi
+  weightedSignerAbi
 } from "@slicekit/abi/wallet"
 import {
   type Address,
@@ -12,7 +12,6 @@ import {
   hexToBytes,
   isAddressEqual,
   keccak256,
-  numberToHex,
   pad,
   size,
   slice,
@@ -30,7 +29,7 @@ import {
   kernelValidationManagementAbi
 } from "./protocol/kernel"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
-import { verifySliceWalletP256 } from "./protocol/p256Server"
+import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
 import { verifySliceWalletSessionKeyProof } from "./protocol/sessionKey"
 import { isSliceWalletInfrastructureTarget } from "./protocol/walletInfrastructure"
 import type { SliceWalletPublicClient } from "./types/account"
@@ -53,11 +52,10 @@ const revocationProofTag = "Slice grant revocation"
 /**
  * What a grant's session key signs to revoke that grant through the root
  * window: the chain, the account, the permission and the exact call data of
- * the operation. An app grant's key signs these 32 bytes with WebCrypto's
- * ECDSA P-256 and SHA-256, in its low-s form (`verifySliceWalletP256`); a
- * co-signed key, their keccak-256 with leanSPHINCS
- * (`verifySliceWalletSessionKeyProof`). It binds nothing else, so it can
- * only ever serve that one operation's revocation.
+ * the operation. The key signs their keccak-256 with leanSPHINCS
+ * (`verifySliceWalletSessionKeyProof`), an app grant's and a co-signed key's
+ * alike. It binds nothing else, so it can only ever serve that one
+ * operation's revocation.
  */
 export const getSliceWalletGrantRevocationProofMessage = ({
   account,
@@ -255,10 +253,10 @@ export const assertSliceWalletAppAccountCalls = async ({
           functionName: "validationInfo"
         },
         {
-          abi: webAuthnSignerAbi,
-          address: sliceWalletKernelAddresses.webAuthnSigner,
+          abi: weightedSignerAbi,
+          address: sliceWalletKernelAddresses.weightedSigner,
           args: [key, account],
-          functionName: "webAuthnSignerStorage"
+          functionName: "configurationHash"
         },
         {
           abi: cosignedSessionSignerAbi,
@@ -270,7 +268,7 @@ export const assertSliceWalletAppAccountCalls = async ({
     })
   })
   for (const [index, { id, uninstalls }] of permissions.entries()) {
-    const [validation, webAuthnKey, cosignedKey] = reads.slice(
+    const [validation, appGrantKey, cosignedKey] = reads.slice(
       index * 3,
       index * 3 + 3
     )
@@ -311,9 +309,9 @@ export const assertSliceWalletAppAccountCalls = async ({
       })
     const keyRead = isAddressEqual(
       info.signer,
-      sliceWalletKernelAddresses.webAuthnSigner
+      sliceWalletKernelAddresses.weightedSigner
     )
-      ? webAuthnKey
+      ? appGrantKey
       : isAddressEqual(
             info.signer,
             sliceWalletKernelAddresses.cosignedSessionSigner
@@ -331,35 +329,29 @@ export const assertSliceWalletAppAccountCalls = async ({
         permissionId: id
       })
     )
-    // An app grant's key is on chain; a co-signed key's id is, and its proof
-    // names the signer.
+    // The proof names its key: an app grant's configuration on chain is that
+    // key's alone, and a co-signed key's id is on chain.
     const proven = async () => {
       if (proof === undefined || keyRead?.status !== "success") return false
-      if (keyRead === webAuthnKey) {
-        const [x, y] = keyRead.result as readonly [bigint, bigint]
-        return (
-          proof.signer === undefined &&
-          verifySliceWalletP256({
-            message,
-            publicKey: concat([
-              "0x04",
-              numberToHex(x, { size: 32 }),
-              numberToHex(y, { size: 32 })
-            ]),
-            signature: proof.signature
-          })
-        )
+      const { signature, signer } = proof
+      if (keyRead === appGrantKey) {
+        let configuration: Hex
+        try {
+          configuration = keccak256(encodeSliceWalletAppGrantSignerData(signer))
+        } catch {
+          return false
+        }
+        if (configuration !== keyRead.result) return false
+      } else {
+        const [session] = keyRead.result as readonly [Address, Address, boolean]
+        if (!isAddressEqual(getSliceWalletSignerId(signer), session))
+          return false
       }
-      const [session] = keyRead.result as readonly [Address, Address, boolean]
-      return (
-        proof.signer !== undefined &&
-        isAddressEqual(getSliceWalletSignerId(proof.signer), session) &&
-        verifySliceWalletSessionKeyProof({
-          message,
-          publicKey: proof.signer,
-          signature: proof.signature
-        })
-      )
+      return verifySliceWalletSessionKeyProof({
+        message,
+        publicKey: signer,
+        signature
+      })
     }
     if (
       !info.installed ||

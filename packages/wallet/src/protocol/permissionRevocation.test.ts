@@ -11,6 +11,7 @@ import {
   createNativeTransferCallRule,
   createPermit2AllowanceCallRules
 } from "./policy"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelClient } from "./types/kernel"
 
@@ -42,7 +43,7 @@ const sessionFor = (
       validUntil: 2_000_000_000,
       version: 1
     },
-    publicKey: `0x04${byte.repeat(64)}`,
+    publicKey: encodeSliceWalletSessionSigner(`0x${byte.repeat(32)}`),
     signerId: `0x${byte.repeat(20)}`
   }) satisfies SliceWalletFrameSession
 

@@ -21,7 +21,7 @@ import {
   createSliceWalletRecoveryGuardians,
   encodeSliceWalletSessionSigner,
   getSliceWalletChainPolicy,
-  getSliceWalletP256SignerId,
+  getSliceWalletSessionSignerId,
   getSliceWalletSignerId,
   getWalletPermissionId,
   type SliceWalletFrameSession,
@@ -205,7 +205,7 @@ const createRotationGrant = (publicKey: Hex): StoredGenericGrant => {
     validUntil: 1_800_003_600,
     version: 1
   } as const
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  const signerId = getSliceWalletSessionSignerId(publicKey)
   return {
     account,
     chainId: base.id,
@@ -233,8 +233,12 @@ const createRotation = (
   phase: StoredGenericGrantRotation["phase"] = "prepared"
 ): StoredGenericGrantRotation => ({
   phase,
-  predecessor: createRotationGrant(`0x04${"55".repeat(64)}`),
-  replacement: createRotationGrant(`0x04${"66".repeat(64)}`),
+  predecessor: createRotationGrant(
+    encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
+  ),
+  replacement: createRotationGrant(
+    encodeSliceWalletSessionSigner(`0x${"66".repeat(32)}`)
+  ),
   version: 1
 })
 
@@ -1661,8 +1665,8 @@ describe("generic grants at runtime", () => {
         }
       ]
     })
-    const publicKey = `0x04${"44".repeat(64)}` as const
-    const signerId = getSliceWalletP256SignerId(publicKey)
+    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+    const signerId = getSliceWalletSessionSignerId(publicKey)
     const grantPolicy = { ...policy, validAfter: now - 1 }
     const permissionId = getWalletPermissionId(grantPolicy, signerId)
     const grant = {

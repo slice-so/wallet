@@ -803,7 +803,8 @@ describe("root signer with a warm dialog", () => {
       warm.cache.warm(warm.input)
       const proof = {
         permissionId: revokingRequest.permissionId,
-        signature: `0x${"33".repeat(64)}`
+        signature: `0x${"33".repeat(sliceWalletLeanSphincsSignatureBytes)}`,
+        signer: encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
       } as const
       const signGrantRevocationProofs = mock(async () => [proof])
       const rootSigner = createSliceWalletCeremonyRootSigner({

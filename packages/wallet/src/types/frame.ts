@@ -19,11 +19,8 @@ export type SliceWalletStoredSession = {
   /** The origin it was created for; a checkout key's is the site it was added on. */
   appOrigin: string
   checkoutKey?: SliceWalletStoredCheckoutKey
-  /**
-   * A checkout or store-management key's leanSPHINCS private key (its seed,
-   * then its key), or an app grant's non-extractable P-256 key.
-   */
-  privateKey: CryptoKey | Uint8Array<ArrayBuffer>
+  /** The key's leanSPHINCS private key: its seed, then its key. */
+  privateKey: Uint8Array<ArrayBuffer>
   session: SliceWalletFrameSession
 }
 
@@ -125,11 +122,10 @@ export type SliceWalletSignerFrameControllerOptions = {
   consumeAuthorization?: (
     key: SliceWalletFrameSessionKey
   ) => Promise<SliceWalletPermissionAuthorization | null>
-  cryptoImpl?: Crypto
   decodeScopedCalls: (callData: Hex) => readonly WalletCall[]
   /**
-   * Where checkout and store-management keys' leanSPHINCS signer runs: a
-   * runner where the frame's document can't compile WebAssembly.
+   * Where the frame's keys' leanSPHINCS signer runs: a runner where the
+   * frame's document can't compile WebAssembly.
    */
   leanSphincs?: SliceWalletLeanSphincsOptions
   now?: () => number
@@ -137,7 +133,6 @@ export type SliceWalletSignerFrameControllerOptions = {
     session: SliceWalletFrameSession,
     appOrigin: string
   ) => void
-  rpId?: string
   selfOrigin: string
   sessionStore: SliceWalletSessionStore
   /**
@@ -147,7 +142,6 @@ export type SliceWalletSignerFrameControllerOptions = {
    * clear one. None when absent.
    */
   trustedCheckoutOrigin?: string | null
-  usePrecompiled?: boolean
   validateCheckoutCalls: (
     calls: readonly WalletCall[],
     session: SliceWalletFrameSession
@@ -335,14 +329,13 @@ export type SliceWalletFrameRequest =
 
 /**
  * A grant's own session key vouching for its revocation in the operation it
- * comes with (`getSliceWalletGrantRevocationProofMessage`): an app grant's
- * P-256 signature, 64 bytes `r ‖ s`; a co-signed key's leanSPHINCS
- * signature, with the signer the chain holds only the id of.
+ * comes with (`getSliceWalletGrantRevocationProofMessage`): its leanSPHINCS
+ * signature, with its signer, which the chain holds only a hash or the id of.
  */
 export type SliceWalletGrantRevocationProof = {
   permissionId: Hex
   signature: Hex
-  signer?: Hex
+  signer: Hex
 }
 
 export type SliceWalletUnsignedUserOperation = {

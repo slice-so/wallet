@@ -99,16 +99,17 @@ export const hasCompleteSliceWalletAdmissionEvidence = (
   deployment.verification.p256CanaryPassed &&
   deployment.verification.verifiedAtBlock !== null
 
+// Checkout and store-management keys and app grants are leanSPHINCS keys:
+// they sign through LeanSphincsVerifier, so a chain without it takes none.
 export const hasVerifiedGenericAuthorityDeployment = (
   deployment: AdmissionEvidence,
   sliceStaker: SliceStakerAdmissionRequirement
 ) =>
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
   hasRuntime(deployment, "rateLimitPolicy") &&
-  hasRuntime(deployment, "denySignaturePolicy")
+  hasRuntime(deployment, "denySignaturePolicy") &&
+  hasRuntime(deployment, "leanSphincsVerifier")
 
-// Checkout and store-management keys are leanSPHINCS keys: they sign through
-// LeanSphincsVerifier, so a chain without it takes none.
 export const hasVerifiedCheckoutAuthorityDeployment = (
   deployment: AdmissionEvidence,
   sliceStaker: SliceStakerAdmissionRequirement

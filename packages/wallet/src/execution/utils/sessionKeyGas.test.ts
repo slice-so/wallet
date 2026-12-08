@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { custom, type Hex, toHex } from "viem"
 import {
+  sliceWalletAppGrantStubSignature,
+  sliceWalletAppGrantVerificationGas,
   sliceWalletCosignedSessionStubSignature,
   sliceWalletCosignedSessionVerificationGas
 } from "../../protocol/sessionKey"
-import { withSliceWalletCosignedSessionGas } from "./cosignedSessionGas"
+import { withSliceWalletSessionKeyGas } from "./sessionKeyGas"
 
 const estimate = {
   callGasLimit: "0x5208",
@@ -15,7 +17,7 @@ const estimate = {
 // The bundler's estimate with the stub, plus the check the stub skips.
 const covered = toHex(100_000n + sliceWalletCosignedSessionVerificationGas)
 
-const transport = withSliceWalletCosignedSessionGas(
+const transport = withSliceWalletSessionKeyGas(
   custom({ request: async () => estimate })
 )({})
 
@@ -39,6 +41,15 @@ describe("a co-signed key's gas estimate", () => {
     await expect(
       estimateWith(`0x02${sliceWalletCosignedSessionStubSignature.slice(2)}`)
     ).resolves.toMatchObject({ verificationGasLimit: covered })
+  })
+
+  test("adds an app grant key's leanSPHINCS check to an operation carrying its stub", async () => {
+    await expect(
+      estimateWith(`0x02${sliceWalletAppGrantStubSignature.slice(2)}`)
+    ).resolves.toEqual({
+      ...estimate,
+      verificationGasLimit: toHex(100_000n + sliceWalletAppGrantVerificationGas)
+    })
   })
 
   test("leaves every other operation and request as the bundler answers", async () => {

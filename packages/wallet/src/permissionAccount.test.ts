@@ -82,7 +82,7 @@ const session = {
     validUntil: 2_000_000_000,
     version: 1
   },
-  publicKey: `0x04${"33".repeat(64)}`,
+  publicKey: encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`),
   signerId: "0x4444444444444444444444444444444444444444"
 } satisfies SliceWalletFrameSession
 
@@ -303,7 +303,7 @@ describe("Kernel v4 permission lifecycle", () => {
       [5n, sliceWalletKernelAddresses.rateLimitPolicy],
       [5n, sliceWalletKernelAddresses.gasPolicy],
       [5n, sliceWalletKernelAddresses.denySignaturePolicy],
-      [6n, sliceWalletKernelAddresses.webAuthnSigner],
+      [6n, sliceWalletKernelAddresses.weightedSigner],
       [11n, sliceWalletKernelAddresses.spendingLimitHook]
     ])
   })

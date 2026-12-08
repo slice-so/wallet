@@ -8,7 +8,7 @@ import { getSliceWalletMaxAccountGasFee } from "./executionSafety"
 import { createKernelV4Account } from "./kernel/account"
 import {
   toCosignedSessionSigner,
-  toSliceWalletWebAuthnSessionSigner
+  toSliceWalletAppGrantSigner
 } from "./permissionSigners"
 import { getSliceWalletAccountPaidMaxFee } from "./protocol/execution/chainPolicy"
 import { sliceWalletManagementCoSignValiditySec } from "./protocol/execution/session"
@@ -73,7 +73,7 @@ const createPermission = ({
           publicKey: session.publicKey,
           signerId: session.signerId
         })
-      : toSliceWalletWebAuthnSessionSigner({
+      : toSliceWalletAppGrantSigner({
           publicKey: session.publicKey,
           signerId: session.signerId
         })
@@ -344,7 +344,7 @@ export const createSliceWalletPermissionAccount = async (
       if (parameters.scopedSigner !== undefined) {
         const signed = await signSliceWalletScopedUserOperation({
           session,
-          signHash: parameters.scopedSigner,
+          sign: parameters.scopedSigner,
           userOperation: unsigned
         })
         return wrapSignature(toPermissionSignature(signed.signature))

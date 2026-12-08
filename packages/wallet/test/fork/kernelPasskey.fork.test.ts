@@ -58,6 +58,7 @@ import {
   kernelPermissionExecuteSelector,
   kernelValidationInfoAbi
 } from "@slicekit/wallet/kernel"
+import { signSliceWalletScopedUserOperation } from "@slicekit/wallet/server"
 import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"
 import {
   type Address,
@@ -1098,7 +1099,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
       credential: rootCredential,
       keyPair
     } = await createForkAccount()
-    const sessionKey = await generateSliceWalletP256KeyPair()
+    const sessionKey = await generateSliceWalletSessionKey()
     const productsModule = getProductsModuleAddress(forkChain.id)
     const usdc = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" satisfies Address
     const blockTimestamp = Number((await publicClient.getBlock()).timestamp)
@@ -1126,7 +1127,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
       grantKind: "generic",
       permissionId: getWalletPermissionId(policy, sessionKey.signerId),
       policy,
-      publicKey: sessionKey.publicKeyHex,
+      publicKey: sessionKey.publicKey,
       signerId: sessionKey.signerId
     } satisfies SliceWalletFrameSession
     const enableTypedData = await buildSliceWalletPermissionEnableTypedData({
@@ -1146,22 +1147,20 @@ runForkTests("KernelUUPS v4 Base fork", () => {
         if (request.method !== "signScopedUserOperation") {
           throw new Error("Unexpected signer-frame request in fork test.")
         }
-        const userOperationHash = getUserOperationHash({
-          chainId: forkChain.id,
-          entryPointAddress: entryPoint09Address,
-          entryPointVersion: "0.9",
-          userOperation: { ...request.params.userOperation, signature: "0x" }
-        })
+        // The key approves the operation as the signer frame does.
+        const { signature, userOperationHash } =
+          await signSliceWalletScopedUserOperation({
+            session,
+            sign: (message) =>
+              signSliceWalletSessionKey({
+                message,
+                privateKey: sessionKey.privateKey
+              }),
+            userOperation: request.params.userOperation
+          })
         return {
           proposalHash: `0x${"00".repeat(32)}` as Hex,
-          signature: await encodeSliceWalletSyntheticWebAuthnSignature({
-            chainId: forkChain.id,
-            challenge: userOperationHash,
-            key: sessionKey.privateKey,
-            origin: "https://id.slice.so",
-            rpId: "id.slice.so",
-            usePrecompiled: false
-          }),
+          signature,
           userOperationHash
         }
       }
@@ -1213,11 +1212,11 @@ runForkTests("KernelUUPS v4 Base fork", () => {
       })
     ).resolves.toMatchObject({ calls: [], revoked: true })
 
-    const secondSessionKey = await generateSliceWalletP256KeyPair()
+    const secondSessionKey = await generateSliceWalletSessionKey()
     const secondSession = {
       ...session,
       permissionId: getWalletPermissionId(policy, secondSessionKey.signerId),
-      publicKey: secondSessionKey.publicKeyHex,
+      publicKey: secondSessionKey.publicKey,
       signerId: secondSessionKey.signerId
     } satisfies SliceWalletFrameSession
     const secondEnableTypedData =
@@ -1302,7 +1301,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
       version: 1
     } as const
     const sessionFor = async () => {
-      const key = await generateSliceWalletP256KeyPair()
+      const key = await generateSliceWalletSessionKey()
       return {
         account: rootAccount.address,
         chainId: forkChain.id,
@@ -1310,7 +1309,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
         grantKind: "generic",
         permissionId: getWalletPermissionId(policy, key.signerId),
         policy,
-        publicKey: key.publicKeyHex,
+        publicKey: key.publicKey,
         signerId: key.signerId
       } satisfies SliceWalletFrameSession
     }

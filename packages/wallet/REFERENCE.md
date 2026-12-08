@@ -22,7 +22,7 @@ Server and infrastructure consumers should import the narrow subpath they need (
 
 | Subpath | Runtime | Purpose |
 | --- | --- | --- |
-| `@slicekit/wallet` | Client / shared | Account & credential construction, ceremony clients, signer-frame clients, session keys (P-256 and leanSPHINCS), recovery codes, and wallet types |
+| `@slicekit/wallet` | Client / shared | Account & credential construction, ceremony clients, signer-frame clients, session keys (leanSPHINCS), recovery codes, and wallet types |
 | `@slicekit/wallet/protocol` | Runtime-neutral | Chain manifests, account prediction, permissions, authorization, factory validation, recovery values, and shared types |
 | `@slicekit/wallet/kernel` | Runtime-neutral | Kernel v4 ABIs, constants, deployment profiles, nonce & permission encoding, factory derivation, and typed data |
 | `@slicekit/wallet/policy` | Runtime-neutral | Canonical permission descriptors, hashes, serialization, validation, and call matching |
@@ -46,7 +46,7 @@ Contract ABIs for Slice's modules, vendored ZeroDev modules, Kernel Staker, and 
 ## Security Boundary
 
 - **Visible root ceremonies:** Root passkey operations run only in a visible trusted ceremony.
-- **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: an app grant's is a non-extractable P-256 `CryptoKey`, a Faster checkout or store-management key a leanSPHINCS key kept as bytes in Slice ID's storage. Parent apps receive public metadata and signatures, never private-key bytes.
+- **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: each a leanSPHINCS key kept as bytes in Slice ID's storage: an app grant's, which signs its operations alone under `WeightedSigner`, and a Faster checkout or store-management key's, which Slice co-signs. Parent apps receive public metadata and signatures, never private-key bytes.
 - **End-to-end policy checks:** Delegated calls are checked against the same canonical policy descriptor in the ceremony, signer frame, SDK, and onchain permission (except a store key's hook calls; see [Store management](#store-management)). Unsupported or opaque calls stay root-confirmed.
 - **Separate API auth:** General [ERC-8128](https://github.com/slice-so/erc8128) API sessions use a separate delegated key (server-held P-256 by default in Slice ID, or an EOA; canonical delegate IDs may be case-sensitive JWK thumbprints). HTTP grants confer no onchain authority. Account ceremonies can pass one opaque extension value, which the host owns end to end.
 - **Non-browser signers (`@slicekit/wallet/server`):** `signSliceWalletScopedUserOperation` checks a generic grant's policy before signing; `createSliceWalletCosignedSigner` pairs a checkout or store-management key with Slice's policy co-signer. Browser keys are never exported; unattended custody, installation, and revocation belong to the integrating connector.
@@ -114,7 +114,7 @@ A grant may name any token; Slice ID currently approves ETH, USDC, and (on Base)
 | **`rateLimit`** | `RateLimitPolicy` | Optional `{ count, intervalSec }` (`count` 1–100, `intervalSec` ≥ 60 s). Lifetime UserOperation budget (not per-period refill): 1 op available immediately, +1 every `intervalSec` from start until `count` total ops run. Keep `(count - 1) × intervalSec` under grant lifetime so all `count` become usable. Counts UserOperations, not inner batch calls; one-use is `count: 1` with `intervalSec` equal to lifetime. |
 | **No message signing** | `DenySignaturePolicy` | Appended to every app grant (enforced by `assertWalletPermissionSignsNoMessages`). Passes all UserOperations and refuses every ERC-1271 signature (permits, off-chain orders); only the root signs messages. |
 
-**Key & lifecycle:** Each browser holds one non-extractable P-256 key per `(origin, account, chain, grant kind)`. Grants on other devices stay active alongside it. Replacing this browser's active grant revokes the previous one onchain (two passkey prompts if used, one if never used — deleting its key ends an unused grant). Consent displays origin, chain, expiry, raw addresses, token limits, fee payer/cap, and operation rate limit. Apps never supply signers, permission IDs, policy hashes, enable signatures, or UserOperations. Installed grants hydrated locally continue working through registry outages.
+**Key & lifecycle:** Each browser holds one leanSPHINCS key per `(origin, account, chain, grant kind)`, the one signer of its grant's `WeightedSigner` configuration (weight `1`, threshold `1`). Grants on other devices stay active alongside it. Replacing this browser's active grant revokes the previous one onchain (two passkey prompts if used, one if never used — deleting its key ends an unused grant). Consent displays origin, chain, expiry, raw addresses, token limits, fee payer/cap, and operation rate limit. Apps never supply signers, permission IDs, policy hashes, enable signatures, or UserOperations. Installed grants hydrated locally continue working through registry outages.
 
 ### Capability discovery & errors
 

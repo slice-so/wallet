@@ -165,7 +165,11 @@ export type CreateSliceWalletPermissionAccountParameters =
       | {
           frameClient?: never
           mode: "generic"
-          /** Signs the validated operation hash with the policy signer's encoding. */
-          scopedSigner: (userOperationHash: Hex) => Promise<Hex>
+          /**
+           * The app grant's leanSPHINCS key's signature of `message`'s
+           * keccak-256 (`signSliceWalletSessionKey`): the validated
+           * operation's WeightedSigner approval.
+           */
+          scopedSigner: (message: Uint8Array) => Promise<Hex>
         }
     )

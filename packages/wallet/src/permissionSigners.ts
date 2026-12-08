@@ -1,14 +1,16 @@
-import { type Address, type Hex, keccak256, type LocalAccount } from "viem"
+import type { Address, Hex } from "viem"
 import { toAccount } from "viem/accounts"
 import {
-  encodeSliceWalletWebAuthnSignerData,
   type SliceKernelModularSigner,
   sliceKernelCosignedSessionSignerAddress,
+  sliceWalletAppGrantStubSignature,
   sliceWalletCosignedSessionStubSignature,
   sliceWalletKernelAddresses
 } from "./protocol/index"
-import { encodeSliceWalletCosignedSessionSignerData } from "./protocol/permission"
-import { sliceWalletWebAuthnDummySignature } from "./rootValidator"
+import {
+  encodeSliceWalletAppGrantSignerData,
+  encodeSliceWalletCosignedSessionSignerData
+} from "./protocol/permission"
 
 const toEmptySignerAccount = (address: Address) =>
   toAccount({
@@ -42,30 +44,16 @@ export const toCosignedSessionSigner = ({
   stubSignature: sliceWalletCosignedSessionStubSignature
 })
 
-export const toSliceWalletWebAuthnSessionSigner = ({
+/** An app grant's key: one leanSPHINCS key under WeightedSigner, signing alone. */
+export const toSliceWalletAppGrantSigner = ({
   publicKey,
   signerId
 }: {
   publicKey: Hex
   signerId: Address
-}): SliceKernelModularSigner =>
-  toSliceWalletWebAuthnSigner({
-    account: toEmptySignerAccount(signerId),
-    credentialIdHash: keccak256(publicKey),
-    publicKey
-  })
-
-export const toSliceWalletWebAuthnSigner = ({
-  account,
-  credentialIdHash,
-  publicKey
-}: {
-  account: LocalAccount
-  credentialIdHash: Hex
-  publicKey: Hex
 }): SliceKernelModularSigner => ({
-  account,
-  address: sliceWalletKernelAddresses.webAuthnSigner,
-  data: encodeSliceWalletWebAuthnSignerData({ credentialIdHash, publicKey }),
-  stubSignature: sliceWalletWebAuthnDummySignature
+  account: toEmptySignerAccount(signerId),
+  address: sliceWalletKernelAddresses.weightedSigner,
+  data: encodeSliceWalletAppGrantSignerData(publicKey),
+  stubSignature: sliceWalletAppGrantStubSignature
 })

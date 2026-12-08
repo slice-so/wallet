@@ -5,12 +5,13 @@ import {
 } from "@slicekit/abi/wallet"
 import {
   type Address,
-  bytesToBigInt,
   bytesToHex,
   encodeFunctionData,
   type Hex,
   hexToBytes,
-  zeroAddress
+  keccak256,
+  zeroAddress,
+  zeroHash
 } from "viem"
 import {
   assertSliceWalletAppAccountCalls,
@@ -29,7 +30,7 @@ import {
   getKernelPermissionInstalls,
   kernelValidationManagementAbi
 } from "./protocol/kernel"
-import { normalizeSliceWalletP256Signature } from "./protocol/p256Server"
+import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
 import type { SliceKernelPermissionData } from "./protocol/types/kernel"
 
 type Call = { data: Hex; to: Address; value: bigint }
@@ -47,33 +48,23 @@ const callDataOf = (calls: readonly Call[]) =>
     )
   )
 
-/** An app grant's session key, as the app's signer frame holds it. */
+/**
+ * An app grant's session key, as the app's signer frame holds it:
+ * leanSPHINCS, WeightedSigner's configuration of it alone on chain, its
+ * signer named in its proof.
+ */
 const sessionKey = async () => {
-  const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"]
-  )
-  const raw = new Uint8Array(
-    await crypto.subtle.exportKey("raw", pair.publicKey)
-  )
+  const key = await generateSliceWalletSessionKey()
   return {
-    coordinates: [
-      bytesToBigInt(raw.slice(1, 33)),
-      bytesToBigInt(raw.slice(33))
-    ] as const,
-    sign: async (message: Hex) => {
-      const bytes = hexToBytes(message)
-      const copy = new Uint8Array(new ArrayBuffer(bytes.length))
-      copy.set(bytes)
-      return normalizeSliceWalletP256Signature(
-        await crypto.subtle.sign(
-          { hash: "SHA-256", name: "ECDSA" },
-          pair.privateKey,
-          copy
-        )
-      )
-    }
+    configuration: keccak256(
+      encodeSliceWalletAppGrantSignerData(key.publicKey)
+    ),
+    sign: (message: Hex) =>
+      signSliceWalletSessionKey({
+        message: hexToBytes(message),
+        privateKey: key.privateKey
+      }),
+    signer: key.publicKey
   }
 }
 
@@ -97,7 +88,7 @@ const cosignedKey = async () => {
 const permission = (
   id: Hex,
   policies: readonly Address[],
-  signer: Address = sliceWalletKernelAddresses.webAuthnSigner,
+  signer: Address = sliceWalletKernelAddresses.weightedSigner,
   hook?: Address
 ) =>
   ({
@@ -127,14 +118,11 @@ const recovery = permission(
 
 /**
  * A chain holding `installed`, each permission's signer keeping `keys`: an
- * app grant's coordinates, a co-signed key's configuration.
+ * app grant's configuration hash, a co-signed key's configuration.
  */
 const chain = (
   installed: readonly SliceKernelPermissionData[],
-  keys: Record<
-    string,
-    readonly [bigint, bigint] | readonly [Address, Address, boolean]
-  >
+  keys: Record<string, Hex | readonly [Address, Address, boolean]>
 ) => {
   const state = { reads: 0 }
   const client = {
@@ -183,7 +171,7 @@ const chain = (
             address.toLowerCase() ===
             sliceWalletKernelAddresses.cosignedSessionSigner.toLowerCase()
               ? [zeroAddress, zeroAddress, false]
-              : [0n, 0n],
+              : zeroHash,
           status: "success"
         }
       })
@@ -197,7 +185,7 @@ const operation = async (
   calls: readonly Call[],
   signers: Record<
     string,
-    { sign: (message: Hex) => Promise<Hex>; signer?: Hex }
+    { sign: (message: Hex) => Promise<Hex>; signer: Hex }
   > = {}
 ) => {
   const callData = callDataOf(calls)
@@ -212,7 +200,7 @@ const operation = async (
           permissionId: permissionId as Hex
         })
       ),
-      ...(signer.signer === undefined ? {} : { signer: signer.signer })
+      signer: signer.signer
     }))
   )
   return { callData, calls, proofs }
@@ -250,13 +238,13 @@ describe("an app's calls on the account", () => {
   })
 
   test("an app revokes the grants whose keys it holds, in one read", async () => {
-    const [webAuthn, checkout] = await Promise.all([
+    const [appGrant, checkout] = await Promise.all([
       sessionKey(),
       cosignedKey()
     ])
     const setup = chain([grant, checkoutGrant], {
       [checkoutGrant.id]: checkout.configuration,
-      [grant.id]: webAuthn.coordinates
+      [grant.id]: appGrant.configuration
     })
     const calls = [
       { data: "0x" as Hex, to: recipient, value: 0n },
@@ -269,7 +257,7 @@ describe("an app's calls on the account", () => {
     await check(
       await operation(calls, {
         [checkoutGrant.id]: checkout,
-        [grant.id]: webAuthn
+        [grant.id]: appGrant
       }),
       setup
     )
@@ -284,15 +272,17 @@ describe("an app's calls on the account", () => {
     const calls = uninstallsOf(checkoutGrant)
     const revoke = (signer: {
       sign: (message: Hex) => Promise<Hex>
-      signer?: Hex
+      signer: Hex
     }) => operation(calls, { [checkoutGrant.id]: signer })
     // Another key, naming itself; the held key's name over another's
-    // signature; a signature naming no key.
+    // signature; the held key's signature under another's name.
     await refused(check(await revoke(stranger), setup))
     await refused(
       check(await revoke({ sign: stranger.sign, signer: held.signer }), setup)
     )
-    await refused(check(await revoke({ sign: held.sign }), setup))
+    await refused(
+      check(await revoke({ sign: held.sign, signer: stranger.signer }), setup)
+    )
     await check(await revoke(held), setup)
   })
 
@@ -300,11 +290,11 @@ describe("an app's calls on the account", () => {
     const limited = permission(
       "0xa1000003",
       [sliceWalletKernelAddresses.scopedCallPolicy],
-      sliceWalletKernelAddresses.webAuthnSigner,
+      sliceWalletKernelAddresses.weightedSigner,
       sliceWalletKernelAddresses.spendingLimitHook
     )
     const key = await sessionKey()
-    const setup = chain([limited], { [limited.id]: key.coordinates })
+    const setup = chain([limited], { [limited.id]: key.configuration })
     // Stands for the lockdown of the allowances its key may have set.
     const lockdown = {
       data: "0xcc53287f" as Hex,
@@ -325,7 +315,7 @@ describe("an app's calls on the account", () => {
       check(await operation(withoutHook, { [limited.id]: key }), setup)
     )
     const unhooked = chain([{ ...limited, hook: undefined }], {
-      [limited.id]: key.coordinates
+      [limited.id]: key.configuration
     })
     await refused(
       check(await operation(calls, { [limited.id]: key }), unhooked)
@@ -334,7 +324,7 @@ describe("an app's calls on the account", () => {
 
   test("nothing else runs between a grant's first uninstall and its signer's", async () => {
     const key = await sessionKey()
-    const setup = chain([grant], { [grant.id]: key.coordinates })
+    const setup = chain([grant], { [grant.id]: key.configuration })
     const [firstPolicy, ...rest] = uninstallsOf(grant)
     if (firstPolicy === undefined) throw new Error("Expected the uninstalls.")
     const elsewhere = { data: "0x" as Hex, to: recipient, value: 0n }
@@ -356,7 +346,7 @@ describe("an app's calls on the account", () => {
 
   test("no proof, another key's, or a proof of other calls is refused", async () => {
     const [held, stranger] = await Promise.all([sessionKey(), sessionKey()])
-    const setup = chain([grant], { [grant.id]: held.coordinates })
+    const setup = chain([grant], { [grant.id]: held.configuration })
     const calls = uninstallsOf(grant)
     await refused(check(await operation(calls), setup))
     await refused(
@@ -373,8 +363,8 @@ describe("an app's calls on the account", () => {
   test("never leave a grant with fewer policies, nor touch another kind of permission", async () => {
     const key = await sessionKey()
     const keys = {
-      [grant.id]: key.coordinates,
-      [recovery.id]: key.coordinates
+      [grant.id]: key.configuration,
+      [recovery.id]: key.configuration
     }
     const setup = chain([grant, recovery], keys)
     const [firstPolicy, , signer] = uninstallsOf(grant)

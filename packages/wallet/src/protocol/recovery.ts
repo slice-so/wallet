@@ -37,6 +37,7 @@ import type {
   SliceWalletRecoveryGuardianKey,
   SliceWalletRecoveryGuardians
 } from "./types/recovery"
+import { sliceWalletWeightedSignerInstallParameters } from "./weightedApproval"
 
 export const sliceRecoveryTimelockDelaySec = 3 * 24 * 60 * 60
 export const sliceRecoveryTimelockExpirationSec = 30 * 24 * 60 * 60
@@ -154,13 +155,6 @@ export const sliceWalletRecoveryApprovalLimit = 7
 
 // WeightedSigner keeps weights, their total and the threshold in uint24.
 const maxRecoveryWeight = 0xffffff
-
-const recoveryGuardiansParameters = [
-  { name: "guardians", type: "address[]" },
-  { name: "weights", type: "uint24[]" },
-  { name: "threshold", type: "uint24" },
-  { name: "salt", type: "bytes32" }
-] as const
 
 /**
  * The canonical form of a guardian set: checksummed signer ids in ascending
@@ -349,7 +343,7 @@ export const encodeSliceWalletRecoveryGuardians = (
   assertRecoveryGeneration(generation)
   const { guardians, threshold } =
     normalizeSliceWalletRecoveryGuardians(recoveryGuardians)
-  return encodeAbiParameters(recoveryGuardiansParameters, [
+  return encodeAbiParameters(sliceWalletWeightedSignerInstallParameters, [
     guardians.map(({ address }) => address),
     guardians.map(({ weight }) => weight),
     threshold,
@@ -370,7 +364,7 @@ export const decodeSliceWalletRecoveryGuardians = (
   }
   try {
     const [addresses, weights, threshold, salt] = decodeAbiParameters(
-      recoveryGuardiansParameters,
+      sliceWalletWeightedSignerInstallParameters,
       data
     )
     if (addresses.length !== weights.length) throw new Error()

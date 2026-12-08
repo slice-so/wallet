@@ -32,7 +32,7 @@ const account = "0x1000000000000000000000000000000000000001" as Address
 const coSigner = "0x2000000000000000000000000000000000000002" as Address
 const token = "0x3000000000000000000000000000000000000003" as Address
 const spender = "0x4000000000000000000000000000000000000004" as Address
-// A co-signed key's leanSPHINCS signer: its verifier, then its key.
+// A session key's leanSPHINCS signer: its verifier, then its key.
 const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
 const rootCredential = {
   credentialIdHash: `0x${"44".repeat(32)}` as Hex,
@@ -849,7 +849,8 @@ describe("wallet ceremony protocol parser", () => {
     } as const satisfies SliceWalletProtocolValue
     const proof = {
       permissionId: "0x01020304",
-      signature: `0x${"ab".repeat(64)}`
+      signature: `0x${"ab".repeat(sliceWalletLeanSphincsSignatureBytes)}`,
+      signer: publicKey
     } as const
     const withProofs = (grantRevocationProofs: SliceWalletProtocolValue) =>
       parseSliceWalletCeremonyRootSignRequest({
@@ -868,8 +869,16 @@ describe("wallet ceremony protocol parser", () => {
       withProofs([{ ...proof, permissionId: "0x0102030405" }])
     ).toThrow("Revoked permission id has an invalid length.")
     expect(() =>
-      withProofs([{ ...proof, signature: `0x${"ab".repeat(65)}` }])
+      withProofs([
+        {
+          ...proof,
+          signature: `0x${"ab".repeat(sliceWalletLeanSphincsSignatureBytes + 1)}`
+        }
+      ])
     ).toThrow("Grant revocation proof has an invalid length.")
+    // Every proof names the key that signed it.
+    const { signer: _, ...unnamed } = proof
+    expect(() => withProofs([unnamed])).toThrow("missing a required field")
     // Proofs revoke through an operation's calls; typed data has none.
     expect(() =>
       parseSliceWalletCeremonyRootSignRequest({

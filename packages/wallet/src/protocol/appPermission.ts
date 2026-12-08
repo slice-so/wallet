@@ -6,13 +6,13 @@ import {
   hashSliceWalletAppPermissionRequestFields,
   hashSliceWalletAppPermissionRootAuthorizationFields
 } from "./frame/messages"
-import { getSliceWalletP256SignerId } from "./p256Server"
 import {
   getWalletPermissionId,
   getWalletPolicyHash,
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "./policy"
+import { getSliceWalletSessionSignerId } from "./sessionKey"
 import type {
   SliceWalletAppPermissionIdentity,
   SliceWalletAppPermissionJsonValue,
@@ -147,11 +147,10 @@ export const normalizeSliceWalletAppPermissionIdentity = (
   const signerAddress = address(identity.signerAddress, "Permission signer")
   const signerPublicKey = fixedHex(
     identity.signerPublicKey,
-    65,
+    52,
     "Permission signer public key"
   )
   if (
-    !signerPublicKey.startsWith("0x04") ||
     policy.grantKind !== "generic" ||
     !isAddressEqual(policy.account, accountAddress) ||
     policy.chainId !== identity.chainId ||
@@ -160,7 +159,7 @@ export const normalizeSliceWalletAppPermissionIdentity = (
     throw new Error("Generic permission policy identity is inconsistent.")
   }
   const policyHash = getWalletPolicyHash(policy)
-  const expectedSigner = getSliceWalletP256SignerId(signerPublicKey)
+  const expectedSigner = getSliceWalletSessionSignerId(signerPublicKey)
   const permissionId = getWalletPermissionId(policy, expectedSigner)
   if (
     !isAddressEqual(signerAddress, expectedSigner) ||
@@ -222,7 +221,7 @@ export const parseSliceWalletAppPermissionIdentity = (
     signerAddress: address(input.signerAddress, "Permission signer"),
     signerPublicKey: fixedHex(
       input.signerPublicKey,
-      65,
+      52,
       "Permission signer public key"
     )
   })

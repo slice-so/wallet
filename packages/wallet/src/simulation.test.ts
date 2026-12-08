@@ -493,7 +493,7 @@ describe("exact wallet call simulation", () => {
       getSliceWalletSimulationSignature(permissionNonce, 3)
     )
     expect(discovery?.stateOverrides).toEqual({
-      [sliceWalletKernelAddresses.webAuthnSigner]: {
+      [sliceWalletKernelAddresses.weightedSigner]: {
         code: sliceWalletSimulationValidatorCode
       },
       [sliceWalletKernelAddresses.cosignedSessionSigner]: {

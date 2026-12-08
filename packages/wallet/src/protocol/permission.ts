@@ -6,11 +6,11 @@ import {
   encodeFunctionData,
   type Hex,
   isAddressEqual,
-  keccak256,
   pad,
   parseAbi,
   slice,
-  zeroAddress
+  zeroAddress,
+  zeroHash
 } from "viem"
 import { multicall } from "viem/actions"
 import { getAction } from "viem/utils"
@@ -30,7 +30,6 @@ import {
 } from "./kernel/permissionState"
 import { buildKernelInstallTypedData } from "./kernel/typedData"
 import { getSliceWalletSignerId } from "./ownerKey"
-import { encodeSliceWalletWebAuthnSignerData } from "./p256Server"
 import {
   getWalletPermissionId,
   toWalletPermissionHook,
@@ -40,6 +39,7 @@ import { readSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelPermissionData } from "./types/kernel"
 import type { BuildSliceWalletPermissionEnableTypedDataParameters } from "./types/permission"
+import { sliceWalletWeightedSignerInstallParameters } from "./weightedApproval"
 
 /** CosignedSessionSigner's install data: the key's ERC-7913 signer and its co-signer. */
 export const encodeSliceWalletCosignedSessionSignerData = ({
@@ -57,6 +57,21 @@ export const encodeSliceWalletCosignedSessionSignerData = ({
     ],
     [publicKey, coSignerAddress]
   )
+}
+
+/**
+ * An app grant's WeightedSigner install data: its one leanSPHINCS key (its
+ * signer's id), at weight 1 of a threshold of 1, with no salt. The key signs
+ * each operation alone; no co-signer approves it.
+ */
+export const encodeSliceWalletAppGrantSignerData = (publicKey: Hex) => {
+  readSliceWalletSessionSigner(publicKey)
+  return encodeAbiParameters(sliceWalletWeightedSignerInstallParameters, [
+    [getSliceWalletSignerId(publicKey)],
+    [1],
+    1,
+    zeroHash
+  ])
 }
 
 /**
@@ -105,11 +120,8 @@ const createPermissionData = (
           })
         }
       : {
-          address: deployment.manifest.contracts.webAuthnSigner.address,
-          data: encodeSliceWalletWebAuthnSignerData({
-            credentialIdHash: keccak256(session.publicKey),
-            publicKey: session.publicKey
-          })
+          address: deployment.manifest.contracts.weightedSigner.address,
+          data: encodeSliceWalletAppGrantSignerData(session.publicKey)
         }
   // A browser's key commits to the account's terms it was made under.
   const termsHash =

@@ -31,9 +31,8 @@ const account = "0x2222222222222222222222222222222222222222"
 const recipient = "0x1111111111111111111111111111111111111111"
 const signerId = "0x4444444444444444444444444444444444444444"
 const recoverySigner = "0x7777777777777777777777777777777777777777"
-// An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
-const sessionPublicKey = `0x04${"33".repeat(64)}` as const
-const cosignedPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`)
+// Every session key is a leanSPHINCS signer.
+const sessionPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`)
 const grantKinds = ["generic", "management", "checkout"] as const
 
 // Kernel v4 install packages are pinned through the digest of each encoded
@@ -59,19 +58,20 @@ const expectedPermissionVectors = {
   generic: {
     permissionId: "0x8ab806e2",
     // ScopedCallPolicy, TimestampPolicy, RateLimitPolicy, GasPolicy with the
-    // account's weekly fee allowance, DenySignaturePolicy, the WebAuthn
-    // signer, then SpendingLimitHook with the ETH limit.
+    // account's weekly fee allowance, DenySignaturePolicy, WeightedSigner at
+    // 0xD026c0…3e05Fb holding the key's ERC-7913 signer alone (weight 1,
+    // threshold 1, no salt), then SpendingLimitHook with the ETH limit.
     installHashes: [
       "0x5afa55c7b976c5030c78731507f0c1f7904634556f7cf31581cb004c907358b4",
       "0xe7ac8de0a55d1ea01dcad41078fb89f23bf9c514017dedfc5e9d334a688e3a87",
       "0xfed86e3dd4ffa57655f69dbf0b3d1fe753283112603e808cf8109d9d2931c7ec",
       "0xd7a7343d7ee4c49d7b163540777cb5553b872e30b883034c2e241086163741a1",
       "0x1e59a83cf9a2eb572c8a36d8e628a4068db4065c46a7f66b16ca22a8a0d583e4",
-      "0x00f0270d4702300e3f4c3267ac23a107d3119e740307468595fa6f4faca692c7",
+      "0x78e16805823ffd60b2ad96e3cdbc5eb94c114e41e855df4493906dba768284df",
       "0xd6bca3a3ee1eea1e5c1a102438674a616d37a24cad558f4c978ae111b8c11afb"
     ],
     typedDataHash:
-      "0x93d56a2deeeda9800b70b94a44ad2770f4372e781b6eb45afabf1eb5207def10"
+      "0xefb4a331a6b62b064d0370b59f4fe43c0ee62325fe2f7e2a22e4770b80faedfd"
   },
   management: {
     permissionId: "0x42979a97",
@@ -143,7 +143,7 @@ const createSession = (grantKind: WalletGrantKind) => {
     grantKind,
     permissionId: "0x00000000",
     policy,
-    publicKey: grantKind === "generic" ? sessionPublicKey : cosignedPublicKey,
+    publicKey: sessionPublicKey,
     signerId
   } satisfies SliceWalletFrameSession
 }

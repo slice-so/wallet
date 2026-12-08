@@ -182,7 +182,7 @@ export const getSliceWalletSimulationValidatorAddresses = (nonce: bigint) => {
   }
   return [
     sliceWalletKernelAddresses.cosignedSessionSigner,
-    sliceWalletKernelAddresses.webAuthnSigner
+    sliceWalletKernelAddresses.weightedSigner
   ] as const
 }
 

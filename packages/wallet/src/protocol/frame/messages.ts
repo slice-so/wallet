@@ -11,6 +11,7 @@ import { assertSliceWalletAccountIndex } from "../accountIndex"
 import { assertSliceWalletGrantScope } from "../grantScope"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import { encodeWalletPolicyDescriptor, getWalletPolicyHash } from "../policy"
+import { readSliceWalletSessionSigner } from "../sessionKey"
 import type { SliceWalletFrameSession } from "../types/frame"
 
 const appPermissionRequestDomain = keccak256(
@@ -94,12 +95,11 @@ const appPermissionIdentityEncoding = ({
   }
   const publicKey = appPermissionFixedHex(
     signerPublicKey,
-    65,
+    52,
     "Permission signer public key"
   )
-  if (!publicKey.startsWith("0x04")) {
-    throw new Error("Permission signer public key must be uncompressed.")
-  }
+  // A leanSPHINCS key under its verifier.
+  readSliceWalletSessionSigner(publicKey)
   return [
     keccak256(stringToHex(normalizeAppPermissionOrigin(appOrigin))),
     accountAddress,

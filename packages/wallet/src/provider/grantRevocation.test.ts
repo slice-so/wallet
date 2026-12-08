@@ -1,14 +1,11 @@
 import { describe, expect, mock, test } from "bun:test"
 import {
   type Address,
-  bytesToHex,
   decodeFunctionData,
-  hexToBigInt,
   hexToBytes,
   isAddressEqual,
   keccak256,
   maxUint256,
-  slice,
   toHex,
   zeroAddress
 } from "viem"
@@ -17,18 +14,19 @@ import {
   getSliceWalletGrantRevocationProofMessage,
   readSliceWalletGrantRevocation
 } from "../appAccountCalls"
-import { signSliceWalletP256 } from "../p256"
 import {
   buildSliceWalletPermissionRevocationCalls,
   createPermit2AllowanceCallRules,
   encodeSliceWalletPermissionInstallCall,
-  getSliceWalletP256SignerId,
+  generateSliceWalletSessionKey,
   getWalletPermissionId,
   type SliceWalletFrameSession,
+  signSliceWalletSessionKey,
   sliceWalletPermit2Address,
   type WalletPolicyDescriptor
 } from "../protocol/index"
 import { kernelValidationManagementAbi } from "../protocol/kernel"
+import { encodeSliceWalletAppGrantSignerData } from "../protocol/permission"
 import { revokeSliceWalletGrantState } from "./grantRevocation"
 
 describe("wallet grant revocation state", () => {
@@ -141,15 +139,8 @@ describe("the revocation the provider sends", () => {
 
   /** A grant whose session key this test holds, as the signer frame does. */
   const grantKey = async (grantPolicy: WalletPolicyDescriptor = policy) => {
-    const keys = await crypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      true,
-      ["sign", "verify"]
-    )
-    const publicKey = bytesToHex(
-      new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey))
-    )
-    const signerId = getSliceWalletP256SignerId(publicKey)
+    const { privateKey, publicKey, signerId } =
+      await generateSliceWalletSessionKey()
     const session: SliceWalletFrameSession = {
       account,
       chainId,
@@ -160,7 +151,7 @@ describe("the revocation the provider sends", () => {
       publicKey,
       signerId
     }
-    return { privateKey: keys.privateKey, publicKey, session }
+    return { privateKey, publicKey, session }
   }
 
   /** A chain holding the grant (or not), its key where its signer keeps it. */
@@ -181,8 +172,6 @@ describe("the revocation the provider sends", () => {
     const hook =
       installs.find(({ moduleType }) => moduleType === 11n)?.module ??
       zeroAddress
-    const x = hexToBigInt(slice(session.publicKey, 1, 33))
-    const y = hexToBigInt(slice(session.publicKey, 33))
     return {
       getCode: async () => "0x1234",
       multicall: async ({
@@ -198,8 +187,10 @@ describe("the revocation the provider sends", () => {
               ? 4n
               : functionName === "isModuleInstalled"
                 ? installed
-                : functionName === "webAuthnSignerStorage"
-                  ? [x, y]
+                : functionName === "configurationHash"
+                  ? keccak256(
+                      encodeSliceWalletAppGrantSignerData(session.publicKey)
+                    )
                   : functionName === "configuration"
                     ? [0n, 0n, zeroAddress, false]
                     : {
@@ -234,8 +225,8 @@ describe("the revocation the provider sends", () => {
         expect.objectContaining({ id: session.permissionId })
       ])
       const callData = keccak256(toHex("the operation's call data"))
-      const signature = await signSliceWalletP256({
-        key: privateKey,
+      const signature = await signSliceWalletSessionKey({
+        privateKey,
         message: hexToBytes(
           getSliceWalletGrantRevocationProofMessage({
             account,
@@ -251,7 +242,13 @@ describe("the revocation the provider sends", () => {
         calls,
         chainId,
         client,
-        proofs: [{ permissionId: session.permissionId, signature }]
+        proofs: [
+          {
+            permissionId: session.permissionId,
+            signature,
+            signer: session.publicKey
+          }
+        ]
       })
       // A Permit2 allowance's grant ends with its lockdown, after its signer.
       expect(

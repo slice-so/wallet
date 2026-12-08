@@ -29,7 +29,11 @@ const frameHolding = (
           -32000,
           "This app holds no such wallet permission."
         )
-      return { permissionId, signature: `0x${"11".repeat(64)}` }
+      return {
+        permissionId,
+        signature: `0x${"11".repeat(64)}`,
+        signer: `0x${"22".repeat(52)}`
+      }
     }
   }
   return { asked, frame }

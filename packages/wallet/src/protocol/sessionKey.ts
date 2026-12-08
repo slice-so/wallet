@@ -19,25 +19,25 @@ import {
 } from "./leanSphincs"
 import { leanSphincs } from "./leanSphincsUtils"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
-import { getSliceWalletP256SignerId } from "./p256Server"
 import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
-import type { WalletGrantKind } from "./types/policy"
+import { encodeSliceWalletKeyApproval } from "./weightedApproval"
 
 /*
- * A checkout or store-management key is one leanSPHINCS key, which
- * CosignedSessionSigner names as an ERC-7913 signer: the leanSPHINCS
- * verifier's address, then the 32-byte key. Its id is the low 20 bytes of
- * the signer's keccak (`getSliceWalletSignerId`), as the contract's. For the
- * chain it signs each operation's proposal hash; for Slice's API, the
- * keccak-256 of the message a proof covers.
+ * A checkout, store-management or app grant key is one leanSPHINCS key,
+ * which CosignedSessionSigner or WeightedSigner names as an ERC-7913 signer:
+ * the leanSPHINCS verifier's address, then the 32-byte key. Its id is the
+ * low 20 bytes of the signer's keccak (`getSliceWalletSignerId`), as the
+ * contracts'. For the chain a co-signed key signs each operation's proposal
+ * hash, and an app grant's key its WeightedSigner approval; for Slice's API
+ * and the registry, the keccak-256 of the message a proof covers.
  */
 
 const signerBytes = 20 + sliceWalletLeanSphincsKeyBytes
 
-/** Matches a co-signed key's signer: a verifier's address, then its 32-byte key. */
+/** Matches a session key's signer: a verifier's address, then its 32-byte key. */
 export const sliceWalletSessionSignerPattern = /^0x[0-9a-fA-F]{104}$/
 
-/** A co-signed key's signer from its leanSPHINCS key, under the manifest's verifier; lowercase. */
+/** A session key's signer from its leanSPHINCS key, under the manifest's verifier; lowercase. */
 export const encodeSliceWalletSessionSigner = (publicKey: Hex) => {
   if (size(publicKey) !== sliceWalletLeanSphincsKeyBytes)
     throw new Error("A leanSPHINCS key is 32 bytes.")
@@ -47,7 +47,7 @@ export const encodeSliceWalletSessionSigner = (publicKey: Hex) => {
   ]).toLowerCase() as Hex
 }
 
-/** A co-signed key's leanSPHINCS key, from its signer under the manifest's verifier. */
+/** A session key's leanSPHINCS key, from its signer under the manifest's verifier. */
 export const readSliceWalletSessionSigner = (signer: Hex) => {
   if (
     !sliceWalletSessionSignerPattern.test(signer) ||
@@ -58,17 +58,10 @@ export const readSliceWalletSessionSigner = (signer: Hex) => {
 }
 
 /**
- * A session's signer id: a checkout or store-management key's, its
- * leanSPHINCS signer's; an app grant's, its P-256 key's.
+ * A session's signer id, its leanSPHINCS signer's: a checkout,
+ * store-management or app grant key's alike.
  */
-export const getSliceWalletSessionSignerId = ({
-  grantKind,
-  publicKey
-}: {
-  grantKind: WalletGrantKind
-  publicKey: Hex
-}) => {
-  if (grantKind === "generic") return getSliceWalletP256SignerId(publicKey)
+export const getSliceWalletSessionSignerId = (publicKey: Hex) => {
   readSliceWalletSessionSigner(publicKey)
   return getSliceWalletSignerId(publicKey)
 }
@@ -176,6 +169,20 @@ export const encodeSliceWalletCosignedSessionSignature = ({
   ])
 
 /**
+ * A stub's leanSPHINCS signature: nonzero bytes, as a real one's, so an
+ * estimate counts its call data.
+ */
+const stubLeanSphincsSignature = concat(
+  Array.from(
+    { length: Math.ceil(sliceWalletLeanSphincsSignatureBytes / 32) },
+    () => keccak256(stringToBytes("Slice co-signed session key stub"))
+  )
+).slice(0, 2 + 2 * sliceWalletLeanSphincsSignatureBytes) as Hex
+
+/** A stub's signer, which no key installs: the contract stops before its verifier. */
+const stubSigner = toHex(1n, { size: signerBytes })
+
+/**
  * A co-signed key's stub, the size of its signature: a signer no key
  * installs, so the contract stops before its verifier, and nonzero bytes
  * where the signature goes, as a real one's, so an estimate counts its call
@@ -185,13 +192,8 @@ export const sliceWalletCosignedSessionStubSignature =
   encodeSliceWalletCosignedSessionSignature({
     coSignature: kernelDummyEcdsaSignature,
     maxAccountFee: maxUint128,
-    sessionSignature: concat(
-      Array.from(
-        { length: Math.ceil(sliceWalletLeanSphincsSignatureBytes / 32) },
-        () => keccak256(stringToBytes("Slice co-signed session key stub"))
-      )
-    ).slice(0, 2 + 2 * sliceWalletLeanSphincsSignatureBytes) as Hex,
-    signer: toHex(1n, { size: signerBytes }),
+    sessionSignature: stubLeanSphincsSignature,
+    signer: stubSigner,
     validUntil: 1
   })
 
@@ -202,3 +204,22 @@ export const sliceWalletCosignedSessionStubSignature =
  * leanSPHINCS check and Slice's co-signature, and a margin.
  */
 export const sliceWalletCosignedSessionVerificationGas = 170_000n
+
+/**
+ * An app grant key's stub, the size of its WeightedSigner approval: a signer
+ * no key installs, so the contract stops before its verifier, and nonzero
+ * bytes where the signature goes, so an estimate counts its call data.
+ */
+export const sliceWalletAppGrantStubSignature = encodeSliceWalletKeyApproval({
+  signature: stubLeanSphincsSignature,
+  signer: stubSigner
+})
+
+/**
+ * The verification gas an app grant key's check takes beyond what an
+ * estimate with its stub shows, since the stub never reaches the verifier:
+ * 137,030 measured for LeanSphincsVerifier's check
+ * (`LeanSphincsVerifier.t.sol`), the call that carries its signature, and a
+ * margin.
+ */
+export const sliceWalletAppGrantVerificationGas = 160_000n

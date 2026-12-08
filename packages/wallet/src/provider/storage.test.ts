@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { type Address, type Hex, maxUint256, zeroAddress } from "viem"
 import {
-  getSliceWalletP256SignerId,
+  encodeSliceWalletSessionSigner,
+  getSliceWalletSessionSignerId,
   getWalletPermissionId,
   serializeWalletPolicyDescriptor
 } from "../protocol/index"
@@ -48,10 +49,13 @@ class MemoryStorage implements Storage {
 
 const account = "0x0000000000000000000000000000000000000001" as Address
 const target = "0x0000000000000000000000000000000000000002" as Address
-const publicKey = `0x04${"11".repeat(64)}` as Hex
-const replacementPublicKey = `0x04${"22".repeat(64)}` as Hex
+/** A grant's session key: a leanSPHINCS signer. */
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const replacementPublicKey = encodeSliceWalletSessionSigner(
+  `0x${"22".repeat(32)}`
+)
 /** The account owner's key: a passkey's, then its leanSPHINCS key. */
-const ownerKey = testOwnerKey(publicKey)
+const ownerKey = testOwnerKey(`0x04${"11".repeat(64)}`)
 const createGrant = (sessionPublicKey = publicKey) => {
   const policy = {
     account,
@@ -74,7 +78,7 @@ const createGrant = (sessionPublicKey = publicKey) => {
     validUntil: 1_800_003_600,
     version: 1
   } as const
-  const signerId = getSliceWalletP256SignerId(sessionPublicKey)
+  const signerId = getSliceWalletSessionSignerId(sessionPublicKey)
   return {
     account,
     chainId: 8453,

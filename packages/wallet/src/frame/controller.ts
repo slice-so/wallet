@@ -9,11 +9,6 @@ import {
 import { getSliceWalletGrantRevocationProofMessage } from "../appAccountCalls"
 import { parseSliceWalletFrameSession } from "../ceremony/protocol"
 import {
-  encodeSliceWalletSyntheticWebAuthnSignature,
-  generateSliceWalletP256KeyPair,
-  signSliceWalletP256
-} from "../p256"
-import {
   assertSliceCheckoutPolicyDescriptor,
   assertSliceStoreManagementPolicyDescriptor,
   sliceWalletCheckoutKeyRenewalSec
@@ -24,7 +19,6 @@ import {
   type SliceWalletFrameSessionKey,
   type SliceWalletProtocolValue,
   signSliceWalletSessionKey,
-  sliceWalletDefaultRpId,
   sliceWalletGrantLatestEndSec
 } from "../protocol/index"
 import {
@@ -279,16 +273,13 @@ export const attachSliceWalletSignerFrame = ({
   allowParentAppOrigin = false,
   ceremonyOrigin,
   consumeAuthorization,
-  cryptoImpl = crypto,
   decodeScopedCalls,
   leanSphincs,
   now = () => Math.floor(Date.now() / 1000),
   onSessionCreated,
-  rpId = sliceWalletDefaultRpId,
   selfOrigin,
   sessionStore,
   trustedCheckoutOrigin,
-  usePrecompiled,
   validateCheckoutCalls,
   window
 }: SliceWalletSignerFrameControllerOptions) => {
@@ -305,7 +296,6 @@ export const attachSliceWalletSignerFrame = ({
   const normalizedCeremonyOrigin = normalizeFrameOrigin(
     ceremonyOrigin ?? selfOrigin
   )
-  const normalizedSelfOrigin = normalizeFrameOrigin(selfOrigin)
   const normalizedTrustedCheckoutOrigin =
     trustedCheckoutOrigin === undefined || trustedCheckoutOrigin === null
       ? null
@@ -321,23 +311,11 @@ export const attachSliceWalletSignerFrame = ({
   const reachesCheckoutKeys = (origin: string) =>
     normalizedTrustedCheckoutOrigin !== null &&
     origin === normalizedTrustedCheckoutOrigin
-  /**
-   * A stored key's proof of `message`: a co-signed key's leanSPHINCS
-   * signature of its keccak-256, an app grant's P-256 signature.
-   */
+  /** A stored key's proof of `message`: its leanSPHINCS signature of its keccak-256. */
   const signProof = (
     privateKey: SliceWalletStoredSession["privateKey"],
     message: Uint8Array
-  ) =>
-    privateKey instanceof Uint8Array
-      ? signSliceWalletSessionKey({ leanSphincs, message, privateKey })
-      : signSliceWalletP256({ cryptoImpl, key: privateKey, message })
-  /** An app grant's key, which signs as a passkey would. */
-  const appGrantKey = (privateKey: SliceWalletStoredSession["privateKey"]) => {
-    if (privateKey instanceof Uint8Array)
-      throw new Error("Only app grants sign with a P-256 key.")
-    return privateKey
-  }
+  ) => signSliceWalletSessionKey({ leanSphincs, message, privateKey })
   const assertCheckoutParent = (
     origin: string,
     grantKind: SliceWalletFrameSessionKey["grantKind"]
@@ -442,17 +420,7 @@ export const attachSliceWalletSignerFrame = ({
           "An installed wallet permission has no valid execution key. Revoke it before creating a replacement."
         )
       }
-      // An app grant's key signs as a passkey; a co-signed key is leanSPHINCS.
-      const keyPair =
-        requestedPolicy.grantKind === "generic"
-          ? await generateSliceWalletP256KeyPair(cryptoImpl).then(
-              ({ privateKey, publicKeyHex, signerId }) => ({
-                privateKey,
-                publicKey: publicKeyHex,
-                signerId
-              })
-            )
-          : await generateSliceWalletSessionKey(leanSphincs)
+      const keyPair = await generateSliceWalletSessionKey(leanSphincs)
       const policy = requestedPolicy
       if (policy.grantKind === "checkout") {
         assertSliceCheckoutPolicyDescriptor(policy)
@@ -631,9 +599,7 @@ export const attachSliceWalletSignerFrame = ({
       return {
         permissionId: stored.session.permissionId,
         signature,
-        ...(stored.privateKey instanceof Uint8Array
-          ? { signer: stored.session.publicKey }
-          : {})
+        signer: stored.session.publicKey
       }
     }
 
@@ -714,16 +680,7 @@ export const attachSliceWalletSignerFrame = ({
         decodeCalls: decodeScopedCalls,
         now: now(),
         session: stored.session,
-        signHash: (challenge) =>
-          encodeSliceWalletSyntheticWebAuthnSignature({
-            chainId: stored.session.chainId,
-            challenge,
-            cryptoImpl,
-            key: appGrantKey(stored.privateKey),
-            origin: normalizedSelfOrigin,
-            rpId,
-            ...(usePrecompiled === undefined ? {} : { usePrecompiled })
-          }),
+        sign: (message) => signProof(stored.privateKey, message),
         userOperation: request.params.userOperation
       })
       return {
@@ -945,10 +902,9 @@ export const attachSliceWalletSignerFrame = ({
             )
           }
           response = {
-            signature: await signSliceWalletP256({
-              cryptoImpl,
-              key: appGrantKey(session.privateKey),
-              message: hexToBytes(
+            signature: await signProof(
+              session.privateKey,
+              hexToBytes(
                 hashSliceWalletAppPermissionRegistrationFields({
                   accountAddress: parsedSession.account,
                   accountIndex: request.accountIndex,
@@ -964,7 +920,7 @@ export const attachSliceWalletSignerFrame = ({
                   signerPublicKey: parsedSession.publicKey
                 })
               )
-            }),
+            ),
             type: "slice-wallet:bridge-registration-proof",
             version: 1
           }

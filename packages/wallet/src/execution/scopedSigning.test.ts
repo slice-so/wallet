@@ -2,35 +2,34 @@ import { describe, expect, mock, test } from "bun:test"
 import { productsModuleAbi } from "@slicekit/abi"
 import { getProductsModuleAddress } from "@slicekit/abi/deployments"
 import {
-  bytesToHex,
-  concat,
   createPublicClient,
   custom,
-  decodeAbiParameters,
   encodeFunctionData,
   erc20Abi,
   type Hex,
+  hashTypedData,
   hexToBytes,
-  sha256,
-  stringToBytes,
-  toHex
+  keccak256
 } from "viem"
 import { getUserOperationHash } from "viem/account-abstraction"
 import { encodeKernelCalls } from "../kernel/execution"
-import {
-  encodeSliceWalletSyntheticWebAuthnSignature,
-  generateSliceWalletP256KeyPair
-} from "../p256"
 import { createSliceWalletPermissionAccount } from "../permissionAccount"
 import {
   createErc20TransferCallRule,
   createSliceStoreManagementPolicyDescriptor,
+  encodeSliceWalletWeightedOperationTypedData,
+  generateSliceWalletSessionKey,
   getSliceWalletChainPolicy,
+  getSliceWalletWeightedOperationTypedData,
   getWalletPermissionId,
+  readSliceWalletKeyApproval,
+  signSliceWalletSessionKey,
   sliceWalletEntryPoint,
-  verifySliceWalletP256
+  sliceWalletKernelAddresses,
+  verifySliceWalletSessionSignature
 } from "../protocol/index"
 import { getKernelPermissionNonceKey } from "../protocol/kernel"
+import { encodeSliceWalletAppGrantSignerData } from "../protocol/permission"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
 import type { SliceWalletFrameSession } from "../protocol/types/frame"
 import type { WalletPolicyDescriptor } from "../protocol/types/policy"
@@ -41,7 +40,7 @@ const account = "0x1111111111111111111111111111111111111111"
 const recipient = "0x3333333333333333333333333333333333333333"
 const token = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 const now = Math.floor(Date.now() / 1_000)
-const key = await generateSliceWalletP256KeyPair()
+const key = await generateSliceWalletSessionKey()
 // An app's generic grant: the only kind whose key signs alone.
 const policy: WalletPolicyDescriptor = {
   account,
@@ -62,7 +61,7 @@ const session: SliceWalletFrameSession = {
   grantKind: "generic",
   permissionId: getWalletPermissionId(policy, key.signerId),
   policy,
-  publicKey: key.publicKeyHex,
+  publicKey: key.publicKey,
   signerId: key.signerId
 }
 const callData = (amount = 1_000n, to: Hex = recipient) =>
@@ -93,55 +92,53 @@ const operation: SliceWalletUnsignedUserOperation = {
   maxFeePerGas: 1n,
   maxPriorityFeePerGas: 1n
 }
-const signHash = (challenge: Hex) =>
-  encodeSliceWalletSyntheticWebAuthnSignature({
-    chainId: 8453,
-    challenge,
-    key: key.privateKey,
-    origin: "https://connector.example",
-    rpId: "connector.example"
-  })
+const sign = (message: Uint8Array) =>
+  signSliceWalletSessionKey({ message, privateKey: key.privateKey })
+/** The operation's WeightedSigner approval, as the grant's key signs it. */
+const approval = (userOperationHash: Hex) => ({
+  binding: keccak256(encodeSliceWalletAppGrantSignerData(session.publicKey)),
+  chainId: session.chainId,
+  module: "WeightedSigner" as const,
+  replayable: false,
+  userOperationHash,
+  verifyingContract: sliceWalletKernelAddresses.weightedSigner
+})
 
 describe("transport-neutral scoped signing", () => {
-  test("signs the checked operation with a dedicated P-256 key", async () => {
+  test("approves the checked operation for WeightedSigner with the grant's leanSPHINCS key", async () => {
     const signed = await signSliceWalletScopedUserOperation({
       session,
       userOperation: operation,
       now,
-      signHash
+      sign
     })
-    const [authenticatorData, clientDataJSON, , r, s] = decodeAbiParameters(
-      [
-        { type: "bytes" },
-        { type: "string" },
-        { type: "uint256" },
-        { type: "uint256" },
-        { type: "uint256" },
-        { type: "bool" }
-      ],
-      signed.signature
+    expect(signed.userOperationHash).toBe(
+      getUserOperationHash({
+        chainId: session.chainId,
+        entryPointAddress: sliceWalletEntryPoint.address,
+        entryPointVersion: sliceWalletEntryPoint.version,
+        userOperation: { ...operation, signature: "0x" }
+      })
     )
-    const json = JSON.parse(clientDataJSON) as {
-      challenge: string
-      origin: string
-    }
-    expect(json.origin).toBe("https://connector.example")
-    expect(bytesToHex(Buffer.from(json.challenge, "base64url"))).toBe(
-      signed.userOperationHash
-    )
+    // A packed key approval naming the grant's signer, over the EIP-712
+    // digest WeightedSigner checks: the operation under its configuration.
+    const { signature, signer } = readSliceWalletKeyApproval(signed.signature)
+    expect(signer).toBe(session.publicKey)
     expect(
-      await verifySliceWalletP256({
-        message: hexToBytes(
-          concat([authenticatorData, sha256(stringToBytes(clientDataJSON))])
+      verifySliceWalletSessionSignature({
+        hash: hashTypedData(
+          getSliceWalletWeightedOperationTypedData(
+            approval(signed.userOperationHash)
+          )
         ),
-        publicKey: key.publicKeyHex,
-        signature: concat([toHex(r, { size: 32 }), toHex(s, { size: 32 })])
+        signature,
+        signer
       })
     ).toBe(true)
   })
 
   test("rejects policy, sender, expiry and safety violations before signing", async () => {
-    const signer = mock(signHash)
+    const signer = mock(sign)
     for (const input of [
       {
         session,
@@ -166,7 +163,7 @@ describe("transport-neutral scoped signing", () => {
       }
     ]) {
       await expect(
-        signSliceWalletScopedUserOperation({ ...input, now, signHash: signer })
+        signSliceWalletScopedUserOperation({ ...input, now, sign: signer })
       ).rejects.toThrow()
     }
     await expect(
@@ -174,14 +171,14 @@ describe("transport-neutral scoped signing", () => {
         session,
         userOperation: operation,
         now: policy.validUntil,
-        signHash: signer
+        sign: signer
       })
     ).rejects.toThrow("validity")
     expect(signer).not.toHaveBeenCalled()
   })
 
   test("refuses a store-management or checkout key, whose operations Slice co-signs", async () => {
-    const signer = mock(signHash)
+    const signer = mock(sign)
     const managementPolicy = createSliceStoreManagementPolicyDescriptor({
       account,
       chainId: 8453,
@@ -198,7 +195,7 @@ describe("transport-neutral scoped signing", () => {
       grantKind: "management",
       permissionId: getWalletPermissionId(managementPolicy, key.signerId),
       policy: managementPolicy,
-      publicKey: key.publicKeyHex,
+      publicKey: key.publicKey,
       signerId: key.signerId
     }
     // Calls its policy allows: the kind alone refuses it.
@@ -221,20 +218,20 @@ describe("transport-neutral scoped signing", () => {
           session: refused,
           userOperation: { ...operation, callData: removeProduct },
           now,
-          signHash: signer
+          sign: signer
         })
       ).rejects.toThrow("co-signed by Slice")
     expect(signer).not.toHaveBeenCalled()
   })
 
   test("leaves amounts to the hook: any amount to a named recipient is signed", async () => {
-    const signer = mock(signHash)
+    const signer = mock(sign)
     await expect(
       signSliceWalletScopedUserOperation({
         session,
         userOperation: { ...operation, callData: callData(10n ** 30n) },
         now,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
     expect(signer).toHaveBeenCalledTimes(1)
@@ -256,7 +253,7 @@ describe("transport-neutral scoped signing", () => {
       paymasterPostOpGasLimit: 10_000n,
       paymasterVerificationGasLimit: 50_000n
     }
-    const signer = mock(signHash)
+    const signer = mock(sign)
     // GasPolicy would refuse these at validation: they're never signed.
     const unsponsored: SliceWalletUnsignedUserOperation[] = [
       operation,
@@ -268,7 +265,7 @@ describe("transport-neutral scoped signing", () => {
           session: sponsored,
           userOperation,
           now,
-          signHash: signer
+          sign: signer
         })
       ).rejects.toThrow("paid by its sponsor's paymaster")
     }
@@ -282,7 +279,7 @@ describe("transport-neutral scoped signing", () => {
           paymaster: "0x5555555555555555555555555555555555555555"
         },
         now,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
     expect(signer).toHaveBeenCalledTimes(1)
@@ -292,13 +289,13 @@ describe("transport-neutral scoped signing", () => {
         session,
         userOperation: { ...operation, ...paymasterFields, paymaster: sponsor },
         now,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
   })
 
   test("signs an operation the account pays only for the current fee period", async () => {
-    const signer = mock(signHash)
+    const signer = mock(sign)
     const week = Math.floor(now / 604_800)
     for (const other of [week + 1, week - 1, 0]) {
       await expect(
@@ -306,7 +303,7 @@ describe("transport-neutral scoped signing", () => {
           session,
           userOperation: { ...operation, nonce: nonceIn(other) },
           now,
-          signHash: signer
+          sign: signer
         })
       ).rejects.toThrow("fee period other than the current one")
     }
@@ -322,7 +319,7 @@ describe("transport-neutral scoped signing", () => {
         },
         userOperation: { ...operation, nonce: nonceIn(week + 1) },
         now: next,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
     // A paymaster's operation costs the account nothing: any period is signed.
@@ -338,20 +335,20 @@ describe("transport-neutral scoped signing", () => {
           paymasterVerificationGasLimit: 50_000n
         },
         now,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
     expect(signer).toHaveBeenCalledTimes(2)
   })
 
   test("opens the session strictly after validAfter, as EntryPoint v0.9 does", async () => {
-    const signer = mock(signHash)
+    const signer = mock(sign)
     await expect(
       signSliceWalletScopedUserOperation({
         session,
         userOperation: operation,
         now: policy.validAfter,
-        signHash: signer
+        sign: signer
       })
     ).rejects.toThrow("validity")
     expect(signer).not.toHaveBeenCalled()
@@ -360,14 +357,14 @@ describe("transport-neutral scoped signing", () => {
         session,
         userOperation: operation,
         now: policy.validAfter + 1,
-        signHash: signer
+        sign: signer
       })
     ).resolves.toMatchObject({ userOperationHash: expect.any(String) })
     expect(signer).toHaveBeenCalledTimes(1)
   })
 
   test("constructs an executable app account without a browser frame", async () => {
-    const scopedSigner = mock(signHash)
+    const scopedSigner = mock(sign)
     const wallet = await createSliceWalletPermissionAccount({
       accountIndex: 0n,
       address: account,
@@ -383,7 +380,7 @@ describe("transport-neutral scoped signing", () => {
       credential: {
         credentialIdHash: `0x${"88".repeat(32)}`,
         // The root owner's key: a passkey's, then its leanSPHINCS key.
-        publicKey: testOwnerKey(key.publicKeyHex)
+        publicKey: testOwnerKey(`0x04${"11".repeat(64)}`)
       },
       // Lazily enabled: the undeployed account's install nonce is still 0.
       enableNonce: 0n,
@@ -399,12 +396,18 @@ describe("transport-neutral scoped signing", () => {
     expect(signature.length).toBeGreaterThan(130)
     expect(scopedSigner).toHaveBeenCalledTimes(1)
     expect(scopedSigner).toHaveBeenCalledWith(
-      getUserOperationHash({
-        chainId: session.chainId,
-        entryPointAddress: sliceWalletEntryPoint.address,
-        entryPointVersion: sliceWalletEntryPoint.version,
-        userOperation: { ...operation, signature: "0x" }
-      })
+      hexToBytes(
+        encodeSliceWalletWeightedOperationTypedData(
+          approval(
+            getUserOperationHash({
+              chainId: session.chainId,
+              entryPointAddress: sliceWalletEntryPoint.address,
+              entryPointVersion: sliceWalletEntryPoint.version,
+              userOperation: { ...operation, signature: "0x" }
+            })
+          )
+        )
+      )
     )
     await expect(
       wallet.signUserOperation({ ...operation, signature: "0x", chainId: 1 })

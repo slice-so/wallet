@@ -1,26 +1,41 @@
-import { type Hex, isAddressEqual } from "viem"
+import { type Hex, hexToBytes, isAddressEqual, keccak256 } from "viem"
 import { getUserOperationHash } from "viem/account-abstraction"
 import { assertSliceWalletExecutionSafety } from "./executionSafety"
 import { decodeKernelCalls } from "./kernel/execution"
 import { sliceWalletEntryPoint } from "./protocol/constants"
-import { getKernelNonceFeeWindow } from "./protocol/kernel/nonce"
+import { resolveSliceWalletDeployment } from "./protocol/kernel/deploymentProfiles"
+import {
+  decodeKernelNonce,
+  getKernelNonceFeeWindow,
+  isKernelReplayableValidationMode
+} from "./protocol/kernel/nonce"
+import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
 import { assertWalletCallsMatchPolicy } from "./protocol/policy"
 import type { SliceWalletFrameSession } from "./protocol/types/frame"
 import type { WalletCall } from "./protocol/types/policy"
+import {
+  encodeSliceWalletKeyApproval,
+  encodeSliceWalletWeightedOperationTypedData
+} from "./protocol/weightedApproval"
 import type { SliceWalletUnsignedUserOperation } from "./types/frame"
 
-/** Validate the complete operation before invoking a frame, local key or HSM. */
+/**
+ * Validate the complete operation before invoking a frame, local key or HSM,
+ * then have the app grant's leanSPHINCS key approve it as WeightedSigner
+ * checks: `sign` returns the key's signature of its message's keccak-256
+ * (`signSliceWalletSessionKey`), here the operation's EIP-712 approval.
+ */
 export const signSliceWalletScopedUserOperation = async ({
   decodeCalls = decodeKernelCalls,
   now = Math.floor(Date.now() / 1_000),
   session,
-  signHash,
+  sign,
   userOperation
 }: {
   decodeCalls?: (callData: Hex) => readonly WalletCall[]
   now?: number
   session: SliceWalletFrameSession
-  signHash: (hash: Hex) => Promise<Hex>
+  sign: (message: Uint8Array) => Promise<Hex>
   userOperation: SliceWalletUnsignedUserOperation
 }) => {
   if (session.grantKind !== "generic") {
@@ -82,5 +97,23 @@ export const signSliceWalletScopedUserOperation = async ({
     entryPointVersion: sliceWalletEntryPoint.version,
     userOperation: { ...userOperation, signature: "0x" }
   })
-  return { signature: await signHash(userOperationHash), userOperationHash }
+  const message = encodeSliceWalletWeightedOperationTypedData({
+    binding: keccak256(encodeSliceWalletAppGrantSignerData(session.publicKey)),
+    chainId: session.chainId,
+    module: "WeightedSigner",
+    replayable: isKernelReplayableValidationMode(
+      decodeKernelNonce(userOperation.nonce).validationMode
+    ),
+    userOperationHash,
+    verifyingContract: resolveSliceWalletDeployment({
+      chainId: session.chainId
+    }).manifest.contracts.weightedSigner.address
+  })
+  return {
+    signature: encodeSliceWalletKeyApproval({
+      signature: await sign(hexToBytes(message)),
+      signer: session.publicKey
+    }),
+    userOperationHash
+  }
 }

@@ -187,14 +187,7 @@ export const parseSliceWalletFrameSession = (
   const expiresAt = integerValue(input.expiresAt, "Session expiration")
   const grantKind = grantKindValue(input.grantKind)
   const permissionId = hexValue(input.permissionId, "Permission id", 4)
-  // An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
-  const publicKey =
-    grantKind === "generic"
-      ? hexValue(input.publicKey, "Session public key", 65)
-      : hexValue(input.publicKey, "Session public key", 52)
-  if (grantKind === "generic" && !publicKey.toLowerCase().startsWith("0x04")) {
-    throw new Error("Session public key must be uncompressed P-256.")
-  }
+  const publicKey = hexValue(input.publicKey, "Session public key", 52)
   const policy = parseSliceWalletPolicyDescriptor(input.policy)
   const signerId = addressValue(input.signerId, "Session signer id")
   const checkout =
@@ -215,7 +208,7 @@ export const parseSliceWalletFrameSession = (
     policy.validUntil !== expiresAt ||
     getWalletPermissionId(policy, signerId).toLowerCase() !==
       permissionId.toLowerCase() ||
-    getSliceWalletSessionSignerId({ grantKind, publicKey }).toLowerCase() !==
+    getSliceWalletSessionSignerId(publicKey).toLowerCase() !==
       signerId.toLowerCase()
   ) {
     throw new Error("Wallet session metadata does not match its policy.")
@@ -695,20 +688,9 @@ export const parseSliceWalletCeremonyRootSignRequest = (
       throw new Error("Root grant revocation proofs are invalid.")
     return input.grantRevocationProofs.map((value) => {
       const proof = record(value, "Root grant revocation proof")
-      assertKeys(proof, ["permissionId", "signature"], ["signer"])
-      const permissionId = hexValue(
-        proof.permissionId,
-        "Revoked permission id",
-        4
-      )
-      // A co-signed key's proof is leanSPHINCS and names its signer.
-      if (proof.signer === undefined)
-        return {
-          permissionId,
-          signature: hexValue(proof.signature, "Grant revocation proof", 64)
-        }
+      assertKeys(proof, ["permissionId", "signature", "signer"])
       return {
-        permissionId,
+        permissionId: hexValue(proof.permissionId, "Revoked permission id", 4),
         signature: hexValue(
           proof.signature,
           "Grant revocation proof",

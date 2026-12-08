@@ -32,7 +32,7 @@ import {
   assertSliceWalletAuthorityDeployment,
   buildSliceWalletPermissionRevocationCalls,
   getSliceWalletChainManifest,
-  getSliceWalletP256SignerId,
+  getSliceWalletSessionSignerId,
   isSameSliceWalletRecoveryGuardians,
   type SliceWalletFrameSession,
   type SliceWalletPermissionAuthorization,
@@ -301,7 +301,7 @@ const toFrameSession = (grant: StoredGenericGrant): SliceWalletFrameSession => {
   if (
     getWalletPermissionId(policy, grant.signerId).toLowerCase() !==
       grant.permissionId.toLowerCase() ||
-    getSliceWalletP256SignerId(grant.publicKey).toLowerCase() !==
+    getSliceWalletSessionSignerId(grant.publicKey).toLowerCase() !==
       grant.signerId.toLowerCase()
   ) {
     throw new Error("Stored wallet grant does not match its signer or policy.")

@@ -93,27 +93,15 @@ const openDatabase = (indexedDb: IDBFactory) => {
   return requestResult(request)
 }
 
-/**
- * An app grant's key is a non-extractable P-256 key; a co-signed key's is
- * leanSPHINCS, its seed and then the key its session's signer names.
- */
+/** A key is leanSPHINCS: its seed, then the key its session's signer names. */
 const validPrivateKey = (
   key: SliceWalletStoredSession["privateKey"],
   session: SliceWalletFrameSession
 ) =>
-  session.grantKind === "generic"
-    ? key instanceof CryptoKey &&
-      key.type === "private" &&
-      key.extractable === false &&
-      key.algorithm.name === "ECDSA" &&
-      "namedCurve" in key.algorithm &&
-      key.algorithm.namedCurve === "P-256" &&
-      key.usages.length === 1 &&
-      key.usages[0] === "sign"
-    : key instanceof Uint8Array &&
-      key.length === 64 &&
-      bytesToHex(key.subarray(32)) ===
-        readSliceWalletSessionSigner(session.publicKey).toLowerCase()
+  key instanceof Uint8Array &&
+  key.length === 64 &&
+  bytesToHex(key.subarray(32)) ===
+    readSliceWalletSessionSigner(session.publicKey).toLowerCase()
 
 const parseSession = (
   record: PersistedSession | undefined,

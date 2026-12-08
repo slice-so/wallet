@@ -12,6 +12,7 @@ import {
 } from "../protocol/execution"
 import {
   createNativeTransferCallRule,
+  encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey,
   getWalletPermissionId,
   getWalletPolicyHash,
@@ -19,7 +20,6 @@ import {
   type SliceWalletProtocolValue,
   sliceWalletGrantLatestEndSec,
   sliceWalletLeanSphincsSignatureBytes,
-  verifySliceWalletP256,
   verifySliceWalletSessionKeyProof,
   type WalletPolicyDescriptor
 } from "../protocol/index"
@@ -314,7 +314,7 @@ describe("isolated signer-frame controller", () => {
         permissionId: "0x1234567" as Hex,
         policyHash: `0x${"11".repeat(32)}`,
         signerAddress: recipient,
-        signerPublicKey: `0x04${"22".repeat(64)}`
+        signerPublicKey: encodeSliceWalletSessionSigner(`0x${"22".repeat(32)}`)
       })
     ).toThrow("Permission id must be canonical 4-byte hex.")
   })
@@ -733,12 +733,14 @@ describe("isolated signer-frame controller", () => {
     }
     const registrationSignature = proofResponse.signature as Hex
     expect(proofResponse).toMatchObject({
-      signature: expect.stringMatching(/^0x[0-9a-f]{128}$/),
+      signature: expect.stringMatching(
+        new RegExp(`^0x[0-9a-f]{${sliceWalletLeanSphincsSignatureBytes * 2}}$`)
+      ),
       type: "slice-wallet:bridge-registration-proof",
       version: 1
     })
     expect(
-      await verifySliceWalletP256({
+      await verifySliceWalletSessionKeyProof({
         message: hexToBytes(
           hashSliceWalletAppPermissionRegistrationFields({
             ...registrationIdentity,
