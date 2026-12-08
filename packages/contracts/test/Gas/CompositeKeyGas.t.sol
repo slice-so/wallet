@@ -6,7 +6,7 @@ import {Vm} from "forge-std/Vm.sol";
 import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {P256} from "solady/utils/P256.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
-import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
+import {Erc6492BootstrapFactory, KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
 import {ScopedCallPolicy} from "../../src/policies/ScopedCallPolicy.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
@@ -14,6 +14,7 @@ import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
 import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {SOLADY_P256_VERIFIER} from "../utils/P256VerifierEtcher.sol";
+import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
 import {SOLADY_P256_VERIFIER_CODE} from "../WebAuthn/SoladyP256VerifierCode.sol";
 import {GuardianSignatures} from "../WeightedOwners/GuardianSignatures.sol";
 import {IWeightedMessageAccount, WeightedOwnersFixture} from "../WeightedOwners/WeightedOwnersFixture.sol";
@@ -43,6 +44,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     bytes private constant ACCEPT_ALL = hex"63024ad31860e01b60005260206000f3";
 
     address private constant LEAN = LeanSphincs.VERIFIER;
+    bytes32 private constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
 
     /// @dev The wallet SDK's budget for a root approval's verification (`getSliceWalletRootVerificationGas`,
     ///      packages/slicekit-wallet/src/rotation/estimate.ts): a leanSPHINCS signature's, beside the P-256 check's
@@ -238,6 +240,49 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         );
         console2.log("8. ERC-1271, passkey-only owner");
         console2.log("  isValidSignature gas %d, signature bytes %d", _erc1271Gas(hash, signature), signature.length);
+    }
+
+    /// @dev A service account: one leanSPHINCS owner, no passkey. Its `isValidSignature` once deployed, and what a
+    ///      verifier's `eth_call` runs while it isn't: viem's ERC-6492 validator creating it through the bootstrap
+    ///      factory, then asking it.
+    function test_erc1271LeanSphincsOnly() public {
+        KernelInstall[] memory installs = _root(_one(_keyId(LEAN, abi.encodePacked(leanA.publicKey()))), 1);
+        account = _accountAddress(installs, 0);
+        bytes32 hash = keccak256("grant");
+        bytes memory signature = bytes.concat(
+            hex"00",
+            _keyApproval(
+                LEAN,
+                abi.encodePacked(leanA.publicKey()),
+                _leanSphincsSignature(leanA, _rootMessage(_personalSign(hash), configuration))
+            )
+        );
+
+        Erc6492BootstrapFactory bootstrap = new Erc6492BootstrapFactory();
+        bytes memory wrapped = bytes.concat(
+            abi.encode(address(bootstrap), abi.encodeCall(bootstrap.deploy, (installs, 0)), signature), ERC6492_MAGIC
+        );
+        bytes memory initCode =
+            bytes.concat(ViemVerificationBytecode.ERC6492_SIGNATURE_VALIDATOR, abi.encode(account, hash, wrapped));
+        uint256 before = vm.snapshotState();
+        uint256 start = gasleft();
+        address answer;
+        assembly ("memory-safe") {
+            answer := create(0, add(initCode, 0x20), mload(initCode))
+        }
+        uint256 undeployed = start - gasleft();
+        assertTrue(answer != address(0) && answer.code.length == 1 && answer.code[0] == 0x01);
+        vm.revertToState(before);
+
+        // Its call data is over EIP-7623's floor, so the call's gas is read inside the test, the account warm.
+        kernelFactory.deploy(installs, 0);
+        start = gasleft();
+        bytes4 magic = IWeightedMessageAccount(account).isValidSignature(hash, signature);
+        uint256 deployed = start - gasleft();
+        assertEq(magic, MAGIC);
+        console2.log("8. ERC-1271, leanSPHINCS-only owner (a service account)");
+        console2.log("  isValidSignature gas %d, signature bytes %d", deployed, signature.length);
+        console2.log("  undeployed, ERC-6492 gas %d, wrapper bytes %d", undeployed, wrapped.length);
     }
 
     /// @dev The gas of `account`'s `isValidSignature`, which must accept, as a call of its own: what a contract that
