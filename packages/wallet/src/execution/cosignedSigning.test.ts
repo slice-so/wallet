@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { productsModuleAbi } from "@slicekit/abi"
 import { getProductsModuleAddress } from "@slicekit/abi/deployments"
-import { type Address, encodeFunctionData, hexToBytes, zeroAddress } from "viem"
+import { type Address, encodeFunctionData, zeroAddress } from "viem"
 import { getUserOperationHash } from "viem/account-abstraction"
 import { createSliceWalletCosignedSigner } from "../cosignedSigning"
 import { encodeKernelCalls } from "../kernel/execution"
@@ -10,19 +10,21 @@ import {
   createNativeTransferCallRule,
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor,
+  generateSliceWalletSessionKey,
+  getSliceWalletAccountPaidMaxFee,
   getWalletPermissionId,
   hashSliceWalletSessionProposal,
   prepareSliceWalletExecutionGrant,
   type SliceWalletFrameSession,
   type SliceWalletFrameSessionKey,
   sliceWalletEntryPoint,
-  verifySliceWalletP256
+  verifySliceWalletSessionSignature
 } from "../protocol/index"
 import type { SliceWalletUnsignedUserOperation } from "../types"
 
 const account: Address = "0x1111111111111111111111111111111111111111"
 const now = 1_900_000_000
-const key = await generateSliceWalletP256KeyPair()
+const key = await generateSliceWalletSessionKey()
 const { session } = prepareSliceWalletExecutionGrant({
   account,
   chainId: 8453,
@@ -31,7 +33,7 @@ const { session } = prepareSliceWalletExecutionGrant({
   expiresAt: now + 600,
   grantKind: "checkout",
   nonce: `0x${"11".repeat(32)}`,
-  publicKey: key.publicKeyHex,
+  publicKey: key.publicKey,
   checkout: { allowanceUsdMicros: "10000000" },
   coSignerAddress: account,
   policy: createSliceCheckoutPolicyDescriptor({
@@ -104,23 +106,25 @@ const coSignRequest = (
 })
 
 describe("shared browser and hosted checkout signer", () => {
-  it("signs a canonical buyer-bound purchase with the dedicated P-256 key", async () => {
-    const signed = await signer.signCoSignRequest(coSignRequest())
+  it("signs a canonical buyer-bound purchase with the dedicated leanSPHINCS key", async () => {
+    const request = coSignRequest()
+    const signed = await signer.signCoSignRequest(request)
     expect(signed.proposalHash).toBe(
       hashSliceWalletSessionProposal({
         account,
         callData: callData(),
         chainId: 8453,
+        maxAccountFee: getSliceWalletAccountPaidMaxFee(request.userOperation),
         nonce: 0n,
         permissionId: session.permissionId,
         validUntil: now + 60
       })
     )
     expect(
-      await verifySliceWalletP256({
-        message: hexToBytes(signed.proposalHash),
-        publicKey: key.publicKeyHex,
-        signature: signed.signature
+      verifySliceWalletSessionSignature({
+        hash: signed.proposalHash,
+        signature: signed.signature,
+        signer: key.publicKey
       })
     ).toBe(true)
   })
@@ -190,7 +194,7 @@ describe("shared browser and hosted store-management signer", () => {
       startsAt: now - 1,
       store: { address: store, slicerId: 2913n }
     }),
-    publicKey: key.publicKeyHex
+    publicKey: key.publicKey
   })
   const managementSigner = createSliceWalletCosignedSigner({
     appOrigin: "https://id.slice.so",
@@ -242,6 +246,7 @@ describe("shared browser and hosted store-management signer", () => {
         account,
         callData: userOperation.callData,
         chainId: 8453,
+        maxAccountFee: getSliceWalletAccountPaidMaxFee(userOperation),
         nonce: 7n,
         permissionId: management.permissionId,
         validUntil: now + 120
@@ -256,10 +261,10 @@ describe("shared browser and hosted store-management signer", () => {
       })
     )
     expect(
-      await verifySliceWalletP256({
-        message: hexToBytes(signed.proposalHash),
-        publicKey: key.publicKeyHex,
-        signature: signed.signature
+      verifySliceWalletSessionSignature({
+        hash: signed.proposalHash,
+        signature: signed.signature,
+        signer: key.publicKey
       })
     ).toBe(true)
   })
@@ -319,6 +324,7 @@ describe("shared browser and hosted store-management signer", () => {
         account,
         callData: userOperation.callData,
         chainId: 8453,
+        maxAccountFee: getSliceWalletAccountPaidMaxFee(userOperation),
         nonce: 7n,
         permissionId: management.permissionId,
         validUntil: management.expiresAt - 1
@@ -365,15 +371,17 @@ describe("shared browser and hosted store-management signer", () => {
       validUntil: now + 600,
       version: 1
     } as const
+    // An app's grant keeps a P-256 key, which signs as a passkey does.
+    const appKey = await generateSliceWalletP256KeyPair()
     const generic: SliceWalletFrameSession = {
       account,
       chainId: 8453,
       expiresAt: genericPolicy.validUntil,
       grantKind: "generic",
-      permissionId: getWalletPermissionId(genericPolicy, key.signerId),
+      permissionId: getWalletPermissionId(genericPolicy, appKey.signerId),
       policy: genericPolicy,
-      publicKey: key.publicKeyHex,
-      signerId: key.signerId
+      publicKey: appKey.publicKeyHex,
+      signerId: appKey.signerId
     }
     const genericSigner = createSliceWalletCosignedSigner({
       appOrigin: "https://id.slice.so",

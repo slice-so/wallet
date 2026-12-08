@@ -5,7 +5,7 @@ import {
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor
 } from "./execution/commerce/policies"
-import { getSliceWalletP256SignerId } from "./p256Server"
+import { getSliceWalletSignerId } from "./ownerKey"
 import {
   buildSliceWalletPermissionInstallCalls,
   encodeSliceWalletCheckoutPermissionInstallCall,
@@ -14,6 +14,7 @@ import {
   isSliceWalletPermissionInstallCall
 } from "./permission"
 import { getWalletPermissionId } from "./policy"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { WalletPolicyDescriptor } from "./types/policy"
 
@@ -23,10 +24,12 @@ const coSigner = "0x4444444444444444444444444444444444444444" as const
 
 const toSession = (
   policy: WalletPolicyDescriptor,
-  publicKey: Hex,
+  key: Hex,
   checkout?: SliceWalletFrameSession["checkout"]
 ): SliceWalletFrameSession => {
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  // A co-signed key's signer: the leanSPHINCS verifier, then `key`.
+  const publicKey = encodeSliceWalletSessionSigner(key)
+  const signerId = getSliceWalletSignerId(publicKey)
   return {
     account,
     chainId: base.id,
@@ -50,7 +53,7 @@ const management = toSession(
     operations: ["editProductMetadata"],
     store: { address: store, slicerId: 7n }
   }),
-  `0x04${"55".repeat(64)}`
+  `0x${"55".repeat(32)}`
 )
 const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   account,
@@ -58,10 +61,10 @@ const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   expiresAt: 2_000_000_000,
   startsAt: 1_999_996_400
 })
-const checkout = toSession(checkoutPolicy, `0x04${"66".repeat(64)}`, {
+const checkout = toSession(checkoutPolicy, `0x${"66".repeat(32)}`, {
   allowanceUsdMicros: "100000000"
 })
-const limitedCheckout = toSession(checkoutPolicy, `0x04${"66".repeat(64)}`, {
+const limitedCheckout = toSession(checkoutPolicy, `0x${"66".repeat(32)}`, {
   limits: { currency: "USD", monthly: 100 },
   termsVersion: 1,
   termsSalt: `0x${"ab".repeat(32)}` as const
@@ -110,7 +113,7 @@ describe("canonical permission install call", () => {
 
   it("rejects another key, a changed limits commitment, value and target", () => {
     const install = encodeSliceWalletPermissionInstallCall(management)
-    const otherKey = toSession(management.policy, `0x04${"77".repeat(64)}`)
+    const otherKey = toSession(management.policy, `0x${"77".repeat(32)}`)
     expect(
       isSliceWalletPermissionInstallCall({ call: install, session: otherKey })
     ).toBe(false)

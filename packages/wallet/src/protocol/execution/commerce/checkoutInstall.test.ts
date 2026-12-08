@@ -15,9 +15,10 @@ import {
 import { sliceWalletKernelAddresses } from "../../constants"
 import { kernelAccountAbi } from "../../kernel/abi"
 import { encodeKernelInstallPackagesCall } from "../../kernel/permission"
-import { getSliceWalletP256SignerId } from "../../p256Server"
+import { getSliceWalletSignerId } from "../../ownerKey"
 import { encodeSliceWalletCheckoutPermissionInstallCall } from "../../permission"
 import { createPositiveAmountRule, getWalletPermissionId } from "../../policy"
+import { encodeSliceWalletSessionSigner } from "../../sessionKey"
 import type { SliceWalletFrameSession } from "../../types/frame"
 import type { WalletPolicyDescriptor } from "../../types/policy"
 import { hashSliceWalletCheckoutTerms } from "../checkoutLimits"
@@ -30,14 +31,15 @@ import { createSliceCheckoutPolicyDescriptor } from "./policies"
 const account = "0x0000000000000000000000000000000000000001"
 const recipient = "0x0000000000000000000000000000000000000002"
 const coSigner = "0x0000000000000000000000000000000000000003" as const
-const publicKey = `0x04${"11".repeat(64)}` as const
+// A checkout key's leanSPHINCS signer: its verifier, then its key.
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
 const policy = createSliceCheckoutPolicyDescriptor({
   account,
   chainId: 8453,
   expiresAt: 2_000_000_000,
   startsAt: 1_900_000_000
 })
-const signerId = getSliceWalletP256SignerId(publicKey)
+const signerId = getSliceWalletSignerId(publicKey)
 const session: SliceWalletFrameSession = {
   account,
   chainId: 8453,

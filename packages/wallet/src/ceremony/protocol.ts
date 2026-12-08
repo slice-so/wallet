@@ -5,11 +5,12 @@ import {
 } from "../frame/protocol"
 import {
   assertSliceWalletAccountIndex,
-  getSliceWalletP256SignerId,
+  getSliceWalletSessionSignerId,
   type SliceWalletFrameSession,
   type SliceWalletKernelTypedData,
   type SliceWalletPermissionAuthorization,
   type SliceWalletProtocolValue,
+  sliceWalletLeanSphincsSignatureBytes,
   sliceWalletOwnerKeyPattern,
   type WalletGrantKind
 } from "../protocol/index"
@@ -186,8 +187,12 @@ export const parseSliceWalletFrameSession = (
   const expiresAt = integerValue(input.expiresAt, "Session expiration")
   const grantKind = grantKindValue(input.grantKind)
   const permissionId = hexValue(input.permissionId, "Permission id", 4)
-  const publicKey = hexValue(input.publicKey, "Session public key", 65)
-  if (!publicKey.toLowerCase().startsWith("0x04")) {
+  // An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
+  const publicKey =
+    grantKind === "generic"
+      ? hexValue(input.publicKey, "Session public key", 65)
+      : hexValue(input.publicKey, "Session public key", 52)
+  if (grantKind === "generic" && !publicKey.toLowerCase().startsWith("0x04")) {
     throw new Error("Session public key must be uncompressed P-256.")
   }
   const policy = parseSliceWalletPolicyDescriptor(input.policy)
@@ -210,7 +215,7 @@ export const parseSliceWalletFrameSession = (
     policy.validUntil !== expiresAt ||
     getWalletPermissionId(policy, signerId).toLowerCase() !==
       permissionId.toLowerCase() ||
-    getSliceWalletP256SignerId(publicKey).toLowerCase() !==
+    getSliceWalletSessionSignerId({ grantKind, publicKey }).toLowerCase() !==
       signerId.toLowerCase()
   ) {
     throw new Error("Wallet session metadata does not match its policy.")
@@ -278,7 +283,12 @@ export const parseSliceWalletPermissionAuthorization = (
       expiresAt: integerValue(grant.expiresAt, "Execution grant expiration"),
       nonce: hexValue(grant.nonce, "Execution grant nonce", 32),
       scopes: stringArray(grant.scopes, "Execution grant scopes"),
-      signerProof: hexValue(grant.signerProof, "Execution signer proof", 64)
+      // The key's leanSPHINCS signature of the grant.
+      signerProof: hexValue(
+        grant.signerProof,
+        "Execution signer proof",
+        sliceWalletLeanSphincsSignatureBytes
+      )
     }
     if (executionGrant.expiresAt !== session.expiresAt) {
       throw new Error("Execution grant expiration does not match the session.")
@@ -685,10 +695,26 @@ export const parseSliceWalletCeremonyRootSignRequest = (
       throw new Error("Root grant revocation proofs are invalid.")
     return input.grantRevocationProofs.map((value) => {
       const proof = record(value, "Root grant revocation proof")
-      assertKeys(proof, ["permissionId", "signature"])
+      assertKeys(proof, ["permissionId", "signature"], ["signer"])
+      const permissionId = hexValue(
+        proof.permissionId,
+        "Revoked permission id",
+        4
+      )
+      // A co-signed key's proof is leanSPHINCS and names its signer.
+      if (proof.signer === undefined)
+        return {
+          permissionId,
+          signature: hexValue(proof.signature, "Grant revocation proof", 64)
+        }
       return {
-        permissionId: hexValue(proof.permissionId, "Revoked permission id", 4),
-        signature: hexValue(proof.signature, "Grant revocation proof", 64)
+        permissionId,
+        signature: hexValue(
+          proof.signature,
+          "Grant revocation proof",
+          sliceWalletLeanSphincsSignatureBytes
+        ),
+        signer: hexValue(proof.signer, "Grant revocation signer", 52)
       }
     })
   })()
@@ -970,8 +996,13 @@ export const parseSliceWalletBridgeGrantProofResponse = (
   if (input.type === "slice-wallet:bridge-grant-proof") {
     assertKeys(input, ["signature", "type", "version"])
     if (input.version !== 1) throw new Error("Signer grant proof is invalid.")
+    // Only a co-signed key proves its grant: one leanSPHINCS signature.
     return {
-      signature: hexValue(input.signature, "Signer grant proof", 64),
+      signature: hexValue(
+        input.signature,
+        "Signer grant proof",
+        sliceWalletLeanSphincsSignatureBytes
+      ),
       type: "slice-wallet:bridge-grant-proof",
       version: 1
     }

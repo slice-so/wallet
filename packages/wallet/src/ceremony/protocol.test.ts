@@ -2,13 +2,16 @@ import { describe, expect, it } from "bun:test"
 import { type Address, type Hex, zeroAddress } from "viem"
 import {
   createErc20TransferCallRule,
-  getSliceWalletP256SignerId,
+  encodeSliceWalletSessionSigner,
+  getSliceWalletSignerId,
   getWalletPermissionId,
-  type SliceWalletProtocolValue
+  type SliceWalletProtocolValue,
+  sliceWalletLeanSphincsSignatureBytes
 } from "../protocol/index"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
 import {
   parseSliceWalletBridgeEndResponse,
+  parseSliceWalletBridgeGrantProofResponse,
   parseSliceWalletBridgeRecord,
   parseSliceWalletBridgeRegistrationProofResponse,
   parseSliceWalletCeremonyAccountMessage,
@@ -29,13 +32,14 @@ const account = "0x1000000000000000000000000000000000000001" as Address
 const coSigner = "0x2000000000000000000000000000000000000002" as Address
 const token = "0x3000000000000000000000000000000000000003" as Address
 const spender = "0x4000000000000000000000000000000000000004" as Address
-const publicKey = `0x04${"11".repeat(64)}` as Hex
+// A co-signed key's leanSPHINCS signer: its verifier, then its key.
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
 const rootCredential = {
   credentialIdHash: `0x${"44".repeat(32)}` as Hex,
   // The root owner's key: a passkey's, then its leanSPHINCS key.
   publicKey: testOwnerKey(`0x04${"55".repeat(64)}`)
 }
-const signerId = getSliceWalletP256SignerId(publicKey)
+const signerId = getSliceWalletSignerId(publicKey)
 const nonce = `0x${"22".repeat(32)}` as Hex
 
 it("parses activation with a strict version, nonce and field set", () => {
@@ -83,7 +87,7 @@ const authorization = {
     expiresAt: 200,
     nonce,
     scopes: ["wallet_execution"],
-    signerProof: `0x${"33".repeat(64)}`
+    signerProof: `0x${"33".repeat(sliceWalletLeanSphincsSignatureBytes)}`
   },
   rootCredential,
   session
@@ -594,6 +598,27 @@ describe("wallet ceremony protocol parser", () => {
         type: "slice-wallet:bridge-registration-proof",
         version: 1
       })
+    ).toThrow("unknown field")
+  })
+
+  it("takes a co-signed key's grant proof as one leanSPHINCS signature", () => {
+    const signature =
+      `0x${"77".repeat(sliceWalletLeanSphincsSignatureBytes)}` as Hex
+    const proof = {
+      signature,
+      type: "slice-wallet:bridge-grant-proof",
+      version: 1
+    } as const
+    expect(parseSliceWalletBridgeGrantProofResponse(proof)).toEqual(proof)
+    // A P-256 signature is no co-signed key's.
+    expect(() =>
+      parseSliceWalletBridgeGrantProofResponse({
+        ...proof,
+        signature: `0x${"66".repeat(64)}`
+      })
+    ).toThrow("invalid length")
+    expect(() =>
+      parseSliceWalletBridgeGrantProofResponse({ ...proof, extra: true })
     ).toThrow("unknown field")
   })
 

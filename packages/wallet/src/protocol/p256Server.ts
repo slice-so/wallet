@@ -6,6 +6,8 @@ import {
   decodeAbiParameters,
   encodeAbiParameters,
   type Hex,
+  hashDomain,
+  hashStruct,
   hashTypedData,
   hexToBytes,
   keccak256,
@@ -125,7 +127,8 @@ const sessionProposalTypes = {
     { name: "id", type: "bytes32" },
     { name: "callData", type: "bytes" },
     { name: "nonce", type: "uint256" },
-    { name: "validUntil", type: "uint48" }
+    { name: "validUntil", type: "uint48" },
+    { name: "maxAccountFee", type: "uint128" }
   ]
 } as const
 
@@ -136,32 +139,83 @@ const sessionCoSignTypes = {
   ]
 } as const
 
+const sessionDomainTypes = {
+  EIP712Domain: [
+    { name: "name", type: "string" },
+    { name: "version", type: "string" },
+    { name: "chainId", type: "uint256" },
+    { name: "verifyingContract", type: "address" }
+  ]
+} as const
+
+const sessionDomain = (chainId: number) => ({
+  chainId,
+  name: "CosignedSessionSigner",
+  verifyingContract: sliceKernelCosignedSessionSignerAddress,
+  version: "0.0.1"
+})
+
+type SessionProposal = {
+  account: Address
+  callData: Hex
+  chainId: number
+  /** The most the account pays for the operation (`getSliceWalletAccountPaidMaxFee`). */
+  maxAccountFee: bigint
+  nonce: bigint
+  permissionId: Hex
+  validUntil: number
+}
+
+/**
+ * A co-signed key's proposal as EIP-712 encodes it, `0x1901`, the domain's
+ * hash and the proposal's: its keccak-256 is the hash the key signs, which
+ * `leanSphincs.sign` signs given these bytes.
+ */
+export const encodeSliceWalletSessionProposal = ({
+  account,
+  callData,
+  chainId,
+  maxAccountFee,
+  nonce,
+  permissionId,
+  validUntil
+}: SessionProposal) =>
+  concat([
+    "0x1901",
+    hashDomain({
+      domain: { ...sessionDomain(chainId), chainId: BigInt(chainId) },
+      types: sessionDomainTypes
+    }),
+    hashStruct({
+      data: {
+        account,
+        callData,
+        id: pad(permissionId, { dir: "right", size: 32 }),
+        maxAccountFee,
+        nonce,
+        validUntil
+      },
+      primaryType: "Proposal",
+      types: sessionProposalTypes
+    })
+  ])
+
 export const hashSliceWalletSessionProposal = ({
   account,
   callData,
   chainId,
+  maxAccountFee,
   nonce,
   permissionId,
   validUntil
-}: {
-  account: Address
-  callData: Hex
-  chainId: number
-  nonce: bigint
-  permissionId: Hex
-  validUntil: number
-}) =>
+}: SessionProposal) =>
   hashTypedData({
-    domain: {
-      chainId,
-      name: "CosignedSessionSigner",
-      verifyingContract: sliceKernelCosignedSessionSignerAddress,
-      version: "0.0.1"
-    },
+    domain: sessionDomain(chainId),
     message: {
       account,
       callData,
       id: pad(permissionId, { dir: "right", size: 32 }),
+      maxAccountFee,
       nonce,
       validUntil
     },
@@ -179,12 +233,7 @@ export const hashSliceWalletSessionCoSign = ({
   validUntil: number
 }) =>
   hashTypedData({
-    domain: {
-      chainId,
-      name: "CosignedSessionSigner",
-      verifyingContract: sliceKernelCosignedSessionSignerAddress,
-      version: "0.0.1"
-    },
+    domain: sessionDomain(chainId),
     message: { userOperationHash, validUntil },
     primaryType: "CoSign",
     types: sessionCoSignTypes

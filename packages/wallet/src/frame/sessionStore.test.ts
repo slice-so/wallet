@@ -8,7 +8,10 @@ import type { Address } from "viem"
 import { generateSliceWalletP256KeyPair } from "../p256"
 import { createSliceCheckoutPolicyDescriptor } from "../protocol/execution"
 import type { SliceWalletFrameSession } from "../protocol/index"
-import { getWalletPermissionId } from "../protocol/index"
+import {
+  generateSliceWalletSessionKey,
+  getWalletPermissionId
+} from "../protocol/index"
 import { createSliceWalletMemorySessionStore } from "./memorySessionStore"
 import { createSliceWalletIndexedDbSessionStore } from "./sessionStore"
 
@@ -128,10 +131,10 @@ describe("signer-frame session store", () => {
   })
 
   it("keeps one management session per account and chain", async () => {
-    const first = await generateSliceWalletP256KeyPair()
-    const second = await generateSliceWalletP256KeyPair()
+    const first = await generateSliceWalletSessionKey()
+    const second = await generateSliceWalletSessionKey()
     const createSession = (
-      keyPair: Awaited<ReturnType<typeof generateSliceWalletP256KeyPair>>
+      keyPair: Awaited<ReturnType<typeof generateSliceWalletSessionKey>>
     ) =>
       ({
         account,
@@ -149,7 +152,7 @@ describe("signer-frame session store", () => {
           validUntil: 200,
           version: 1
         },
-        publicKey: keyPair.publicKeyHex,
+        publicKey: keyPair.publicKey,
         signerId: keyPair.signerId
       }) satisfies SliceWalletFrameSession
     const firstSession = createSession(first)
@@ -181,7 +184,7 @@ describe("signer-frame session store", () => {
       {
         id: `unlock:https://shop.example:${account.toLowerCase()}`,
         recordType: "unlock",
-        schemaVersion: 2,
+        schemaVersion: 3,
         unlocked: true
       }
     ])
@@ -193,7 +196,7 @@ describe("signer-frame session store", () => {
 
   it("collects expired IndexedDB sessions", async () => {
     const indexedDb = new IDBFactory()
-    const keyPair = await generateSliceWalletP256KeyPair()
+    const keyPair = await generateSliceWalletSessionKey()
     const policy = {
       account,
       calls: [
@@ -218,16 +221,16 @@ describe("signer-frame session store", () => {
       grantKind: "management",
       permissionId: getWalletPermissionId(policy, keyPair.signerId),
       policy,
-      publicKey: keyPair.publicKeyHex,
+      publicKey: keyPair.publicKey,
       signerId: keyPair.signerId
     } as const satisfies SliceWalletFrameSession
-    await putRawRecords(indexedDb, 2, [
+    await putRawRecords(indexedDb, 3, [
       {
         appOrigin: "https://shop.example",
         id: `https://shop.example:${account.toLowerCase()}:8453:management`,
         privateKey: keyPair.privateKey,
         recordType: "session",
-        schemaVersion: 2,
+        schemaVersion: 3,
         session
       }
     ])
@@ -280,7 +283,7 @@ describe("signer-frame session store", () => {
 
   it("distinguishes an evicted key from an ordinary missing grant", async () => {
     const indexedDb = new IDBFactory()
-    const keyPair = await generateSliceWalletP256KeyPair()
+    const keyPair = await generateSliceWalletSessionKey()
     const policy = {
       account,
       calls: [
@@ -305,7 +308,7 @@ describe("signer-frame session store", () => {
       grantKind: "management",
       permissionId: getWalletPermissionId(policy, keyPair.signerId),
       policy,
-      publicKey: keyPair.publicKeyHex,
+      publicKey: keyPair.publicKey,
       signerId: keyPair.signerId
     } as const satisfies SliceWalletFrameSession
     let persistenceGranted = false
@@ -355,7 +358,7 @@ describe("signer-frame session store", () => {
     }
 
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDb.open("slice-wallet-signer", 2)
+      const request = indexedDb.open("slice-wallet-signer", 3)
       request.addEventListener("success", () => {
         const transaction = request.result.transaction("sessions", "readwrite")
         transaction
@@ -387,13 +390,13 @@ describe("signer-frame session store", () => {
     ).resolves.toEqual({ status: "missing" })
 
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDb.open("slice-wallet-signer", 2)
+      const request = indexedDb.open("slice-wallet-signer", 3)
       request.addEventListener("success", () => {
         const transaction = request.result.transaction("sessions", "readwrite")
         transaction.objectStore("sessions").put({
           id: `https://shop.example:${account.toLowerCase()}:8453:management`,
           recordType: "session",
-          schemaVersion: 2
+          schemaVersion: 3
         })
         transaction.addEventListener("complete", () => {
           request.result.close()
@@ -435,7 +438,7 @@ describe("signer-frame session store", () => {
       grantKind: "checkout"
     } as const
     const checkoutKey = async () => {
-      const keyPair = await generateSliceWalletP256KeyPair()
+      const keyPair = await generateSliceWalletSessionKey()
       const policy = createSliceCheckoutPolicyDescriptor({
         account,
         chainId: 8453,
@@ -455,7 +458,7 @@ describe("signer-frame session store", () => {
           grantKind: "checkout",
           permissionId: getWalletPermissionId(policy, keyPair.signerId),
           policy,
-          publicKey: keyPair.publicKeyHex,
+          publicKey: keyPair.publicKey,
           signerId: keyPair.signerId
         } satisfies SliceWalletFrameSession
       }

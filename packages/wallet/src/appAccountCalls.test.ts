@@ -9,7 +9,8 @@ import {
   bytesToHex,
   encodeFunctionData,
   type Hex,
-  hexToBytes
+  hexToBytes,
+  zeroAddress
 } from "viem"
 import {
   assertSliceWalletAppAccountCalls,
@@ -17,6 +18,8 @@ import {
   readSliceWalletGrantRevocation
 } from "./appAccountCalls"
 import {
+  generateSliceWalletSessionKey,
+  signSliceWalletSessionKey,
   sliceWalletAuthorizationContractAddresses,
   sliceWalletKernelAddresses,
   sliceWalletPermit2Address
@@ -44,7 +47,7 @@ const callDataOf = (calls: readonly Call[]) =>
     )
   )
 
-/** A grant's session key, as the app's signer frame holds it. */
+/** An app grant's session key, as the app's signer frame holds it. */
 const sessionKey = async () => {
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
@@ -71,6 +74,23 @@ const sessionKey = async () => {
         )
       )
     }
+  }
+}
+
+/**
+ * A checkout or store-management key: leanSPHINCS, its id on chain beside
+ * its co-signer, its signer named in its proof.
+ */
+const cosignedKey = async () => {
+  const key = await generateSliceWalletSessionKey()
+  return {
+    configuration: [key.signerId, recipient, true] as const,
+    sign: (message: Hex) =>
+      signSliceWalletSessionKey({
+        message: hexToBytes(message),
+        privateKey: key.privateKey
+      }),
+    signer: key.publicKey
   }
 }
 
@@ -105,10 +125,16 @@ const recovery = permission(
   sliceWalletKernelAddresses.weightedSigner
 )
 
-/** A chain holding `installed`, each permission's signer keeping `keys`. */
+/**
+ * A chain holding `installed`, each permission's signer keeping `keys`: an
+ * app grant's coordinates, a co-signed key's configuration.
+ */
 const chain = (
   installed: readonly SliceKernelPermissionData[],
-  keys: Record<string, readonly [bigint, bigint]>
+  keys: Record<
+    string,
+    readonly [bigint, bigint] | readonly [Address, Address, boolean]
+  >
 ) => {
   const state = { reads: 0 }
   const client = {
@@ -150,9 +176,16 @@ const chain = (
             candidate.signer.address.toLowerCase() === address.toLowerCase()
         )
         const key = keys[id]
-        return held === undefined || key === undefined
-          ? { result: [0n, 0n, account, false], status: "success" }
-          : { result: [...key, account, true], status: "success" }
+        if (held !== undefined && key !== undefined)
+          return { result: key, status: "success" }
+        return {
+          result:
+            address.toLowerCase() ===
+            sliceWalletKernelAddresses.cosignedSessionSigner.toLowerCase()
+              ? [zeroAddress, zeroAddress, false]
+              : [0n, 0n],
+          status: "success"
+        }
       })
     }
   }
@@ -162,7 +195,10 @@ const chain = (
 /** An operation of `calls`, with each grant's proof from `signers`. */
 const operation = async (
   calls: readonly Call[],
-  signers: Record<string, { sign: (message: Hex) => Promise<Hex> }> = {}
+  signers: Record<
+    string,
+    { sign: (message: Hex) => Promise<Hex>; signer?: Hex }
+  > = {}
 ) => {
   const callData = callDataOf(calls)
   const proofs = await Promise.all(
@@ -175,7 +211,8 @@ const operation = async (
           chainId,
           permissionId: permissionId as Hex
         })
-      )
+      ),
+      ...(signer.signer === undefined ? {} : { signer: signer.signer })
     }))
   )
   return { callData, calls, proofs }
@@ -213,9 +250,12 @@ describe("an app's calls on the account", () => {
   })
 
   test("an app revokes the grants whose keys it holds, in one read", async () => {
-    const [webAuthn, checkout] = await Promise.all([sessionKey(), sessionKey()])
+    const [webAuthn, checkout] = await Promise.all([
+      sessionKey(),
+      cosignedKey()
+    ])
     const setup = chain([grant, checkoutGrant], {
-      [checkoutGrant.id]: checkout.coordinates,
+      [checkoutGrant.id]: checkout.configuration,
       [grant.id]: webAuthn.coordinates
     })
     const calls = [
@@ -234,6 +274,26 @@ describe("an app's calls on the account", () => {
       setup
     )
     expect(setup.state.reads).toBe(1)
+  })
+
+  test("a co-signed key's proof names the key its signer holds, signed by that key", async () => {
+    const [held, stranger] = await Promise.all([cosignedKey(), cosignedKey()])
+    const setup = chain([checkoutGrant], {
+      [checkoutGrant.id]: held.configuration
+    })
+    const calls = uninstallsOf(checkoutGrant)
+    const revoke = (signer: {
+      sign: (message: Hex) => Promise<Hex>
+      signer?: Hex
+    }) => operation(calls, { [checkoutGrant.id]: signer })
+    // Another key, naming itself; the held key's name over another's
+    // signature; a signature naming no key.
+    await refused(check(await revoke(stranger), setup))
+    await refused(
+      check(await revoke({ sign: stranger.sign, signer: held.signer }), setup)
+    )
+    await refused(check(await revoke({ sign: held.sign }), setup))
+    await check(await revoke(held), setup)
   })
 
   test("an app revokes a grant with a spending limit: its hook first, then the rest, then Permit2's lockdown", async () => {

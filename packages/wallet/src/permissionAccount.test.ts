@@ -10,7 +10,6 @@ import {
   encodeAbiParameters,
   encodeFunctionResult,
   type Hex,
-  hexToBytes,
   multicall3Abi,
   pad,
   size,
@@ -26,9 +25,7 @@ import { base } from "viem/chains"
 import { createSliceWalletCosignedSigner } from "./cosignedSigning"
 import { SliceWalletExecutionRequestError } from "./execution/commerce/execution"
 import { SliceWalletExecutionKeyRemovedError } from "./execution/utils/slicePermissionErrors"
-import { generateSliceWalletP256KeyPair } from "./p256"
 import { createSliceWalletPermissionAccount } from "./permissionAccount"
-import { cosignedSessionDummySignature } from "./permissionSigners"
 import { decodeErc7579WalletCalls } from "./protocol/calls"
 import { configureHookSelector } from "./protocol/hookCalls"
 import {
@@ -37,13 +34,17 @@ import {
   createNativeTransferCallRule,
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor,
-  getSliceWalletP256SignerId,
+  encodeSliceWalletSessionSigner,
+  generateSliceWalletSessionKey,
+  getSliceWalletAccountPaidMaxFee,
+  getSliceWalletSignerId,
   getWalletPermissionId,
   hashSliceWalletSessionProposal,
   type SliceWalletFrameSession,
+  sliceWalletCosignedSessionStubSignature,
   sliceWalletEntryPoint,
   sliceWalletKernelAddresses,
-  verifySliceWalletP256
+  verifySliceWalletSessionSignature
 } from "./protocol/index"
 import {
   decodeKernelNonce,
@@ -188,8 +189,10 @@ const unsignedOperation = (nonce: bigint) =>
     verificationGasLimit: 200_000n
   }) satisfies UserOperation<"0.9">
 
-const managementPublicKey = `0x04${"66".repeat(64)}` as Hex
-const managementSignerId = getSliceWalletP256SignerId(managementPublicKey)
+const managementPublicKey = encodeSliceWalletSessionSigner(
+  `0x${"66".repeat(32)}`
+)
+const managementSignerId = getSliceWalletSignerId(managementPublicKey)
 const managementPolicy = createSliceStoreManagementPolicyDescriptor({
   account,
   chainId: base.id,
@@ -215,8 +218,8 @@ const refusingManagementCoSigner = {
   })
 } satisfies SliceWalletManagementCoSignerClient
 
-const checkoutPublicKey = `0x04${"55".repeat(64)}` as Hex
-const checkoutSignerId = getSliceWalletP256SignerId(checkoutPublicKey)
+const checkoutPublicKey = encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
+const checkoutSignerId = getSliceWalletSignerId(checkoutPublicKey)
 const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   account,
   chainId: base.id,
@@ -783,11 +786,11 @@ describe("Kernel v4 permission lifecycle", () => {
       ) => SliceWalletManagementCoSignerClient["coSign"]
       onExecutionKeyRemoved?: () => void
     }) => {
-      const key = await generateSliceWalletP256KeyPair()
+      const key = await generateSliceWalletSessionKey()
       const session = {
         ...managementSession,
         permissionId: getWalletPermissionId(managementPolicy, key.signerId),
-        publicKey: key.publicKeyHex,
+        publicKey: key.publicKey,
         signerId: key.signerId
       } satisfies SliceWalletFrameSession
       const signer = createSliceWalletCosignedSigner({
@@ -858,6 +861,7 @@ describe("Kernel v4 permission lifecycle", () => {
           account,
           callData: userOperation.callData,
           chainId: base.id,
+          maxAccountFee: getSliceWalletAccountPaidMaxFee(userOperation),
           nonce: userOperation.nonce,
           permissionId: session.permissionId,
           validUntil
@@ -887,6 +891,7 @@ describe("Kernel v4 permission lifecycle", () => {
             account,
             callData: operation.callData,
             chainId: base.id,
+            maxAccountFee: getSliceWalletAccountPaidMaxFee(operation),
             nonce: operation.nonce,
             permissionId: session.permissionId,
             validUntil
@@ -897,7 +902,7 @@ describe("Kernel v4 permission lifecycle", () => {
         const stub = decodePermissionSignature(
           await accountClient.getStubSignature(operation)
         )
-        expect(stub.at(-1)).toBe(cosignedSessionDummySignature)
+        expect(stub.at(-1)).toBe(sliceWalletCosignedSessionStubSignature)
         expect(signManagementOperation).not.toHaveBeenCalled()
 
         const signature = await accountClient.signUserOperation({
@@ -925,29 +930,37 @@ describe("Kernel v4 permission lifecycle", () => {
         expect(coSign).toHaveBeenCalledTimes(1)
         const [coSignRequest] = coSign.mock.calls[0] ?? []
         expect(coSignRequest).toEqual({
-          signature: expect.stringMatching(/^0x[0-9a-f]{128}$/),
+          signature: expect.stringMatching(/^0x[0-9a-f]{15480}$/),
           userOperation: unsigned,
           validUntil,
           walletPermissionId: "management-1"
         })
 
-        // No policy signs; the signer's part is the key's P-256 proposal,
-        // Slice's 65-byte co-signature and the six-byte deadline.
+        // No policy signs; the signer's part is the key's signer, length
+        // first, its leanSPHINCS proposal, Slice's 65-byte co-signature, the
+        // six-byte deadline and the 16-byte most the account pays.
         const parts = decodePermissionSignature(signature)
         // ScopedCallPolicy and TimestampPolicy: no DenySignaturePolicy.
         expect(parts.slice(0, -1)).toEqual(["0x", "0x"])
         const signerSignature = parts.at(-1) ?? "0x"
-        expect(size(signerSignature)).toBe(135)
-        expect(slice(signerSignature, 0, 64)).toBe(coSignRequest?.signature)
+        expect(size(signerSignature)).toBe(7_881)
+        expect(slice(signerSignature, 0, 2)).toBe(toHex(52, { size: 2 }))
+        expect(slice(signerSignature, 2, 54)).toBe(key.publicKey)
+        expect(slice(signerSignature, 54, 7_794)).toBe(coSignRequest?.signature)
         expect(
-          await verifySliceWalletP256({
-            message: hexToBytes(proposalAt(validUntil)),
-            publicKey: key.publicKeyHex,
-            signature: slice(signerSignature, 0, 64)
+          verifySliceWalletSessionSignature({
+            hash: proposalAt(validUntil),
+            signature: slice(signerSignature, 54, 7_794),
+            signer: key.publicKey
           })
         ).toBe(true)
-        expect(slice(signerSignature, 64, 129)).toBe(coSignature)
-        expect(slice(signerSignature, 129)).toBe(toHex(validUntil, { size: 6 }))
+        expect(slice(signerSignature, 7_794, 7_859)).toBe(coSignature)
+        expect(slice(signerSignature, 7_859, 7_865)).toBe(
+          toHex(validUntil, { size: 6 })
+        )
+        expect(slice(signerSignature, 7_865)).toBe(
+          toHex(getSliceWalletAccountPaidMaxFee(operation), { size: 16 })
+        )
       } finally {
         setSystemTime()
       }
@@ -966,7 +979,11 @@ describe("Kernel v4 permission lifecycle", () => {
         const validUntil = managementPolicy.validUntil - 1
         expect(coSign.mock.calls[0]?.[0]).toMatchObject({ validUntil })
         expect(
-          slice(decodePermissionSignature(signature).at(-1) ?? "0x", 129)
+          slice(
+            decodePermissionSignature(signature).at(-1) ?? "0x",
+            7_859,
+            7_865
+          )
         ).toBe(toHex(validUntil, { size: 6 }))
       } finally {
         setSystemTime()

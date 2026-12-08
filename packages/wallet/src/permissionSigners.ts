@@ -1,19 +1,12 @@
-import {
-  type Address,
-  concat,
-  type Hex,
-  keccak256,
-  type LocalAccount,
-  toHex
-} from "viem"
+import { type Address, type Hex, keccak256, type LocalAccount } from "viem"
 import { toAccount } from "viem/accounts"
 import {
   encodeSliceWalletWebAuthnSignerData,
   type SliceKernelModularSigner,
   sliceKernelCosignedSessionSignerAddress,
+  sliceWalletCosignedSessionStubSignature,
   sliceWalletKernelAddresses
 } from "./protocol/index"
-import { kernelDummyEcdsaSignature } from "./protocol/kernel"
 import { encodeSliceWalletCosignedSessionSignerData } from "./protocol/permission"
 import { sliceWalletWebAuthnDummySignature } from "./rootValidator"
 
@@ -31,13 +24,6 @@ const toEmptySignerAccount = (address: Address) =>
     }
   })
 
-export const cosignedSessionDummySignature = concat([
-  toHex(1n, { size: 32 }),
-  toHex(1n, { size: 32 }),
-  kernelDummyEcdsaSignature,
-  toHex(1n, { size: 6 })
-])
-
 export const toCosignedSessionSigner = ({
   coSignerAddress,
   publicKey,
@@ -53,7 +39,7 @@ export const toCosignedSessionSigner = ({
     coSignerAddress,
     publicKey
   }),
-  stubSignature: cosignedSessionDummySignature
+  stubSignature: sliceWalletCosignedSessionStubSignature
 })
 
 export const toSliceWalletWebAuthnSessionSigner = ({

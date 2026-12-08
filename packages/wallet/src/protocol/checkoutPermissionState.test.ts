@@ -17,28 +17,28 @@ import {
 } from "./execution/commerce/policies"
 import { kernelAccountAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
-import { getSliceWalletP256SignerId } from "./p256Server"
+import { getSliceWalletSignerId } from "./ownerKey"
 import {
   getSliceWalletExecutionKeyState,
   getSliceWalletExecutionKeyStates,
   isSliceWalletCheckoutPermissionInstalled
 } from "./permission"
 import { getWalletPermissionId } from "./policy"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelClient } from "./types/kernel"
 
 const account = "0x0000000000000000000000000000000000000001"
 const coSigner = "0x0000000000000000000000000000000000000003"
-const publicKey = `0x04${"11".repeat(32)}${"22".repeat(32)}` as const
-const x = BigInt(`0x${"11".repeat(32)}`)
-const y = BigInt(`0x${"22".repeat(32)}`)
+// A co-signed key's leanSPHINCS signer: its verifier, then its key.
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
 const policy = createSliceCheckoutPolicyDescriptor({
   account,
   chainId: 8453,
   expiresAt: 2_000_000_000,
   startsAt: 1_900_000_000
 })
-const signerId = getSliceWalletP256SignerId(publicKey)
+const signerId = getSliceWalletSignerId(publicKey)
 const session: SliceWalletFrameSession = {
   account,
   chainId: 8453,
@@ -57,14 +57,10 @@ const session: SliceWalletFrameSession = {
 }
 const bool = (value: boolean) =>
   encodeAbiParameters([{ type: "bool" }], [value])
-const signerStorage = (values: readonly [bigint, bigint, Address, boolean]) =>
+/** CosignedSessionSigner's `configuration`: the key's id, its co-signer, initialized. */
+const signerStorage = (values: readonly [Address, Address, boolean]) =>
   encodeAbiParameters(
-    [
-      { type: "uint256" },
-      { type: "uint256" },
-      { type: "address" },
-      { type: "bool" }
-    ],
+    [{ type: "address" }, { type: "address" }, { type: "bool" }],
     values
   )
 
@@ -97,12 +93,12 @@ const fixture = (results: readonly Hex[]) => {
 }
 
 describe("installed checkout permission", () => {
-  it("checks all modules and full signer coordinates in one exact-block multicall", async () => {
+  it("checks all modules and the stored key in one exact-block multicall", async () => {
     const { client, requests } = fixture([
       bool(true),
       bool(true),
       bool(true),
-      signerStorage([x, y, coSigner, true])
+      signerStorage([signerId, coSigner, true])
     ])
     expect(
       await isSliceWalletCheckoutPermissionInstalled({
@@ -154,45 +150,44 @@ describe("installed checkout permission", () => {
     ])
   })
 
-  it("refuses missing modules, uninitialized signers and either coordinate mismatch", async () => {
+  it("refuses missing modules, uninitialized signers, another key and another co-signer", async () => {
     for (const results of [
       [
         bool(false),
         bool(true),
         bool(true),
-        signerStorage([x, y, coSigner, true])
+        signerStorage([signerId, coSigner, true])
       ],
       [
         bool(true),
         bool(false),
         bool(true),
-        signerStorage([x, y, coSigner, true])
+        signerStorage([signerId, coSigner, true])
       ],
       [
         bool(true),
         bool(true),
         bool(false),
-        signerStorage([x, y, coSigner, true])
+        signerStorage([signerId, coSigner, true])
       ],
       [
         bool(true),
         bool(true),
         bool(true),
-        signerStorage([x, y, coSigner, false])
+        signerStorage([signerId, coSigner, false])
       ],
       [
         bool(true),
         bool(true),
         bool(true),
-        signerStorage([x + 1n, y, coSigner, true])
+        signerStorage([account, coSigner, true])
       ],
       [
         bool(true),
         bool(true),
         bool(true),
-        signerStorage([x, y + 1n, coSigner, true])
-      ],
-      [bool(true), bool(true), bool(true), signerStorage([x, y, account, true])]
+        signerStorage([signerId, account, true])
+      ]
     ]) {
       const { client } = fixture(results)
       expect(
@@ -232,8 +227,10 @@ describe("a checkout key's state", () => {
   })
 
   it("reads several keys of one account in one code read and one multicall", async () => {
-    const managementPublicKey = `0x04${"33".repeat(64)}` as const
-    const managementSignerId = getSliceWalletP256SignerId(managementPublicKey)
+    const managementPublicKey = encodeSliceWalletSessionSigner(
+      `0x${"33".repeat(32)}`
+    )
+    const managementSignerId = getSliceWalletSignerId(managementPublicKey)
     const managementPolicy = createSliceStoreManagementPolicyDescriptor({
       account,
       chainId: 8453,

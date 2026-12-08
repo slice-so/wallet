@@ -4,7 +4,10 @@ import {
   verifySliceWalletLeanSphincs
 } from "./leanSphincs"
 import { createSliceWalletLeanSphincsSigner } from "./leanSphincsSigner"
-import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
+import type {
+  SliceWalletLeanSphincsOptions,
+  SliceWalletLeanSphincsSigner
+} from "./types/leanSphincs"
 
 /*
  * leanSPHINCS for anyone: post-quantum, hash-based signatures that the
@@ -14,13 +17,6 @@ import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
  * derives the public key again.
  */
 
-/**
- * leanVM's signer, compiled already, where WebAssembly can't be compiled at
- * run time (Cloudflare Workers): `@slicekit/wallet/lean-sphincs/signer.wasm`
- * imported as a module.
- */
-type Options = { wasm?: WebAssembly.Module }
-
 const seedBytes = 32
 
 let embedded: Promise<SliceWalletLeanSphincsSigner> | undefined
@@ -29,7 +25,9 @@ const compiled = new WeakMap<
   Promise<SliceWalletLeanSphincsSigner>
 >()
 
-const loadSigner = (wasm?: WebAssembly.Module) => {
+const loadSigner = (options?: SliceWalletLeanSphincsOptions) => {
+  if (options?.runner !== undefined) return Promise.resolve(options.runner)
+  const wasm = options?.wasm
   if (wasm !== undefined) {
     let signer = compiled.get(wasm)
     if (signer === undefined) {
@@ -62,10 +60,10 @@ const digest = (data: string | Uint8Array) =>
 
 export const leanSphincs = {
   /** A new key pair from 32 random bytes. */
-  generateKey: async (options?: Options) => {
-    const signer = await loadSigner(options?.wasm)
+  generateKey: async (options?: SliceWalletLeanSphincsOptions) => {
+    const signer = await loadSigner(options)
     const seed = crypto.getRandomValues(new Uint8Array(seedBytes))
-    const publicKey = signer.publicKey(seed)
+    const publicKey = await signer.publicKey(seed)
     const privateKey = new Uint8Array(
       seedBytes + sliceWalletLeanSphincsKeyBytes
     )
@@ -82,11 +80,11 @@ export const leanSphincs = {
   sign: async (
     privateKey: Uint8Array,
     data: string | Uint8Array,
-    options?: Options
+    options?: SliceWalletLeanSphincsOptions
   ) => {
     if (privateKey.length !== seedBytes + sliceWalletLeanSphincsKeyBytes)
       throw new Error("A leanSPHINCS private key is 64 bytes.")
-    const signer = await loadSigner(options?.wasm)
+    const signer = await loadSigner(options)
     return signer.sign({
       message: digest(data),
       publicKey: privateKey.subarray(seedBytes),

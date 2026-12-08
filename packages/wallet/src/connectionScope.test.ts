@@ -1,11 +1,15 @@
 import { describe, expect, it } from "bun:test"
-import { stringToBytes } from "viem"
-import { generateSliceWalletP256KeyPair, signSliceWalletP256 } from "./p256"
+import { bytesToHex, hexToBytes, stringToBytes } from "viem"
+import { generateSliceWalletP256KeyPair } from "./p256"
 import {
   createSliceStoreManagementPolicyDescriptor,
-  prepareSliceWalletExecutionGrant,
-  verifySliceWalletExecutionP256Proof
+  prepareSliceWalletExecutionGrant
 } from "./protocol/execution"
+import {
+  generateSliceWalletSessionKey,
+  signSliceWalletSessionKey,
+  verifySliceWalletSessionKeyProof
+} from "./protocol/sessionKey"
 
 describe("connection-owned execution keys", () => {
   it("defaults to non-exportable browser keys; persisted keys require explicit opt-in", async () => {
@@ -14,31 +18,32 @@ describe("connection-owned execution keys", () => {
     await expect(
       crypto.subtle.exportKey("pkcs8", browser.privateKey)
     ).rejects.toThrow()
-    const hosted = await generateSliceWalletP256KeyPair(crypto, {
+    const exportable = await generateSliceWalletP256KeyPair(crypto, {
       extractable: true
     })
-    const encoded = await crypto.subtle.exportKey("pkcs8", hosted.privateKey)
-    expect(encoded.byteLength).toBeGreaterThan(0)
-    const imported = await crypto.subtle.importKey(
+    const encoded = await crypto.subtle.exportKey(
       "pkcs8",
-      encoded,
-      { name: "ECDSA", namedCurve: "P-256" },
-      false,
-      ["sign"]
+      exportable.privateKey
     )
-    expect(imported.extractable).toBe(false)
+    expect(encoded.byteLength).toBeGreaterThan(0)
+    // A connection's key, which the API keeps sealed, signs after its round trip.
+    const hosted = await generateSliceWalletSessionKey()
+    const imported = hexToBytes(bytesToHex(hosted.privateKey))
     const message = stringToBytes("test-only execution-key round trip")
     expect(
-      await verifySliceWalletExecutionP256Proof({
+      await verifySliceWalletSessionKeyProof({
         message,
-        publicKey: hosted.publicKeyHex,
-        signature: await signSliceWalletP256({ key: imported, message })
+        publicKey: hosted.publicKey,
+        signature: await signSliceWalletSessionKey({
+          message,
+          privateKey: imported
+        })
       })
     ).toBe(true)
   })
   it("binds proof of possession to the connection scope without changing first-party grants", async () => {
     const account = "0x1111111111111111111111111111111111111111"
-    const key = await generateSliceWalletP256KeyPair()
+    const key = await generateSliceWalletSessionKey()
     const input = {
       account,
       appOrigin: "https://id.slice.so",
@@ -47,7 +52,7 @@ describe("connection-owned execution keys", () => {
       expiresAt: 1_900_000_000,
       grantKind: "management",
       nonce: `0x${"11".repeat(32)}`,
-      publicKey: key.publicKeyHex,
+      publicKey: key.publicKey,
       policy: createSliceStoreManagementPolicyDescriptor({
         account,
         chainId: 8453,
@@ -63,21 +68,21 @@ describe("connection-owned execution keys", () => {
       ...input,
       connectionScope: "oauth:two:store:0"
     })
-    const signature = await signSliceWalletP256({
-      key: key.privateKey,
-      message: stringToBytes(first.message)
+    const signature = await signSliceWalletSessionKey({
+      message: first.message,
+      privateKey: key.privateKey
     })
     expect(
-      await verifySliceWalletExecutionP256Proof({
+      await verifySliceWalletSessionKeyProof({
         message: first.message,
-        publicKey: key.publicKeyHex,
+        publicKey: key.publicKey,
         signature
       })
     ).toBe(true)
     expect(
-      await verifySliceWalletExecutionP256Proof({
+      await verifySliceWalletSessionKeyProof({
         message: second.message,
-        publicKey: key.publicKeyHex,
+        publicKey: key.publicKey,
         signature
       })
     ).toBe(false)

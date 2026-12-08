@@ -19,9 +19,11 @@ import {
   sliceWalletCheckoutKeyRenewalSec
 } from "../protocol/execution"
 import {
+  generateSliceWalletSessionKey,
   type SliceWalletFrameSession,
   type SliceWalletFrameSessionKey,
   type SliceWalletProtocolValue,
+  signSliceWalletSessionKey,
   sliceWalletDefaultRpId,
   sliceWalletGrantLatestEndSec
 } from "../protocol/index"
@@ -279,6 +281,7 @@ export const attachSliceWalletSignerFrame = ({
   consumeAuthorization,
   cryptoImpl = crypto,
   decodeScopedCalls,
+  leanSphincs,
   now = () => Math.floor(Date.now() / 1000),
   onSessionCreated,
   rpId = sliceWalletDefaultRpId,
@@ -318,6 +321,23 @@ export const attachSliceWalletSignerFrame = ({
   const reachesCheckoutKeys = (origin: string) =>
     normalizedTrustedCheckoutOrigin !== null &&
     origin === normalizedTrustedCheckoutOrigin
+  /**
+   * A stored key's proof of `message`: a co-signed key's leanSPHINCS
+   * signature of its keccak-256, an app grant's P-256 signature.
+   */
+  const signProof = (
+    privateKey: SliceWalletStoredSession["privateKey"],
+    message: Uint8Array
+  ) =>
+    privateKey instanceof Uint8Array
+      ? signSliceWalletSessionKey({ leanSphincs, message, privateKey })
+      : signSliceWalletP256({ cryptoImpl, key: privateKey, message })
+  /** An app grant's key, which signs as a passkey would. */
+  const appGrantKey = (privateKey: SliceWalletStoredSession["privateKey"]) => {
+    if (privateKey instanceof Uint8Array)
+      throw new Error("Only app grants sign with a P-256 key.")
+    return privateKey
+  }
   const assertCheckoutParent = (
     origin: string,
     grantKind: SliceWalletFrameSessionKey["grantKind"]
@@ -422,7 +442,17 @@ export const attachSliceWalletSignerFrame = ({
           "An installed wallet permission has no valid execution key. Revoke it before creating a replacement."
         )
       }
-      const keyPair = await generateSliceWalletP256KeyPair(cryptoImpl)
+      // An app grant's key signs as a passkey; a co-signed key is leanSPHINCS.
+      const keyPair =
+        requestedPolicy.grantKind === "generic"
+          ? await generateSliceWalletP256KeyPair(cryptoImpl).then(
+              ({ privateKey, publicKeyHex, signerId }) => ({
+                privateKey,
+                publicKey: publicKeyHex,
+                signerId
+              })
+            )
+          : await generateSliceWalletSessionKey(leanSphincs)
       const policy = requestedPolicy
       if (policy.grantKind === "checkout") {
         assertSliceCheckoutPolicyDescriptor(policy)
@@ -442,7 +472,7 @@ export const attachSliceWalletSignerFrame = ({
         grantKind: policy.grantKind,
         permissionId: getWalletPermissionId(policy, keyPair.signerId),
         policy,
-        publicKey: keyPair.publicKeyHex,
+        publicKey: keyPair.publicKey,
         signerId: keyPair.signerId
       }
       await sessionStore.putPending({
@@ -587,10 +617,9 @@ export const attachSliceWalletSignerFrame = ({
       )
       if (stored === undefined || stored === null)
         throw new Error("This app holds no such wallet permission.")
-      const signature = await signSliceWalletP256({
-        cryptoImpl,
-        key: stored.privateKey,
-        message: hexToBytes(
+      const signature = await signProof(
+        stored.privateKey,
+        hexToBytes(
           getSliceWalletGrantRevocationProofMessage({
             account: stored.session.account,
             callData,
@@ -598,8 +627,14 @@ export const attachSliceWalletSignerFrame = ({
             permissionId: stored.session.permissionId
           })
         )
-      })
-      return { permissionId: stored.session.permissionId, signature }
+      )
+      return {
+        permissionId: stored.session.permissionId,
+        signature,
+        ...(stored.privateKey instanceof Uint8Array
+          ? { signer: stored.session.publicKey }
+          : {})
+      }
     }
 
     if (request.method === "signGrantProof") {
@@ -616,11 +651,7 @@ export const attachSliceWalletSignerFrame = ({
         scopes: request.params.scopes,
         session: stored.session
       })
-      return signSliceWalletP256({
-        cryptoImpl,
-        key: stored.privateKey,
-        message: stringToBytes(message)
-      })
+      return signProof(stored.privateKey, stringToBytes(message))
     }
     const stored =
       request.method === "signSessionRequest" &&
@@ -640,7 +671,7 @@ export const attachSliceWalletSignerFrame = ({
         appOrigin: parentOrigin,
         record: stored,
         sessionStore,
-        cryptoImpl,
+        leanSphincs,
         now,
         decodeScopedCalls,
         validateCheckoutCalls
@@ -664,10 +695,9 @@ export const attachSliceWalletSignerFrame = ({
       ) {
         throw new Error("Session request expiration is invalid.")
       }
-      return signSliceWalletP256({
-        cryptoImpl,
-        key: stored.privateKey,
-        message: hexToBytes(
+      return signProof(
+        stored.privateKey,
+        hexToBytes(
           hashSliceWalletSessionRequest({
             action: request.params.action,
             appOrigin: parentOrigin,
@@ -677,7 +707,7 @@ export const attachSliceWalletSignerFrame = ({
             session: stored.session
           })
         )
-      })
+      )
     }
     if (request.method === "signScopedUserOperation") {
       const signed = await signSliceWalletScopedUserOperation({
@@ -689,7 +719,7 @@ export const attachSliceWalletSignerFrame = ({
             chainId: stored.session.chainId,
             challenge,
             cryptoImpl,
-            key: stored.privateKey,
+            key: appGrantKey(stored.privateKey),
             origin: normalizedSelfOrigin,
             rpId,
             ...(usePrecompiled === undefined ? {} : { usePrecompiled })
@@ -917,7 +947,7 @@ export const attachSliceWalletSignerFrame = ({
           response = {
             signature: await signSliceWalletP256({
               cryptoImpl,
-              key: session.privateKey,
+              key: appGrantKey(session.privateKey),
               message: hexToBytes(
                 hashSliceWalletAppPermissionRegistrationFields({
                   accountAddress: parsedSession.account,
@@ -965,11 +995,10 @@ export const attachSliceWalletSignerFrame = ({
           session: session.session
         })
         response = {
-          signature: await signSliceWalletP256({
-            cryptoImpl,
-            key: session.privateKey,
-            message: stringToBytes(executionGrantText)
-          }),
+          signature: await signProof(
+            session.privateKey,
+            stringToBytes(executionGrantText)
+          ),
           type: "slice-wallet:bridge-grant-proof",
           version: 1
         }

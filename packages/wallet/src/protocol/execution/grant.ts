@@ -1,4 +1,4 @@
-import { type Address, type Hex, stringToBytes } from "viem"
+import type { Address, Hex } from "viem"
 import {
   walletExecutionPermissionExecutionScope,
   walletExecutionPermissionStoreManagementScope
@@ -8,17 +8,15 @@ import {
   hashSliceWalletCoSignRequest,
   hashSliceWalletSessionRequest
 } from "../frame/messages"
-import {
-  getSliceWalletP256SignerId,
-  hashSliceWalletSessionProposal,
-  verifySliceWalletP256
-} from "../p256Server"
+import { getSliceWalletSignerId } from "../ownerKey"
+import { hashSliceWalletSessionProposal } from "../p256Server"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "../policy"
+import { readSliceWalletSessionSigner } from "../sessionKey"
 import type {
   SliceWalletCheckoutLimits,
   SliceWalletFrameSession
@@ -53,7 +51,8 @@ const resolveSliceWalletExecutionIdentity = ({
   policy: WalletPolicyDescriptor
   publicKey: Hex
 }) => {
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  readSliceWalletSessionSigner(publicKey)
+  const signerId = getSliceWalletSignerId(publicKey)
   return {
     permissionId: getWalletPermissionId(policy, signerId),
     signerId
@@ -162,21 +161,6 @@ export const prepareSliceWalletExecutionGrant = ({
   }
 }
 
-export const verifySliceWalletExecutionP256Proof = ({
-  message,
-  publicKey,
-  signature
-}: {
-  message: Uint8Array | string
-  publicKey: Hex
-  signature: Hex
-}) =>
-  verifySliceWalletP256({
-    message: typeof message === "string" ? stringToBytes(message) : message,
-    publicKey,
-    signature
-  })
-
 export const getSliceWalletExecutionCoSignProofHashes = ({
   accountNonce,
   appOrigin,
@@ -184,6 +168,7 @@ export const getSliceWalletExecutionCoSignProofHashes = ({
   challenge,
   challengeExpiresAt,
   challengeIssuedAt,
+  maxAccountFee,
   walletPermissionId,
   session,
   validUntil,
@@ -198,6 +183,8 @@ export const getSliceWalletExecutionCoSignProofHashes = ({
   challenge: Hex
   challengeExpiresAt: number
   challengeIssuedAt: number
+  /** The most the operation charges its account (`getSliceWalletAccountPaidMaxFee`). */
+  maxAccountFee: bigint
   walletPermissionId: string
   session: SliceWalletFrameSession
   validUntil: number
@@ -210,6 +197,7 @@ export const getSliceWalletExecutionCoSignProofHashes = ({
     account: session.account,
     callData,
     chainId: session.chainId,
+    maxAccountFee,
     nonce: accountNonce,
     permissionId: session.permissionId,
     validUntil

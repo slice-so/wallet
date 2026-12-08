@@ -29,7 +29,9 @@ import {
   kernelValidationInfoAbi,
   kernelValidationManagementAbi
 } from "./protocol/kernel"
+import { getSliceWalletSignerId } from "./protocol/ownerKey"
 import { verifySliceWalletP256 } from "./protocol/p256Server"
+import { verifySliceWalletSessionKeyProof } from "./protocol/sessionKey"
 import { isSliceWalletInfrastructureTarget } from "./protocol/walletInfrastructure"
 import type { SliceWalletPublicClient } from "./types/account"
 import type { SliceWalletGrantRevocationProof } from "./types/frame"
@@ -51,9 +53,11 @@ const revocationProofTag = "Slice grant revocation"
 /**
  * What a grant's session key signs to revoke that grant through the root
  * window: the chain, the account, the permission and the exact call data of
- * the operation. The signature is WebCrypto's ECDSA P-256 over these 32
- * bytes, with SHA-256, in its low-s form (`verifySliceWalletP256`). It binds
- * nothing else, so it can only ever serve that one operation's revocation.
+ * the operation. An app grant's key signs these 32 bytes with WebCrypto's
+ * ECDSA P-256 and SHA-256, in its low-s form (`verifySliceWalletP256`); a
+ * co-signed key, their keccak-256 with leanSPHINCS
+ * (`verifySliceWalletSessionKeyProof`). It binds nothing else, so it can
+ * only ever serve that one operation's revocation.
  */
 export const getSliceWalletGrantRevocationProofMessage = ({
   account,
@@ -316,39 +320,54 @@ export const assertSliceWalletAppAccountCalls = async ({
           )
         ? cosignedKey
         : undefined
-    const coordinates =
-      keyRead?.status === "success"
-        ? (keyRead.result as
-            | readonly [bigint, bigint]
-            | readonly [bigint, bigint, Address, boolean])
-        : null
     const proof = proofs.find(
       ({ permissionId }) => permissionId.toLowerCase() === id.toLowerCase()
     )
+    const message = hexToBytes(
+      getSliceWalletGrantRevocationProofMessage({
+        account,
+        callData,
+        chainId,
+        permissionId: id
+      })
+    )
+    // An app grant's key is on chain; a co-signed key's id is, and its proof
+    // names the signer.
+    const proven = async () => {
+      if (proof === undefined || keyRead?.status !== "success") return false
+      if (keyRead === webAuthnKey) {
+        const [x, y] = keyRead.result as readonly [bigint, bigint]
+        return (
+          proof.signer === undefined &&
+          verifySliceWalletP256({
+            message,
+            publicKey: concat([
+              "0x04",
+              numberToHex(x, { size: 32 }),
+              numberToHex(y, { size: 32 })
+            ]),
+            signature: proof.signature
+          })
+        )
+      }
+      const [session] = keyRead.result as readonly [Address, Address, boolean]
+      return (
+        proof.signer !== undefined &&
+        isAddressEqual(getSliceWalletSignerId(proof.signer), session) &&
+        verifySliceWalletSessionKeyProof({
+          message,
+          publicKey: proof.signer,
+          signature: proof.signature
+        })
+      )
+    }
     if (
       !info.installed ||
       !whole ||
       info.policies.some((policy) =>
         nonGrantPolicies.some((other) => isAddressEqual(other, policy))
       ) ||
-      coordinates === null ||
-      proof === undefined ||
-      !(await verifySliceWalletP256({
-        message: hexToBytes(
-          getSliceWalletGrantRevocationProofMessage({
-            account,
-            callData,
-            chainId,
-            permissionId: id
-          })
-        ),
-        publicKey: concat([
-          "0x04",
-          numberToHex(coordinates[0], { size: 32 }),
-          numberToHex(coordinates[1], { size: 32 })
-        ]),
-        signature: proof.signature
-      }))
+      !(await proven())
     )
       throw new Error(sliceWalletAppAccountCallRefusal)
   }

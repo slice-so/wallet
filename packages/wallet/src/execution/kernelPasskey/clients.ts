@@ -14,6 +14,7 @@ import type {
   CreateSliceKernelPasskeyBundlerClient,
   CreateSliceKernelPasskeyPaymasterClient
 } from "../../types/accountClient"
+import { withSliceWalletCosignedSessionGas } from "../utils/cosignedSessionGas"
 
 /** The bundler and paymaster clients a Kernel passkey transport uses unless given its own. */
 export const createDefaultSliceKernelPasskeyBundlerClient: CreateSliceKernelPasskeyBundlerClient =
@@ -21,7 +22,7 @@ export const createDefaultSliceKernelPasskeyBundlerClient: CreateSliceKernelPass
     const bundlerClient = createBundlerClient({
       chain,
       client,
-      transport: http(bundlerUrl),
+      transport: withSliceWalletCosignedSessionGas(http(bundlerUrl)),
       userOperation: createSliceWalletUserOperationFees(client)
     })
 

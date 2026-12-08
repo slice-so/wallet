@@ -10,9 +10,10 @@ import {
 } from "../protocol/execution"
 import { getKernelPermissionNonceKey } from "../protocol/kernel/nonce"
 import { SliceWalletOperationValidationError } from "../protocol/operationValidationError"
-import { getSliceWalletP256SignerId } from "../protocol/p256Server"
+import { getSliceWalletSignerId } from "../protocol/ownerKey"
 import { encodeSliceWalletCheckoutPermissionInstallCall } from "../protocol/permission"
 import { getWalletPermissionId } from "../protocol/policy"
+import { encodeSliceWalletSessionSigner } from "../protocol/sessionKey"
 import type {
   SliceWalletFrameSession,
   SliceWalletProtocolValue
@@ -215,13 +216,13 @@ test("offers Faster checkout with proposed limits and never a key", () => {
 test("binds the key Slice ID installs, with its terms, to the exact payment operation", () => {
   const { request, userOperation } = checkoutCeremonyFixture()
   const expiresAt = Math.floor(Date.now() / 1000) + 3600
-  const publicKey = `0x04${"11".repeat(64)}` as const
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
   const policy = createSliceCheckoutPolicyDescriptor({
     account: request.account,
     chainId: request.chainId,
     expiresAt
   })
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  const signerId = getSliceWalletSignerId(publicKey)
   const session: SliceWalletFrameSession = {
     account: request.account,
     chainId: request.chainId,
@@ -412,13 +413,13 @@ test("rejects a malformed replacement", () => {
 test("binds a key made under the account's held terms by their hash alone", () => {
   const { request, userOperation } = checkoutCeremonyFixture()
   const expiresAt = Math.floor(Date.now() / 1000) + 3600
-  const publicKey = `0x04${"12".repeat(64)}` as const
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"12".repeat(32)}`)
   const policy = createSliceCheckoutPolicyDescriptor({
     account: request.account,
     chainId: request.chainId,
     expiresAt
   })
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  const signerId = getSliceWalletSignerId(publicKey)
   const termsHash = hashSliceWalletCheckoutTerms({
     currency: "USD",
     monthly: 250,

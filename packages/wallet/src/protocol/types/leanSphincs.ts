@@ -12,3 +12,27 @@ export type SliceWalletLeanSphincsSigner = {
     seed: Uint8Array
   }) => Uint8Array
 }
+
+/**
+ * leanVM's signer run elsewhere, answering as `SliceWalletLeanSphincsSigner`
+ * does: where the document can't compile WebAssembly, a worker that can.
+ */
+export type SliceWalletLeanSphincsRunner = {
+  publicKey: (seed: Uint8Array) => Promise<Uint8Array>
+  sign: (input: {
+    message: Uint8Array
+    publicKey: Uint8Array
+    seed: Uint8Array
+  }) => Promise<Uint8Array>
+}
+
+/**
+ * Where leanVM's signer runs: compiled already (`wasm`), where WebAssembly
+ * can't be compiled at run time (Cloudflare Workers, which import
+ * `@slicekit/wallet/lean-sphincs/signer.wasm` as a module), or elsewhere
+ * (`runner`). Without either, the embedded signer loads on first use.
+ */
+export type SliceWalletLeanSphincsOptions = {
+  runner?: SliceWalletLeanSphincsRunner
+  wasm?: WebAssembly.Module
+}

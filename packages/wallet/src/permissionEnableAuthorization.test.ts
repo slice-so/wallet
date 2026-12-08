@@ -27,7 +27,6 @@ import {
   SliceWalletExecutionRequestError
 } from "./execution/commerce/execution"
 import { parseSliceWalletFrameRequest } from "./frame/protocol"
-import { generateSliceWalletP256KeyPair, signSliceWalletP256 } from "./p256"
 import {
   deriveSliceWalletRecoveryBootstrap,
   predictSliceWalletKernelAccountAddressFromInitConfig
@@ -42,8 +41,7 @@ import { sliceWalletKernelAddresses } from "./protocol/constants"
 import { createSliceCheckoutPolicyDescriptor } from "./protocol/execution/commerce/policies"
 import {
   prepareSliceWalletExecutionGrant,
-  resolveSliceWalletExecutionPolicy,
-  verifySliceWalletExecutionP256Proof
+  resolveSliceWalletExecutionPolicy
 } from "./protocol/execution/grant"
 import { walletExecutionPermissionExecutionScope } from "./protocol/executionPermission"
 import { formatSliceWalletExecutionGrantMessage } from "./protocol/frame/messages"
@@ -57,6 +55,11 @@ import {
 import { buildSliceWalletPermissionEnableTypedData } from "./protocol/permission"
 import { getWalletPermissionId } from "./protocol/policy"
 import { createSliceWalletRecoveryGuardians } from "./protocol/recovery"
+import {
+  generateSliceWalletSessionKey,
+  signSliceWalletSessionKey,
+  verifySliceWalletSessionKeyProof
+} from "./protocol/sessionKey"
 import type { SliceWalletPermissionAuthorization } from "./protocol/types/frame"
 import {
   encodeSliceWalletRootApproval,
@@ -334,7 +337,7 @@ const createFrameCheckoutSession = async ({
     version: 1
   })
   if (request.method !== "createSession") throw new Error("Unexpected request.")
-  const keyPair = await generateSliceWalletP256KeyPair()
+  const keyPair = await generateSliceWalletSessionKey()
   const requested = request.params.policy
   const session = parseSliceWalletFrameSession({
     account: requested.account,
@@ -349,7 +352,7 @@ const createFrameCheckoutSession = async ({
     grantKind: requested.grantKind,
     permissionId: getWalletPermissionId(requested, keyPair.signerId),
     policy: requested,
-    publicKey: keyPair.publicKeyHex,
+    publicKey: keyPair.publicKey,
     signerId: keyPair.signerId
   })
   return { keyPair, session }
@@ -447,8 +450,8 @@ const authorizeLikeSliceId = async ({
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)))
   const scopes = [walletExecutionPermissionExecutionScope] as const
   // The signer frame's `slice-wallet:bridge-sign-grant` (frame/controller.ts).
-  const signerProof = await signSliceWalletP256({
-    key: frame.keyPair.privateKey,
+  const signerProof = await signSliceWalletSessionKey({
+    privateKey: frame.keyPair.privateKey,
     message: stringToBytes(
       formatSliceWalletExecutionGrantMessage({
         appOrigin: shopOrigin,
@@ -577,7 +580,7 @@ const verifyLikeApi = async ({
       status: 401
     } as const
   }
-  const validSignerProof = await verifySliceWalletExecutionP256Proof({
+  const validSignerProof = await verifySliceWalletSessionKeyProof({
     message: prepared.message,
     publicKey: body.publicKey,
     signature: body.signerProof

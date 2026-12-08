@@ -1,6 +1,6 @@
 import { hexToBytes, isAddress, isAddressEqual, isHex, zeroAddress } from "viem"
 import { sliceWalletGrantLatestEndSec } from "../constants"
-import { getSliceWalletP256SignerId } from "../p256Server"
+import { getSliceWalletSignerId } from "../ownerKey"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
@@ -8,6 +8,7 @@ import {
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "../policy"
+import { sliceWalletSessionSignerPattern } from "../sessionKey"
 import type { SliceWalletExecutionSessionDescriptor } from "../types/commerce"
 import type { SliceWalletFrameSession } from "../types/frame"
 import { normalizeSliceWalletCheckoutGrant } from "./checkoutLimits"
@@ -134,14 +135,13 @@ export const parseSliceWalletExecutionSessionDescriptor = (
     BigInt(descriptor.enableNonce).toString() !== descriptor.enableNonce ||
     !isHex(descriptor.permissionId, { strict: true }) ||
     hexToBytes(descriptor.permissionId).length !== 4 ||
-    !isHex(descriptor.publicKey, { strict: true }) ||
-    hexToBytes(descriptor.publicKey).length !== 65 ||
+    !sliceWalletSessionSignerPattern.test(descriptor.publicKey) ||
     !isAddress(descriptor.signerId) ||
     policy.account.toLowerCase() !== descriptor.account.toLowerCase() ||
     policy.chainId !== descriptor.chainId ||
     policy.grantKind !== descriptor.grantKind ||
     policy.validUntil !== descriptor.expiresAt ||
-    getSliceWalletP256SignerId(descriptor.publicKey).toLowerCase() !==
+    getSliceWalletSignerId(descriptor.publicKey).toLowerCase() !==
       descriptor.signerId.toLowerCase() ||
     getWalletPermissionId(policy, descriptor.signerId).toLowerCase() !==
       descriptor.permissionId.toLowerCase() ||

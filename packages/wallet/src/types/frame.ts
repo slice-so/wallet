@@ -3,6 +3,7 @@ import type {
   SliceWalletCheckoutGrant,
   SliceWalletFrameSession,
   SliceWalletFrameSessionKey,
+  SliceWalletLeanSphincsOptions,
   SliceWalletPermissionAuthorization,
   SliceWalletProtocolValue,
   WalletGrantKind
@@ -18,7 +19,11 @@ export type SliceWalletStoredSession = {
   /** The origin it was created for; a checkout key's is the site it was added on. */
   appOrigin: string
   checkoutKey?: SliceWalletStoredCheckoutKey
-  privateKey: CryptoKey
+  /**
+   * A checkout or store-management key's leanSPHINCS private key (its seed,
+   * then its key), or an app grant's non-extractable P-256 key.
+   */
+  privateKey: CryptoKey | Uint8Array<ArrayBuffer>
   session: SliceWalletFrameSession
 }
 
@@ -122,6 +127,11 @@ export type SliceWalletSignerFrameControllerOptions = {
   ) => Promise<SliceWalletPermissionAuthorization | null>
   cryptoImpl?: Crypto
   decodeScopedCalls: (callData: Hex) => readonly WalletCall[]
+  /**
+   * Where checkout and store-management keys' leanSPHINCS signer runs: a
+   * runner where the frame's document can't compile WebAssembly.
+   */
+  leanSphincs?: SliceWalletLeanSphincsOptions
   now?: () => number
   onSessionCreated?: (
     session: SliceWalletFrameSession,
@@ -325,11 +335,14 @@ export type SliceWalletFrameRequest =
 
 /**
  * A grant's own session key vouching for its revocation in the operation it
- * comes with (`getSliceWalletGrantRevocationProofMessage`): 64 bytes, `r ‖ s`.
+ * comes with (`getSliceWalletGrantRevocationProofMessage`): an app grant's
+ * P-256 signature, 64 bytes `r ‖ s`; a co-signed key's leanSPHINCS
+ * signature, with the signer the chain holds only the id of.
  */
 export type SliceWalletGrantRevocationProof = {
   permissionId: Hex
   signature: Hex
+  signer?: Hex
 }
 
 export type SliceWalletUnsignedUserOperation = {

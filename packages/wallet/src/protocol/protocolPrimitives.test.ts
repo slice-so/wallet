@@ -16,6 +16,7 @@ import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryGuardians
 } from "./recovery"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import { deriveTestAccountAddress } from "./test/kernelAddress"
 import { testOwnerKey } from "./test/testOwnerKey"
 import type {
@@ -30,7 +31,9 @@ const account = "0x2222222222222222222222222222222222222222"
 const recipient = "0x1111111111111111111111111111111111111111"
 const signerId = "0x4444444444444444444444444444444444444444"
 const recoverySigner = "0x7777777777777777777777777777777777777777"
+// An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
 const sessionPublicKey = `0x04${"33".repeat(64)}` as const
+const cosignedPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`)
 const grantKinds = ["generic", "management", "checkout"] as const
 
 // Kernel v4 install packages are pinned through the digest of each encoded
@@ -46,11 +49,12 @@ const expectedPermissionVectors = {
       "0x805c27a938c265d35fcc13095a3160bdd4ffb06bbd8c2a9ded5764c185cbd745",
       "0xcd6e4188c5ec35569f943924cadf7a2745388f2395213d8071e6162bcb309bcc",
       "0x77b0a59c1db5b3e51309552817380414cc56c0a7c6c54e56d64545104a55a690",
-      // CosignedSessionSigner at 0xc1b090…496bA1, with the key and co-signer.
-      "0xe7069d1c681fb4e931c25e99c08f3f10932ca7c9d6bc06dd89d3b1f9f17a122e"
+      // CosignedSessionSigner at 0xf357D7…580E83, with the key's ERC-7913
+      // signer and its co-signer.
+      "0x0dad01e5f5426dd92ea747eb7cd7819bfc6ecc124c5944b24e03813967cd6da5"
     ],
     typedDataHash:
-      "0x0db995b819c86725590e3e5c7cfde61dd17f3aa1650447384d5d22edcc939e97"
+      "0x26811273585ba345d5ee1397bee9bad59b04ab093a942774f208865b7d7f6f71"
   },
   generic: {
     permissionId: "0x8ab806e2",
@@ -78,11 +82,11 @@ const expectedPermissionVectors = {
       // CosignedSessionSigner with the key and its co-signer, then
       // SlicerRegistryHook: no DenySignaturePolicy, as the signer refuses
       // account messages itself.
-      "0x4c37ea24a180a0344e1406f9bc4230aa38ddc3b980251500cd9b009630f68653",
+      "0xc0bbcde42824c372e2bd0a10bfd887c739b88e7c37d70428a7838d4939bec164",
       "0x5c9448438bee374ade83818fbe3670a2a8db0072d58d966133036aca15c67c55"
     ],
     typedDataHash:
-      "0x7a3a23a9f41b8ad11e86588ce1e40c801547adeaf32659752078b36b6aa3eda2"
+      "0x6aa541af3a2c42916007e238b1b10dfab396780ccf6c274e00852b0ea039644a"
   }
 } as const satisfies Record<
   WalletGrantKind,
@@ -139,7 +143,7 @@ const createSession = (grantKind: WalletGrantKind) => {
     grantKind,
     permissionId: "0x00000000",
     policy,
-    publicKey: sessionPublicKey,
+    publicKey: grantKind === "generic" ? sessionPublicKey : cosignedPublicKey,
     signerId
   } satisfies SliceWalletFrameSession
 }

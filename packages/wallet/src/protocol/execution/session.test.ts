@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { type Address, type Hex, zeroAddress } from "viem"
 import { sliceWalletGrantLatestEndSec } from "../constants"
-import { getSliceWalletP256SignerId } from "../p256Server"
+import { getSliceWalletSignerId } from "../ownerKey"
 import { getWalletPermissionId, getWalletPolicyHash } from "../policy"
+import { encodeSliceWalletSessionSigner } from "../sessionKey"
 import type { SliceWalletFrameSession } from "../types/frame"
 import { createSliceStoreManagementPolicyDescriptor } from "./commerce"
 import {
@@ -20,8 +21,10 @@ const startsAt = 1_800_000_000
 
 /** A pending store-management key on Base, as the app's frame makes it. */
 const managementKey = (
-  publicKey: Hex = `0x04${"44".repeat(64)}`
+  key: Hex = `0x${"44".repeat(32)}`
 ): SliceWalletFrameSession => {
+  // Its signer: the leanSPHINCS verifier, then `key`.
+  const publicKey = encodeSliceWalletSessionSigner(key)
   const expiresAt = startsAt + sliceWalletStoreManagementDefaultLifetimeSec
   const policy = createSliceStoreManagementPolicyDescriptor({
     account,
@@ -29,7 +32,7 @@ const managementKey = (
     expiresAt,
     startsAt
   })
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  const signerId = getSliceWalletSignerId(publicKey)
   return {
     account,
     chainId: 8453,
@@ -109,7 +112,7 @@ describe("a store-management key's end", () => {
     expect(
       isSliceWalletManagementEndUpdate(
         withSliceWalletManagementEnd(
-          managementKey(`0x04${"45".repeat(64)}`),
+          managementKey(`0x${"45".repeat(32)}`),
           startsAt + 7 * day
         ),
         key

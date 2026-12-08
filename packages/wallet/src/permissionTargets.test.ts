@@ -42,6 +42,7 @@ import {
   createRecoveryPermission,
   createSliceWalletRecoveryGuardians
 } from "./protocol/recovery"
+import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import type { SliceWalletFrameSession } from "./protocol/types/frame"
 import type { SliceKernelPolicy } from "./protocol/types/kernel"
 import type {
@@ -410,7 +411,11 @@ describe("no wallet policy rule may reach the wallet", () => {
 
 describe("no permission signs messages for the account", () => {
   const noConfiguration = "0x" as const
+  // An app grant's key is P-256; a co-signed key's, a leanSPHINCS signer.
   const sessionPublicKey = `0x04${"33".repeat(64)}` as const
+  const cosignedPublicKey = encodeSliceWalletSessionSigner(
+    `0x${"33".repeat(32)}`
+  )
   const signerId = "0x4444444444444444444444444444444444444444" as Address
   const appPolicy: WalletPolicyDescriptor = {
     ...descriptor([
@@ -545,7 +550,7 @@ describe("no permission signs messages for the account", () => {
       grantKind: "management",
       permissionId,
       policy: managementPolicy,
-      publicKey: sessionPublicKey,
+      publicKey: cosignedPublicKey,
       signerId
     } satisfies SliceWalletFrameSession
     const modules = installedModules(session)
@@ -560,16 +565,16 @@ describe("no permission signs messages for the account", () => {
       address: manifest.contracts.cosignedSessionSigner.address,
       data: encodeSliceWalletCosignedSessionSignerData({
         coSignerAddress: recipient,
-        publicKey: sessionPublicKey
+        publicKey: cosignedPublicKey
       }),
       permissionId: pad(permissionId, { dir: "right", size: 32 })
     })
     // Its co-signer is the session's, never the zero address.
     expect(
       decodeAbiParameters(
-        [{ type: "uint256" }, { type: "uint256" }, { type: "address" }],
+        [{ type: "bytes" }, { type: "address" }],
         modules[2]?.data ?? "0x"
-      )[2]
+      )[1]
     ).toBe(recipient)
     // Without one, or with the zero address, there is no install.
     const { coSignerAddress: _coSignerAddress, ...withoutCoSigner } = session
@@ -616,7 +621,7 @@ describe("no permission signs messages for the account", () => {
       grantKind: "checkout",
       permissionId: getWalletPermissionId(checkoutPolicy, signerId),
       policy: checkoutPolicy,
-      publicKey: sessionPublicKey,
+      publicKey: cosignedPublicKey,
       signerId
     })
     expect(modules.at(-1)?.address).toBe(

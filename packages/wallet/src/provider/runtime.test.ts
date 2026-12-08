@@ -19,13 +19,16 @@ import { createSliceStoreManagementPolicyDescriptor } from "../protocol/executio
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryGuardians,
+  encodeSliceWalletSessionSigner,
   getSliceWalletChainPolicy,
   getSliceWalletP256SignerId,
+  getSliceWalletSignerId,
   getWalletPermissionId,
   type SliceWalletFrameSession,
   type SliceWalletPermissionAuthorization,
   type SliceWalletProtocolValue,
-  serializeWalletPolicyDescriptor
+  serializeWalletPolicyDescriptor,
+  sliceWalletLeanSphincsSignatureBytes
 } from "../protocol/index"
 import { decodeKernelNonce, kernelAccountAbi } from "../protocol/kernel"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
@@ -2071,8 +2074,9 @@ describe("store-management offers at runtime", () => {
       expiresAt: 1_800_003_600,
       startsAt: 1_800_000_000
     })
-    const publicKey = `0x04${"44".repeat(64)}` as const
-    const signerId = getSliceWalletP256SignerId(publicKey)
+    // A store-management key's leanSPHINCS signer.
+    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+    const signerId = getSliceWalletSignerId(publicKey)
     const management = {
       account: wallet,
       chainId: chain.id,
@@ -2093,7 +2097,7 @@ describe("store-management offers at runtime", () => {
         expiresAt: management.expiresAt,
         nonce: `0x${"66".repeat(32)}`,
         scopes: ["store_management"],
-        signerProof: `0x${"77".repeat(64)}`
+        signerProof: `0x${"77".repeat(sliceWalletLeanSphincsSignatureBytes)}`
       },
       rootCredential: { credentialIdHash, publicKey: rootPublicKey },
       session: management

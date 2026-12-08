@@ -8,7 +8,6 @@ import {
   size,
   slice,
   toFunctionSelector,
-  toHex,
   zeroAddress
 } from "viem"
 import { sliceWalletKernelAddresses } from "../../constants"
@@ -18,9 +17,10 @@ import {
 } from "../../kernel/abi"
 import { resolveSliceWalletDeployment } from "../../kernel/deploymentProfiles"
 import { encodeKernelInstallPackagesCall } from "../../kernel/permission"
-import { getSliceWalletP256SignerId } from "../../p256Server"
+import { getSliceWalletSignerId } from "../../ownerKey"
 import { encodeSliceWalletCheckoutPermissionInstallCall } from "../../permission"
 import { getWalletPermissionId } from "../../policy"
+import { readSliceWalletSessionSigner } from "../../sessionKey"
 import type { SliceCheckoutPermissionInstall } from "../../types/commerce"
 import type { SliceWalletFrameSession } from "../../types/frame"
 import {
@@ -86,17 +86,14 @@ export const getSliceCheckoutPermissionInstall = (
       [{ type: "uint48" }, { type: "uint48" }],
       slice(timestamp.moduleData, 32)
     )
-    const [x, y, coSignerAddress] = decodeAbiParameters(
-      [{ type: "uint256" }, { type: "uint256" }, { type: "address" }],
+    const [sessionSigner, coSignerAddress] = decodeAbiParameters(
+      [{ type: "bytes" }, { type: "address" }],
       slice(signer.moduleData, 32)
     )
     if (isAddressEqual(coSignerAddress, zeroAddress)) return null
-    const publicKey = concat([
-      "0x04",
-      toHex(x, { size: 32 }),
-      toHex(y, { size: 32 })
-    ])
-    const signerId = getSliceWalletP256SignerId(publicKey)
+    const publicKey = sessionSigner.toLowerCase() as Hex
+    readSliceWalletSessionSigner(publicKey)
+    const signerId = getSliceWalletSignerId(publicKey)
     // The token list, if any, is read from the call policy; the exact
     // calldata comparison below then binds every other rule.
     const [permissions] = decodeAbiParameters(

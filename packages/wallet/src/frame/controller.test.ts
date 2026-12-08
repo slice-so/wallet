@@ -5,7 +5,6 @@ import {
   getSliceWalletPermissionUnavailableReason,
   SliceWalletCheckoutKeyBusyError
 } from "../execution/utils/slicePermissionErrors"
-import { generateSliceWalletP256KeyPair } from "../p256"
 import {
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor,
@@ -13,12 +12,15 @@ import {
 } from "../protocol/execution"
 import {
   createNativeTransferCallRule,
+  generateSliceWalletSessionKey,
   getWalletPermissionId,
   getWalletPolicyHash,
   type SliceWalletFrameSession,
   type SliceWalletProtocolValue,
   sliceWalletGrantLatestEndSec,
+  sliceWalletLeanSphincsSignatureBytes,
   verifySliceWalletP256,
+  verifySliceWalletSessionKeyProof,
   type WalletPolicyDescriptor
 } from "../protocol/index"
 import {
@@ -38,6 +40,10 @@ import { attachSliceWalletSignerFrame } from "./controller"
 import { createSliceWalletMemorySessionStore } from "./memorySessionStore"
 
 const account = "0x1000000000000000000000000000000000000001" as Address
+/** A co-signed key's signature: one leanSPHINCS signature. */
+const leanSphincsSignature = new RegExp(
+  `^0x[0-9a-f]{${sliceWalletLeanSphincsSignatureBytes * 2}}$`
+)
 const recipient = "0x2000000000000000000000000000000000000002" as Address
 const nonce = `0x${"33".repeat(32)}` as Hex
 
@@ -1173,7 +1179,7 @@ describe("isolated signer-frame controller", () => {
       expect([...store.pending.values()]).toEqual([
         {
           appOrigin: "https://app.example",
-          privateKey: privateKey as CryptoKey,
+          privateKey: privateKey as Uint8Array<ArrayBuffer>,
           session: ended
         }
       ])
@@ -1191,7 +1197,7 @@ describe("isolated signer-frame controller", () => {
       } | null
       expect(proof?.type).toBe("slice-wallet:bridge-grant-proof")
       expect(
-        await verifySliceWalletP256({
+        await verifySliceWalletSessionKeyProof({
           message: stringToBytes(
             formatSliceWalletExecutionGrantMessage({
               appOrigin: "https://app.example",
@@ -1346,7 +1352,7 @@ describe("isolated signer-frame controller", () => {
     } satisfies SliceWalletProtocolValue)
     expect(await signed).toMatchObject({
       id: "status",
-      result: expect.stringMatching(/^0x[0-9a-f]{128}$/)
+      result: expect.stringMatching(leanSphincsSignature)
     })
     detach()
   })
@@ -1445,14 +1451,14 @@ describe("isolated signer-frame controller", () => {
         })
       )
       expect(
-        await verifySliceWalletP256({
+        await verifySliceWalletSessionKeyProof({
           message,
           publicKey: pendingSession.publicKey,
           signature
         })
       ).toBe(true)
       expect(
-        await verifySliceWalletP256({
+        await verifySliceWalletSessionKeyProof({
           message,
           publicKey: committedSession.publicKey,
           signature
@@ -1481,7 +1487,7 @@ describe("isolated signer-frame controller", () => {
         )
           throw new Error("Missing active revocation signature.")
         expect(
-          await verifySliceWalletP256({
+          await verifySliceWalletSessionKeyProof({
             message: hexToBytes(
               hashSliceWalletSessionRequest({
                 action,
@@ -1581,7 +1587,7 @@ describe("isolated signer-frame controller", () => {
     } satisfies SliceWalletProtocolValue)
     expect(await signed).toMatchObject({
       id: "finalize",
-      result: expect.stringMatching(/^0x[0-9a-f]{128}$/)
+      result: expect.stringMatching(leanSphincsSignature)
     })
     expect(pendingSession.grantKind).toBe("management")
 
@@ -1617,7 +1623,7 @@ describe("isolated signer-frame controller", () => {
     } satisfies SliceWalletProtocolValue)
     expect(await revoked).toMatchObject({
       id: "revoke",
-      result: expect.stringMatching(/^0x[0-9a-f]{128}$/)
+      result: expect.stringMatching(leanSphincsSignature)
     })
     detach()
   })
@@ -1700,7 +1706,7 @@ describe("isolated signer-frame controller", () => {
         throw new Error("Missing revocation proof.")
       expect(proof).toMatchObject({ permissionId: session.permissionId })
       expect(
-        await verifySliceWalletP256({
+        await verifySliceWalletSessionKeyProof({
           message: hexToBytes(
             getSliceWalletGrantRevocationProofMessage({
               account,
@@ -1968,7 +1974,7 @@ describe("isolated signer-frame controller", () => {
     /** The account's key, as a Slice ID ceremony left it: committed and registered. */
     const storeKey = async (expiresAt = 1_000_000) => {
       const store = createSliceWalletMemorySessionStore()
-      const keyPair = await generateSliceWalletP256KeyPair()
+      const keyPair = await generateSliceWalletSessionKey()
       const policy = createSliceCheckoutPolicyDescriptor({
         account,
         chainId: 8453,
@@ -1989,7 +1995,7 @@ describe("isolated signer-frame controller", () => {
           grantKind: "checkout",
           permissionId: getWalletPermissionId(policy, keyPair.signerId),
           policy,
-          publicKey: keyPair.publicKeyHex,
+          publicKey: keyPair.publicKey,
           signerId: keyPair.signerId
         }
       })
@@ -2202,7 +2208,7 @@ describe("isolated signer-frame controller", () => {
       replaced: Hex,
       registered = true
     ) => {
-      const keyPair = await generateSliceWalletP256KeyPair()
+      const keyPair = await generateSliceWalletSessionKey()
       const policy = createSliceCheckoutPolicyDescriptor({
         account,
         chainId: 8453,
@@ -2223,7 +2229,7 @@ describe("isolated signer-frame controller", () => {
           grantKind: "checkout",
           permissionId: getWalletPermissionId(policy, keyPair.signerId),
           policy,
-          publicKey: keyPair.publicKeyHex,
+          publicKey: keyPair.publicKey,
           signerId: keyPair.signerId
         }
       })

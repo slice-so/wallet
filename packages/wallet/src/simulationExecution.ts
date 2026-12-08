@@ -12,7 +12,6 @@ import {
 } from "viem"
 import { toPackedUserOperation } from "viem/account-abstraction"
 import { getSliceWalletExecutionSafetyEnvelope } from "./executionSafety"
-import { cosignedSessionDummySignature } from "./permissionSigners"
 import { sliceWalletChainManifests } from "./protocol/chains"
 import {
   sliceWalletEntryPoint,
@@ -37,6 +36,7 @@ import {
   kernelValidationMode,
   kernelValidationType
 } from "./protocol/kernel"
+import { sliceWalletCosignedSessionStubSignature } from "./protocol/sessionKey"
 import type { SliceWalletUnsignedUserOperation } from "./types/frame"
 
 type ProtocolRecord = { readonly [key: string]: SliceWalletProtocolValue }
@@ -316,7 +316,7 @@ export const getSliceWalletSimulationSignature = (
       { length: permissionPolicyCount },
       () => "0x" as const
     ),
-    signerSignature: cosignedSessionDummySignature
+    signerSignature: sliceWalletCosignedSessionStubSignature
   })
 }
 

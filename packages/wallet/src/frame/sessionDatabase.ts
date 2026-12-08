@@ -1,5 +1,10 @@
+import { bytesToHex } from "viem"
 import { parseSliceWalletFrameSession } from "../ceremony/protocol"
-import type { SliceWalletFrameSessionKey } from "../protocol/index"
+import type {
+  SliceWalletFrameSession,
+  SliceWalletFrameSessionKey
+} from "../protocol/index"
+import { readSliceWalletSessionSigner } from "../protocol/index"
 import type {
   SliceWalletSessionState,
   SliceWalletSessionStore,
@@ -18,9 +23,9 @@ import {
 } from "./sessionRecords"
 
 const databaseName = "slice-wallet-signer"
-const databaseVersion = 2
+const databaseVersion = 3
 const objectStoreName = "sessions"
-const recordSchemaVersion = 2
+const recordSchemaVersion = 3
 
 type PersistedSession = SliceWalletStoredSession & {
   id: string
@@ -88,14 +93,27 @@ const openDatabase = (indexedDb: IDBFactory) => {
   return requestResult(request)
 }
 
-const validPrivateKey = (key: CryptoKey) =>
-  key.type === "private" &&
-  key.extractable === false &&
-  key.algorithm.name === "ECDSA" &&
-  "namedCurve" in key.algorithm &&
-  key.algorithm.namedCurve === "P-256" &&
-  key.usages.length === 1 &&
-  key.usages[0] === "sign"
+/**
+ * An app grant's key is a non-extractable P-256 key; a co-signed key's is
+ * leanSPHINCS, its seed and then the key its session's signer names.
+ */
+const validPrivateKey = (
+  key: SliceWalletStoredSession["privateKey"],
+  session: SliceWalletFrameSession
+) =>
+  session.grantKind === "generic"
+    ? key instanceof CryptoKey &&
+      key.type === "private" &&
+      key.extractable === false &&
+      key.algorithm.name === "ECDSA" &&
+      "namedCurve" in key.algorithm &&
+      key.algorithm.namedCurve === "P-256" &&
+      key.usages.length === 1 &&
+      key.usages[0] === "sign"
+    : key instanceof Uint8Array &&
+      key.length === 64 &&
+      bytesToHex(key.subarray(32)) ===
+        readSliceWalletSessionSigner(session.publicKey).toLowerCase()
 
 const parseSession = (
   record: PersistedSession | undefined,
@@ -105,15 +123,14 @@ const parseSession = (
     record === undefined ||
     record.id !== expectedId ||
     record.recordType !== "session" ||
-    record.schemaVersion !== recordSchemaVersion ||
-    !(record.privateKey instanceof CryptoKey) ||
-    !validPrivateKey(record.privateKey)
+    record.schemaVersion !== recordSchemaVersion
   ) {
     return null
   }
   try {
     const session = parseSliceWalletFrameSession(record.session)
     if (
+      !validPrivateKey(record.privateKey, session) ||
       normalizeOrigin(record.appOrigin) !== record.appOrigin ||
       getRecordKey(record.appOrigin, session) !==
         expectedId.replace(/:pending$/, "")

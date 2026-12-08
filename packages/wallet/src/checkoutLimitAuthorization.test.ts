@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { weightedValidatorAbi } from "@slicekit/abi/wallet"
-import { P256, PublicKey } from "ox"
 import {
+  bytesToHex,
   createPublicClient,
   custom,
   decodeFunctionData,
@@ -21,6 +21,7 @@ import { kernelRootAbi } from "./protocol/kernel/abi"
 import { getKernelValidatorValidationId } from "./protocol/kernel/permissionState"
 import { getSliceWalletOwnerId } from "./protocol/ownerKey"
 import { buildSliceWalletPermissionEnableTypedData } from "./protocol/permission"
+import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import {
   getSliceWalletRootInstallHash,
   getSliceWalletRootMessageApprovalHash
@@ -126,8 +127,9 @@ describe("checkout limit enable authorization", () => {
         chainId: base.id,
         expiresAt: 2_000_000_000
       }),
-      publicKey: PublicKey.toHex(
-        P256.getPublicKey({ privateKey: P256.randomPrivateKey() })
+      // A checkout key's leanSPHINCS signer.
+      publicKey: encodeSliceWalletSessionSigner(
+        bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
       )
     }).session
     const typedData = await buildSliceWalletPermissionEnableTypedData({

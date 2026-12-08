@@ -29,20 +29,19 @@ import {
   getKernelPermissionKeyStates
 } from "./kernel/permissionState"
 import { buildKernelInstallTypedData } from "./kernel/typedData"
-import {
-  encodeSliceWalletWebAuthnSignerData,
-  parseSliceWalletUncompressedPublicKey
-} from "./p256Server"
+import { getSliceWalletSignerId } from "./ownerKey"
+import { encodeSliceWalletWebAuthnSignerData } from "./p256Server"
 import {
   getWalletPermissionId,
   toWalletPermissionHook,
   toWalletPermissionPolicies
 } from "./policy"
+import { readSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelPermissionData } from "./types/kernel"
 import type { BuildSliceWalletPermissionEnableTypedDataParameters } from "./types/permission"
 
-/** What CosignedSessionSigner keeps of a co-signed key: the key and its co-signer. */
+/** CosignedSessionSigner's install data: the key's ERC-7913 signer and its co-signer. */
 export const encodeSliceWalletCosignedSessionSignerData = ({
   coSignerAddress,
   publicKey
@@ -50,14 +49,13 @@ export const encodeSliceWalletCosignedSessionSignerData = ({
   coSignerAddress: Address
   publicKey: Hex
 }) => {
-  const { x, y } = parseSliceWalletUncompressedPublicKey(publicKey)
+  readSliceWalletSessionSigner(publicKey)
   return encodeAbiParameters(
     [
-      { name: "x", type: "uint256" },
-      { name: "y", type: "uint256" },
+      { name: "sessionSigner", type: "bytes" },
       { name: "coSigner", type: "address" }
     ],
-    [x, y, coSignerAddress]
+    [publicKey, coSignerAddress]
   )
 }
 
@@ -583,16 +581,14 @@ export const isSliceWalletCheckoutPermissionInstalled = async ({
         }
       ]
     })
-  const coordinates = parseSliceWalletUncompressedPublicKey(session.publicKey)
   return (
     callInstalled &&
     timestampInstalled &&
     signerInstalled &&
-    stored[3] &&
-    stored[0] === coordinates.x &&
-    stored[1] === coordinates.y &&
+    stored[2] &&
+    isAddressEqual(stored[0], getSliceWalletSignerId(session.publicKey)) &&
     isAddressEqual(
-      stored[2],
+      stored[1],
       getSliceWalletSessionCoSigner(session) ?? zeroAddress
     )
   )

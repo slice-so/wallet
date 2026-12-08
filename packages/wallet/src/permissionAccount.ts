@@ -1,4 +1,4 @@
-import { concat, type Hex, isHex, toHex } from "viem"
+import { type Hex, isHex } from "viem"
 import type { UserOperation } from "viem/account-abstraction"
 import {
   getSliceWalletPermissionUnavailableReason,
@@ -10,6 +10,7 @@ import {
   toCosignedSessionSigner,
   toSliceWalletWebAuthnSessionSigner
 } from "./permissionSigners"
+import { getSliceWalletAccountPaidMaxFee } from "./protocol/execution/chainPolicy"
 import { sliceWalletManagementCoSignValiditySec } from "./protocol/execution/session"
 import type {
   SliceKernelPermission,
@@ -33,6 +34,7 @@ import {
   toWalletPermissionHook,
   toWalletPermissionPolicies
 } from "./protocol/policy"
+import { encodeSliceWalletCosignedSessionSignature } from "./protocol/sessionKey"
 import {
   createSliceWalletRootValidator,
   toSliceWalletUnsignedUserOperation
@@ -326,11 +328,13 @@ export const createSliceWalletPermissionAccount = async (
         )
       const signature = wrapSignature(
         toPermissionSignature(
-          concat([
-            signed.signature,
-            coSigned.coSignature,
-            toHex(validUntil, { size: 6 })
-          ])
+          encodeSliceWalletCosignedSessionSignature({
+            coSignature: coSigned.coSignature,
+            maxAccountFee: getSliceWalletAccountPaidMaxFee(unsigned),
+            sessionSignature: signed.signature,
+            signer: session.publicKey,
+            validUntil
+          })
         )
       )
       if (coSigned.feeQuote) feeQuotes.set(userOperation, coSigned.feeQuote)
@@ -412,11 +416,13 @@ export const createSliceWalletPermissionAccount = async (
     }
     return wrapSignature(
       toPermissionSignature(
-        concat([
-          result.signature,
-          coSigned.coSignature,
-          `0x${coSigned.validUntil.toString(16).padStart(12, "0")}` as Hex
-        ])
+        encodeSliceWalletCosignedSessionSignature({
+          coSignature: coSigned.coSignature,
+          maxAccountFee: getSliceWalletAccountPaidMaxFee(unsigned),
+          sessionSignature: result.signature,
+          signer: session.publicKey,
+          validUntil: coSigned.validUntil
+        })
       )
     )
   }

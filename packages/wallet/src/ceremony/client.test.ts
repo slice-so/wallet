@@ -3,10 +3,13 @@ import { type Address, type Hex, zeroAddress } from "viem"
 import {
   createErc20TransferCallRule,
   createNativeTransferCallRule,
+  encodeSliceWalletSessionSigner,
   getSliceWalletP256SignerId,
+  getSliceWalletSignerId,
   getWalletPermissionId,
   type SliceWalletPermissionAuthorization,
-  type SliceWalletProtocolValue
+  type SliceWalletProtocolValue,
+  sliceWalletLeanSphincsSignatureBytes
 } from "../protocol/index"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
 import { createSliceWalletCeremonyBroker } from "./broker"
@@ -20,8 +23,9 @@ const account = "0x1000000000000000000000000000000000000001" as Address
 const coSigner = "0x2000000000000000000000000000000000000002" as Address
 const token = "0x3000000000000000000000000000000000000003" as Address
 const spender = "0x4000000000000000000000000000000000000004" as Address
-const publicKey = `0x04${"11".repeat(64)}` as Hex
-const signerId = getSliceWalletP256SignerId(publicKey)
+// A co-signed key's leanSPHINCS signer: its verifier, then its key.
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const signerId = getSliceWalletSignerId(publicKey)
 const policy = {
   account,
   calls: [createErc20TransferCallRule({ recipient: spender, token })],
@@ -52,7 +56,7 @@ const authorization = {
     expiresAt: 200,
     nonce: `0x${"22".repeat(32)}` as Hex,
     scopes: ["wallet_execution"],
-    signerProof: `0x${"33".repeat(64)}` as Hex
+    signerProof: `0x${"33".repeat(sliceWalletLeanSphincsSignatureBytes)}` as Hex
   },
   rootCredential: {
     credentialIdHash: `0x${"44".repeat(32)}` as Hex,
@@ -383,8 +387,10 @@ describe("authorizeSliceWalletSession", () => {
   })
 
   it("rejects a multichain batch whose policy differs", async () => {
-    const secondPublicKey = `0x04${"66".repeat(64)}` as Hex
-    const secondSignerId = getSliceWalletP256SignerId(secondPublicKey)
+    const secondPublicKey = encodeSliceWalletSessionSigner(
+      `0x${"66".repeat(32)}`
+    )
+    const secondSignerId = getSliceWalletSignerId(secondPublicKey)
     // Another recipient on the second chain.
     const secondPolicy = {
       ...policy,
@@ -410,6 +416,9 @@ describe("authorizeSliceWalletSession", () => {
   })
 
   it("discloses an app grant's limits as part of the batch's one policy", () => {
+    // An app grant's key is a P-256 key.
+    const appPublicKey = `0x04${"11".repeat(64)}` as Hex
+    const appSignerId = getSliceWalletP256SignerId(appPublicKey)
     const app = (chainId: number, allowance: bigint) => {
       const appPolicy = {
         account,
@@ -427,10 +436,10 @@ describe("authorizeSliceWalletSession", () => {
         chainId,
         expiresAt: 200,
         grantKind: "generic",
-        permissionId: getWalletPermissionId(appPolicy, signerId),
+        permissionId: getWalletPermissionId(appPolicy, appSignerId),
         policy: appPolicy,
-        publicKey,
-        signerId
+        publicKey: appPublicKey,
+        signerId: appSignerId
       } as const
     }
     expect(() =>

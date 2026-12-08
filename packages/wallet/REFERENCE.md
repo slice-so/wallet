@@ -7,7 +7,7 @@ Low-level TypeScript runtime for Slice Wallet: Kernel v4 smart accounts owned by
 
 ## Scope
 
-- **Owns:** Kernel v4 account construction, chain manifests, deployment profiles, trusted signing ceremonies, origin-isolated P-256 session keys, policy-scoped execution, portable EIP-1193/EIP-5792 provider, generic app permissions, checkout/store-management clients, multi-chain account changes, guardian recovery, server-side verification/relaying, and credential-registry clients.
+- **Owns:** Kernel v4 account construction, chain manifests, deployment profiles, trusted signing ceremonies, origin-isolated session keys, policy-scoped execution, portable EIP-1193/EIP-5792 provider, generic app permissions, checkout/store-management clients, multi-chain account changes, guardian recovery, server-side verification/relaying, and credential-registry clients.
 - **Does not own:** Wagmi connectors, application authentication, delegated API sessions, identity UI, or Solidity contracts (see [`packages/contracts`](../contracts/README.md)).
 
 Install directly when building a wallet host, signer or recovery surface, custom EIP-1193/Viem integration, or wallet infrastructure.
@@ -22,7 +22,7 @@ Server and infrastructure consumers should import the narrow subpath they need (
 
 | Subpath | Runtime | Purpose |
 | --- | --- | --- |
-| `@slicekit/wallet` | Client / shared | Account & credential construction, ceremony clients, signer-frame clients, P-256 keys, recovery codes, and wallet types |
+| `@slicekit/wallet` | Client / shared | Account & credential construction, ceremony clients, signer-frame clients, session keys (P-256 and leanSPHINCS), recovery codes, and wallet types |
 | `@slicekit/wallet/protocol` | Runtime-neutral | Chain manifests, account prediction, permissions, authorization, factory validation, recovery values, and shared types |
 | `@slicekit/wallet/kernel` | Runtime-neutral | Kernel v4 ABIs, constants, deployment profiles, nonce & permission encoding, factory derivation, and typed data |
 | `@slicekit/wallet/policy` | Runtime-neutral | Canonical permission descriptors, hashes, serialization, validation, and call matching |
@@ -46,7 +46,7 @@ Contract ABIs for Slice's modules, vendored ZeroDev modules, Kernel Staker, and 
 ## Security Boundary
 
 - **Visible root ceremonies:** Root passkey operations run only in a visible trusted ceremony.
-- **Origin-isolated session keys:** Promptless session keys are non-extractable P-256 `CryptoKey` objects held inside the signer frame. Parent apps receive public metadata and signatures, never private-key bytes.
+- **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: an app grant's is a non-extractable P-256 `CryptoKey`, a Faster checkout or store-management key a leanSPHINCS key kept as bytes in Slice ID's storage. Parent apps receive public metadata and signatures, never private-key bytes.
 - **End-to-end policy checks:** Delegated calls are checked against the same canonical policy descriptor in the ceremony, signer frame, SDK, and onchain permission (except a store key's hook calls; see [Store management](#store-management)). Unsupported or opaque calls stay root-confirmed.
 - **Separate API auth:** General [ERC-8128](https://github.com/slice-so/erc8128) API sessions use a separate delegated key (server-held P-256 by default in Slice ID, or an EOA; canonical delegate IDs may be case-sensitive JWK thumbprints). HTTP grants confer no onchain authority. Account ceremonies can pass one opaque extension value, which the host owns end to end.
 - **Non-browser signers (`@slicekit/wallet/server`):** `signSliceWalletScopedUserOperation` checks a generic grant's policy before signing; `createSliceWalletCosignedSigner` pairs a checkout or store-management key with Slice's policy co-signer. Browser keys are never exported; unattended custody, installation, and revocation belong to the integrating connector.
@@ -258,11 +258,11 @@ Slice commerce surfaces (Shop, Dashboard, API, automation) use their dedicated c
 
 ## Co-signed Commerce Authorities
 
-Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a non-extractable browser P-256 key proposes each operation, and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
+Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a browser leanSPHINCS key (an ERC-7913 signer under `LeanSphincsVerifier`) proposes each operation with the most the account pays without a paymaster (`maxAccountFee`), and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
 
 ### Store management
 
-- The browser P-256 key signs via `signManagementOperation` (policy-checked in the signer frame).
+- The browser's leanSPHINCS key signs via `signManagementOperation` (policy-checked in the signer frame).
 - `SlicerRegistryHook` restricts store calls onchain to canonical Slicers. Restricting hook configuration to product/variant hooks is checked by the frame, SDK, and Slice co-signer (not onchain).
 - Revoking a key needs no transaction: Slice stops co-signing immediately; modules remain installed until uninstalled or expired.
 

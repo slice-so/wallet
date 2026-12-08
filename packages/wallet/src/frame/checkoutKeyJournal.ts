@@ -55,6 +55,8 @@ export const createSliceWalletStoredCosignedSigner = ({
   sessionStore: SliceWalletSessionStore
 }): SliceWalletCosignedSigner => {
   const now = options.now ?? (() => Math.floor(Date.now() / 1000))
+  if (!(record.privateKey instanceof Uint8Array))
+    throw new Error("A co-signed key is a leanSPHINCS key.")
   const signer = createSliceWalletCosignedSigner({
     ...options,
     appOrigin,

@@ -9,7 +9,8 @@ import * as chains from "../protocol/chains"
 import { sliceWalletKernelAddresses } from "../protocol/constants"
 import { createSliceStoreManagementPolicyDescriptor } from "../protocol/execution/commerce/policies"
 import {
-  getSliceWalletP256SignerId,
+  encodeSliceWalletSessionSigner,
+  getSliceWalletSignerId,
   getWalletPermissionId,
   type SliceWalletFrameSession,
   type SliceWalletNetworkFeeSetting,
@@ -69,8 +70,9 @@ const managementSession = (owner: Address): SliceWalletFrameSession => {
     expiresAt: 1_800_003_600,
     startsAt: 1_800_000_000
   })
-  const publicKey = `0x04${"44".repeat(64)}` as const
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  // Its leanSPHINCS signer.
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+  const signerId = getSliceWalletSignerId(publicKey)
   return {
     account: owner,
     chainId: base.id,

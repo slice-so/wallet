@@ -3,12 +3,14 @@ import type { Address, Hex } from "viem"
 import { encodeKernelCalls } from "../kernel/execution"
 import { createSliceStoreManagementPolicyDescriptor } from "../protocol/execution/commerce/policies"
 import {
-  getSliceWalletP256SignerId,
+  encodeSliceWalletSessionSigner,
+  getSliceWalletSignerId,
   getWalletPermissionId,
   type SliceWalletFrameSession,
   type SliceWalletPermissionAuthorization,
   type SliceWalletProtocolValue,
   sliceWalletKernelAddresses,
+  sliceWalletLeanSphincsSignatureBytes,
   withSliceWalletManagementEnd
 } from "../protocol/index"
 import { encodeKernelPermissionUninstallCalls } from "../protocol/kernel"
@@ -1012,7 +1014,7 @@ describe("root signer with a warm dialog", () => {
       expiresAt: 1_800_003_600,
       startsAt: 1_800_000_000
     })
-    const signerId = getSliceWalletP256SignerId(publicKey)
+    const signerId = getSliceWalletSignerId(publicKey)
     return {
       account,
       chainId: 8453,
@@ -1025,7 +1027,9 @@ describe("root signer with a warm dialog", () => {
       signerId
     }
   }
-  const offered = managementSession(`0x04${"44".repeat(64)}`)
+  const offered = managementSession(
+    encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+  )
   /** Slice ID's authorization of `session` for the host page. */
   const managementAuthorization = (
     session: SliceWalletFrameSession
@@ -1038,7 +1042,7 @@ describe("root signer with a warm dialog", () => {
       expiresAt: session.expiresAt,
       nonce: `0x${"66".repeat(32)}`,
       scopes: ["store_management"],
-      signerProof: `0x${"77".repeat(64)}`
+      signerProof: `0x${"77".repeat(sliceWalletLeanSphincsSignatureBytes)}`
     },
     rootCredential: {
       credentialIdHash: `0x${"88".repeat(32)}`,
@@ -1185,7 +1189,11 @@ describe("root signer with a warm dialog", () => {
     [
       "another key's authorization",
       (): SliceWalletFrameSession | null => offered,
-      managementAuthorization(managementSession(`0x04${"45".repeat(64)}`)),
+      managementAuthorization(
+        managementSession(
+          encodeSliceWalletSessionSigner(`0x${"45".repeat(32)}`)
+        )
+      ),
       "Slice Wallet root ceremony returned an invalid authorization."
     ],
     [
