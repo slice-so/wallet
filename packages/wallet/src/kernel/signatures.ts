@@ -166,7 +166,7 @@ const collectContentsTypes = (
  * `Delegation`), that list no longer starts with the contents' name, so the
  * tail names it (explicit mode).
  */
-const toKernelTypedDataSign = (
+export const toKernelTypedDataSign = (
   source: TypedDataDefinition,
   account: Address,
   chainId: number

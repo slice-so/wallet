@@ -13,7 +13,8 @@ import {
   parseSignature,
   serializeSignature,
   size,
-  slice
+  slice,
+  type TypedDataDomain
 } from "viem"
 
 /**
@@ -104,10 +105,28 @@ export const getSliceWalletWeightedOperationTypedData = ({
  */
 export const encodeSliceWalletWeightedOperationTypedData = (
   parameters: Parameters<typeof getSliceWalletWeightedOperationTypedData>[0]
-) => {
-  const { domain, message, primaryType, types } =
+) =>
+  encodeSliceWalletTypedData(
     getSliceWalletWeightedOperationTypedData(parameters)
-  return concat([
+  )
+
+/**
+ * Typed data's EIP-712 encoding, `0x1901 ‖ domainSeparator ‖ hashStruct`,
+ * whose keccak-256 is its hash: what a key that signs its message's
+ * keccak-256 signs.
+ */
+export const encodeSliceWalletTypedData = ({
+  domain,
+  message,
+  primaryType,
+  types
+}: {
+  domain: TypedDataDomain
+  message: Record<string, Hex | bigint | Address | number | boolean>
+  primaryType: string
+  types: Record<string, readonly { name: string; type: string }[]>
+}) =>
+  concat([
     "0x1901",
     hashStruct({
       data: domain,
@@ -116,7 +135,6 @@ export const encodeSliceWalletWeightedOperationTypedData = (
     }),
     hashStruct({ data: message, primaryType, types })
   ])
-}
 
 /**
  * WeightedSigner's install data: its signers (each a key's signer id, an

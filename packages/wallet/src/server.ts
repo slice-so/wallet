@@ -187,6 +187,10 @@ export { readSliceWalletAccountState } from "./rotation/state"
 export { parseJsonRpcPayload } from "./rpc/readPayload"
 export { signSliceWalletScopedUserOperation } from "./scopedSigning"
 export {
+  createSliceWalletServiceAccount,
+  getSliceWalletServiceAccount
+} from "./serviceAccount"
+export {
   getSliceWalletSimulationOperationGas,
   getSliceWalletSimulationSignature,
   getSliceWalletSimulationSnapshotGas,

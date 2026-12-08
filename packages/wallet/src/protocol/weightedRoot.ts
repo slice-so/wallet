@@ -34,6 +34,7 @@ import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerCompositeKey,
   getSliceWalletOwnerId,
+  getSliceWalletSignerId,
   readSliceWalletOwnerKey,
   sliceWalletOwnerVerifiers
 } from "./ownerKey"
@@ -43,6 +44,7 @@ import {
 } from "./p256Server"
 import {
   encodeSliceWalletKeyApproval,
+  encodeSliceWalletTypedData,
   getSliceWalletWeightedDomain,
   getSliceWalletWeightedOperationTypedData,
   getSliceWalletWeightedProposalTypedData,
@@ -138,18 +140,24 @@ export const isSliceWalletRootInstallData = (data: Hex) =>
 
 /**
  * The root's install data: `owners`' ids in ascending order, each at weight
- * 1, threshold 1, under `salt`. It throws for no owner and for an owner
- * named twice.
+ * 1, threshold 1, under `salt`. An owner is a device, by its owner key
+ * (`publicKey`), or a lone key, by its ERC-7913 signer (`signer`): a service
+ * account's leanSPHINCS key. It throws for no owner and for an owner named
+ * twice.
  */
 export const encodeSliceWalletRootInstallData = ({
   owners,
   salt
 }: {
-  owners: readonly { publicKey: Hex }[]
+  owners: readonly ({ publicKey: Hex } | { signer: Hex })[]
   salt: Hex
 }) => {
   const ids = owners
-    .map(({ publicKey }) => getSliceWalletOwnerId(publicKey))
+    .map((owner) =>
+      "signer" in owner
+        ? getSliceWalletSignerId(owner.signer)
+        : getSliceWalletOwnerId(owner.publicKey)
+    )
     .sort((left, right) => (BigInt(left) < BigInt(right) ? -1 : 1))
   if (ids.length === 0 || !ascending(ids))
     throw new Error("A root installs one or more distinct owners.")
@@ -165,10 +173,9 @@ export const encodeSliceWalletRootInstallData = ({
  * The install hash of the root `encodeSliceWalletRootInstallData` gives,
  * which every approval under it signs.
  */
-export const getSliceWalletRootInstallHash = (root: {
-  owners: readonly { publicKey: Hex }[]
-  salt: Hex
-}) => keccak256(encodeSliceWalletRootInstallData(root))
+export const getSliceWalletRootInstallHash = (
+  root: Parameters<typeof encodeSliceWalletRootInstallData>[0]
+) => keccak256(encodeSliceWalletRootInstallData(root))
 
 /**
  * What the root's owners sign for an operation: the hash Kernel hands the
@@ -240,7 +247,7 @@ export const getSliceWalletRootProposalHash = ({
  * WeightedValidator's domain without the chain (Kernel's hash binds it
  * unless replayable).
  */
-export const getSliceWalletRootMessageApprovalHash = ({
+const getRootMessageApprovalTypedData = ({
   hash,
   installHash,
   validator
@@ -249,7 +256,7 @@ export const getSliceWalletRootMessageApprovalHash = ({
   installHash: Hex
   validator: Address
 }) =>
-  hashTypedData({
+  ({
     domain: getSliceWalletWeightedDomain({
       module: "WeightedValidator",
       verifyingContract: validator
@@ -262,7 +269,20 @@ export const getSliceWalletRootMessageApprovalHash = ({
         { name: "installHash", type: "bytes32" }
       ]
     }
-  })
+  }) as const
+
+export const getSliceWalletRootMessageApprovalHash = (
+  parameters: Parameters<typeof getRootMessageApprovalTypedData>[0]
+) => hashTypedData(getRootMessageApprovalTypedData(parameters))
+
+/**
+ * The EIP-712 encoding of a message's root approval
+ * (`getSliceWalletRootMessageApprovalHash`), whose keccak-256 is its digest:
+ * what an owner that is a lone leanSPHINCS key signs.
+ */
+export const encodeSliceWalletRootMessageApproval = (
+  parameters: Parameters<typeof getRootMessageApprovalTypedData>[0]
+) => encodeSliceWalletTypedData(getRootMessageApprovalTypedData(parameters))
 
 /**
  * What the root checks an owner's approval of for Kernel's `hash`: an
