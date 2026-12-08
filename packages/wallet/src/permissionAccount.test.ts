@@ -37,11 +37,11 @@ import {
   encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey,
   getSliceWalletAccountPaidMaxFee,
+  getSliceWalletCosignedSessionStubSignature,
   getSliceWalletSignerId,
   getWalletPermissionId,
   hashSliceWalletSessionProposal,
   type SliceWalletFrameSession,
-  sliceWalletCosignedSessionStubSignature,
   sliceWalletEntryPoint,
   sliceWalletKernelAddresses,
   verifySliceWalletSessionSignature
@@ -901,7 +901,7 @@ describe("Kernel v4 permission lifecycle", () => {
         const stub = decodePermissionSignature(
           await accountClient.getStubSignature(operation)
         )
-        expect(stub.at(-1)).toBe(sliceWalletCosignedSessionStubSignature)
+        expect(stub.at(-1)).toBe(getSliceWalletCosignedSessionStubSignature())
         expect(signManagementOperation).not.toHaveBeenCalled()
 
         const signature = await accountClient.signUserOperation({

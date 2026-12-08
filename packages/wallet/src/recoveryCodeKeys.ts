@@ -147,7 +147,7 @@ export const createSliceWalletRecoveryCodeSigner = async ({
         signer: getSliceWalletCompositeKeySigner(key)
       })
     },
-    /** The leanSPHINCS public key, 32 bytes. */
+    /** The leanSPHINCS public key, of the current deployment's verifier's size. */
     leanSphincsKey
   }
 }

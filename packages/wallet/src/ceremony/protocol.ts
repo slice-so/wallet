@@ -10,8 +10,9 @@ import {
   type SliceWalletKernelTypedData,
   type SliceWalletPermissionAuthorization,
   type SliceWalletProtocolValue,
-  sliceWalletLeanSphincsSignatureBytes,
   sliceWalletOwnerKeyPattern,
+  sliceWalletSessionSignaturePattern,
+  sliceWalletSessionSignerPattern,
   type WalletGrantKind
 } from "../protocol/index"
 import { getWalletPermissionId } from "../protocol/policy"
@@ -51,6 +52,21 @@ import {
   stringValue,
   userOperationValue
 } from "./validation"
+
+/**
+ * A session key's signer or signature: hex of a size some leanSPHINCS
+ * verifier Slice knows takes (`pattern`). Whether it is the size its own
+ * key's verifier takes is checked with the signature.
+ */
+const sessionHexValue = (
+  value: SliceWalletProtocolValue,
+  label: string,
+  pattern: RegExp
+) => {
+  const parsed = hexValue(value, label)
+  if (!pattern.test(parsed)) throw new Error(`${label} has an invalid length.`)
+  return parsed
+}
 
 export const parseSliceWalletCeremonyExtensionRequestMessage = (
   value: SliceWalletProtocolValue
@@ -187,7 +203,11 @@ export const parseSliceWalletFrameSession = (
   const expiresAt = integerValue(input.expiresAt, "Session expiration")
   const grantKind = grantKindValue(input.grantKind)
   const permissionId = hexValue(input.permissionId, "Permission id", 4)
-  const publicKey = hexValue(input.publicKey, "Session public key", 52)
+  const publicKey = sessionHexValue(
+    input.publicKey,
+    "Session public key",
+    sliceWalletSessionSignerPattern
+  )
   const policy = parseSliceWalletPolicyDescriptor(input.policy)
   const signerId = addressValue(input.signerId, "Session signer id")
   const checkout =
@@ -277,10 +297,10 @@ export const parseSliceWalletPermissionAuthorization = (
       nonce: hexValue(grant.nonce, "Execution grant nonce", 32),
       scopes: stringArray(grant.scopes, "Execution grant scopes"),
       // The key's leanSPHINCS signature of the grant.
-      signerProof: hexValue(
+      signerProof: sessionHexValue(
         grant.signerProof,
         "Execution signer proof",
-        sliceWalletLeanSphincsSignatureBytes
+        sliceWalletSessionSignaturePattern
       )
     }
     if (executionGrant.expiresAt !== session.expiresAt) {
@@ -691,12 +711,16 @@ export const parseSliceWalletCeremonyRootSignRequest = (
       assertKeys(proof, ["permissionId", "signature", "signer"])
       return {
         permissionId: hexValue(proof.permissionId, "Revoked permission id", 4),
-        signature: hexValue(
+        signature: sessionHexValue(
           proof.signature,
           "Grant revocation proof",
-          sliceWalletLeanSphincsSignatureBytes
+          sliceWalletSessionSignaturePattern
         ),
-        signer: hexValue(proof.signer, "Grant revocation signer", 52)
+        signer: sessionHexValue(
+          proof.signer,
+          "Grant revocation signer",
+          sliceWalletSessionSignerPattern
+        )
       }
     })
   })()
@@ -980,10 +1004,10 @@ export const parseSliceWalletBridgeGrantProofResponse = (
     if (input.version !== 1) throw new Error("Signer grant proof is invalid.")
     // Only a co-signed key proves its grant: one leanSPHINCS signature.
     return {
-      signature: hexValue(
+      signature: sessionHexValue(
         input.signature,
         "Signer grant proof",
-        sliceWalletLeanSphincsSignatureBytes
+        sliceWalletSessionSignaturePattern
       ),
       type: "slice-wallet:bridge-grant-proof",
       version: 1
@@ -1002,7 +1026,12 @@ export const parseSliceWalletBridgeRegistrationProofResponse = (
       throw new Error("Signer registration proof is invalid.")
     }
     return {
-      signature: hexValue(input.signature, "Signer registration proof", 64),
+      // An app grant's key proves its registration: one leanSPHINCS signature.
+      signature: sessionHexValue(
+        input.signature,
+        "Signer registration proof",
+        sliceWalletSessionSignaturePattern
+      ),
       type: "slice-wallet:bridge-registration-proof",
       version: 1
     }

@@ -1,3 +1,4 @@
+import { sliceWalletLeanSphincsProfile } from "../protocol/leanSphincs"
 import { sliceWalletRecoveryStopLimits } from "../recoveryStopLimits"
 
 /**
@@ -18,7 +19,9 @@ const copies = 16
  * cost on Ethereum out of the gas limit (Arbitrum) adds that gas on top.
  * Both chains of that run measure the same gas, so its figures hold no
  * P-256 verification in Solidity: a chain that verifies so adds it to an
- * operation's validation.
+ * operation's validation. Where a cap holds an owner's leanSPHINCS check,
+ * it holds the current deployment's verifier's
+ * (`sliceWalletLeanSphincsProfile`), with the rest as measured.
  */
 export const sliceWalletRelayLimits = {
   /** The operations one `handleOps` batch carries at most. */
@@ -46,10 +49,11 @@ export const sliceWalletRelayLimits = {
   gasHeadroom: { denominator: 100n, numerator: 125n },
   /**
    * The gas a transaction is sent with at most: KernelFactory's deployment
-   * of an account, and any transaction at all.
+   * of an account, and any transaction at all, an operation's leanSPHINCS
+   * check included.
    */
   deploymentGas: 1_500_000n,
-  transactionGas: 2_500_000n,
+  transactionGas: 2_360_000n + sliceWalletLeanSphincsProfile.verificationGas,
   /**
    * What Slice keeps of an operation the account pays for, on Ethereum
    * (`l1`) and on a rollup: the operation is priced `percent`
@@ -89,13 +93,15 @@ export const sliceWalletRelayLimits = {
      */
     signature: 32_768,
     /**
-     * A passkey's approval checked without the P-256 precompile, and, for a
-     * chain's own operation that deploys the account, its creation with a
-     * recovery method of a few guardians
-     * (`sliceWalletAccountChangeGas.verificationGasLimit`). The transaction
-     * still executes with no more than `transactionGas`.
+     * An owner's approval, its passkey checked without the P-256
+     * precompile, and, for a chain's own operation that deploys the account,
+     * its creation with a recovery method of a few guardians
+     * (`sliceWalletAccountChangeGas.verificationGasLimit`): the leanSPHINCS
+     * check and 1,460,000 for the rest. The transaction still executes with
+     * no more than `transactionGas`.
      */
-    verificationGasLimit: 1_600_000n
+    verificationGasLimit:
+      1_460_000n + sliceWalletLeanSphincsProfile.verificationGas
   },
   /**
    * Above an operation's signed verification and call gas, for EntryPoint's

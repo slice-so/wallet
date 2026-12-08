@@ -5,6 +5,7 @@ import { isSliceWalletRip7212Available } from "../p256"
 import { sliceWalletKernelAddresses } from "../protocol/constants"
 import { maxAcceptedSliceCallsPerBatch } from "../protocol/execution/utils/sliceUserOperationLimits"
 import { kernelValidationManagementAbi } from "../protocol/kernel"
+import { sliceWalletLeanSphincsProfile } from "../protocol/leanSphincs"
 import { decodeSliceWalletRecoveryGuardians } from "../protocol/recovery"
 import type { SliceKernelCall } from "../protocol/types/kernel"
 import { sliceWalletRelayLimits } from "../relay/limits"
@@ -58,10 +59,12 @@ export const sliceWalletAccountChangeGas = {
      */
     deployment: 400_000n,
     /**
-     * An owner's leanSPHINCS signature, besides its passkey's: about 140,000
-     * measured with LeanSphincsVerifier, its 7,740 bytes copied twice.
+     * An owner's leanSPHINCS signature, besides its passkey's: the check by
+     * the current deployment's verifier (`sliceWalletLeanSphincsProfile`),
+     * and 110,000 for copying the signature twice and a margin (about
+     * 140,000 measured in all with LeanSphincsVerifier).
      */
-    leanSphincs: 250_000n,
+    leanSphincs: 110_000n + sliceWalletLeanSphincsProfile.verificationGas,
     perProofLevel: 2_000n,
     precompile: 170_000n,
     solidity: 385_000n

@@ -99,9 +99,8 @@ const validPrivateKey = (
   session: SliceWalletFrameSession
 ) =>
   key instanceof Uint8Array &&
-  key.length === 64 &&
   bytesToHex(key.subarray(32)) ===
-    readSliceWalletSessionSigner(session.publicKey).toLowerCase()
+    readSliceWalletSessionSigner(session.publicKey).publicKey.toLowerCase()
 
 const parseSession = (
   record: PersistedSession | undefined,

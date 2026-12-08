@@ -1,12 +1,27 @@
 import { describe, expect, test } from "bun:test"
 import { custom, type Hex, toHex } from "viem"
+import { sliceWalletOwnerVerifiers } from "../../protocol/ownerKey"
 import {
-  sliceWalletAppGrantStubSignature,
-  sliceWalletAppGrantVerificationGas,
-  sliceWalletCosignedSessionStubSignature,
-  sliceWalletCosignedSessionVerificationGas
+  getSliceWalletAppGrantStubSignature,
+  getSliceWalletAppGrantVerificationGas,
+  getSliceWalletCosignedSessionStubSignature,
+  getSliceWalletCosignedSessionVerificationGas
 } from "../../protocol/sessionKey"
 import { withSliceWalletSessionKeyGas } from "./sessionKeyGas"
+
+const sliceWalletCosignedSessionStubSignature =
+  getSliceWalletCosignedSessionStubSignature(
+    sliceWalletOwnerVerifiers.leanSphincs
+  )
+const sliceWalletAppGrantStubSignature = getSliceWalletAppGrantStubSignature(
+  sliceWalletOwnerVerifiers.leanSphincs
+)
+const sliceWalletCosignedSessionVerificationGas =
+  getSliceWalletCosignedSessionVerificationGas(
+    sliceWalletOwnerVerifiers.leanSphincs
+  )
+const sliceWalletAppGrantVerificationGas =
+  getSliceWalletAppGrantVerificationGas(sliceWalletOwnerVerifiers.leanSphincs)
 
 const estimate = {
   callGasLimit: "0x5208",

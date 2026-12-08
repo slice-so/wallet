@@ -1,10 +1,11 @@
 import type { Address, Hex } from "viem"
 import { toAccount } from "viem/accounts"
 import {
+  getSliceWalletAppGrantStubSignature,
+  getSliceWalletCosignedSessionStubSignature,
+  readSliceWalletSessionSigner,
   type SliceKernelModularSigner,
   sliceKernelCosignedSessionSignerAddress,
-  sliceWalletAppGrantStubSignature,
-  sliceWalletCosignedSessionStubSignature,
   sliceWalletKernelAddresses
 } from "./protocol/index"
 import {
@@ -41,7 +42,9 @@ export const toCosignedSessionSigner = ({
     coSignerAddress,
     publicKey
   }),
-  stubSignature: sliceWalletCosignedSessionStubSignature
+  stubSignature: getSliceWalletCosignedSessionStubSignature(
+    readSliceWalletSessionSigner(publicKey).verifier
+  )
 })
 
 /** An app grant's key: one leanSPHINCS key under WeightedSigner, signing alone. */
@@ -55,5 +58,7 @@ export const toSliceWalletAppGrantSigner = ({
   account: toEmptySignerAccount(signerId),
   address: sliceWalletKernelAddresses.weightedSigner,
   data: encodeSliceWalletAppGrantSignerData(publicKey),
-  stubSignature: sliceWalletAppGrantStubSignature
+  stubSignature: getSliceWalletAppGrantStubSignature(
+    readSliceWalletSessionSigner(publicKey).verifier
+  )
 })

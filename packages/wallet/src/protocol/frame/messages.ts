@@ -11,7 +11,7 @@ import { assertSliceWalletAccountIndex } from "../accountIndex"
 import { assertSliceWalletGrantScope } from "../grantScope"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import { encodeWalletPolicyDescriptor, getWalletPolicyHash } from "../policy"
-import { readSliceWalletSessionSigner } from "../sessionKey"
+import { parseSliceWalletSessionSigner } from "../sessionKey"
 import type { SliceWalletFrameSession } from "../types/frame"
 
 const appPermissionRequestDomain = keccak256(
@@ -93,13 +93,11 @@ const appPermissionIdentityEncoding = ({
   ) {
     throw new Error("Application permission identity is invalid.")
   }
-  const publicKey = appPermissionFixedHex(
+  // A leanSPHINCS key under its verifier.
+  const publicKey = parseSliceWalletSessionSigner(
     signerPublicKey,
-    52,
     "Permission signer public key"
   )
-  // A leanSPHINCS key under its verifier.
-  readSliceWalletSessionSigner(publicKey)
   return [
     keccak256(stringToHex(normalizeAppPermissionOrigin(appOrigin))),
     accountAddress,

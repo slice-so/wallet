@@ -572,7 +572,8 @@ describe("wallet ceremony protocol parser", () => {
   })
 
   it("strictly parses pending-key registration proofs", () => {
-    const signature = `0x${"66".repeat(64)}` as Hex
+    const signature =
+      `0x${"66".repeat(sliceWalletLeanSphincsSignatureBytes)}` as Hex
     expect(
       parseSliceWalletBridgeRegistrationProofResponse({
         signature,
@@ -587,6 +588,14 @@ describe("wallet ceremony protocol parser", () => {
     expect(() =>
       parseSliceWalletBridgeRegistrationProofResponse({
         signature: "0x12",
+        type: "slice-wallet:bridge-registration-proof",
+        version: 1
+      })
+    ).toThrow("invalid length")
+    // A P-256 signature is no app grant key's.
+    expect(() =>
+      parseSliceWalletBridgeRegistrationProofResponse({
+        signature: `0x${"66".repeat(64)}`,
         type: "slice-wallet:bridge-registration-proof",
         version: 1
       })

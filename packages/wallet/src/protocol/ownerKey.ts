@@ -3,11 +3,11 @@ import {
   concat,
   getAddress,
   type Hex,
+  hexToBigInt,
   hexToBytes,
   keccak256,
   size,
-  slice,
-  zeroHash
+  slice
 } from "viem"
 import {
   encodeSliceWalletCompositeKey,
@@ -21,8 +21,9 @@ import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 
 /*
  * An owner of an account's root is one device: a passkey (its uncompressed
- * P-256 key, 65 bytes) and the leanSPHINCS key derived from it (32 bytes).
- * Its key is the two together, 97 bytes. On chain it is one owner of
+ * P-256 key, 65 bytes) and the leanSPHINCS key derived from it, of the
+ * current deployment's verifier's size (32 bytes for Slice's). Its key is
+ * the two together, and names no verifier. On chain it is one owner of
  * WeightedValidator, a composite key (`compositeKey.ts`) whose two members
  * must both sign: the passkey under P256KeyVerifier (index 0), then the
  * leanSPHINCS key under the leanSPHINCS verifier (index 1), with no salt
@@ -34,7 +35,9 @@ const passkeyBytes = 65
 const ownerKeyBytes = passkeyBytes + sliceWalletLeanSphincsKeyBytes
 
 /** Matches an owner's key: a passkey's, then its leanSPHINCS key. */
-export const sliceWalletOwnerKeyPattern = /^0x04[0-9a-fA-F]{192}$/
+export const sliceWalletOwnerKeyPattern = new RegExp(
+  `^0x04[0-9a-fA-F]{${2 * (ownerKeyBytes - 1)}}$`
+)
 
 /**
  * The verifiers an owner signs under in the current deployment profile: its
@@ -105,7 +108,7 @@ export const getSliceWalletOwnerSigners = (publicKey: Hex) => {
 export const getSliceWalletOwnerCompositeKey = (publicKey: Hex): Hex => {
   const { leanSphincs, passkey } = getSliceWalletOwnerSigners(publicKey)
   // leanSPHINCS pending: a key whose leanSPHINCS half is zero is its passkey alone.
-  if (readSliceWalletOwnerKey(publicKey).leanSphincs === zeroHash)
+  if (hexToBigInt(readSliceWalletOwnerKey(publicKey).leanSphincs) === 0n)
     return encodeSliceWalletCompositeKey({ members: [passkey], threshold: 1 })
   return encodeSliceWalletCompositeKey({
     members: [passkey, leanSphincs],

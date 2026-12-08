@@ -8,6 +8,7 @@ import {
   getAddress,
   type Hex,
   hashTypedData,
+  hexToBigInt,
   hexToBytes,
   isAddressEqual,
   keccak256,
@@ -28,6 +29,7 @@ import {
   decodeKernelNonce,
   isKernelReplayableValidationMode
 } from "./kernel/nonce"
+import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerCompositeKey,
@@ -471,7 +473,7 @@ export const encodeSliceWalletRootApproval = ({
         })
       },
       // leanSPHINCS pending: a key whose leanSPHINCS half is zero signs alone.
-      ...(readSliceWalletOwnerKey(publicKey).leanSphincs === zeroHash
+      ...(hexToBigInt(readSliceWalletOwnerKey(publicKey).leanSphincs) === 0n
         ? []
         : [{ index: 1, signature: leanSphincsSignature }])
     ]),
@@ -498,7 +500,10 @@ export const decodeSliceWalletRootApproval = (approval: Hex) => {
   if (passkey === undefined) throw new Error("Not an owner's approval.")
   const publicKey = encodeSliceWalletOwnerKey({
     // leanSPHINCS pending: a passkey alone is a key whose leanSPHINCS half is zero.
-    leanSphincs: leanSphincs === undefined ? zeroHash : slice(leanSphincs, 20),
+    leanSphincs:
+      leanSphincs === undefined
+        ? toHex(0n, { size: sliceWalletLeanSphincsKeyBytes })
+        : slice(leanSphincs, 20),
     passkey: concat(["0x04", slice(passkey, 20)])
   })
   // The key the owner's would be: its verifiers, threshold and no salt.

@@ -14,7 +14,10 @@ import {
   size,
   slice
 } from "viem"
-import { verifySliceWalletLeanSphincs } from "./leanSphincs"
+import {
+  getSliceWalletLeanSphincsProfile,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincs"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
 import type {
   SliceWalletCompositeKey,
@@ -270,11 +273,12 @@ const verifiesMember = ({
         idOrigin
       })
     )
-  if (isAddressEqual(verifier, sliceWalletOwnerVerifiers.leanSphincs))
+  if (getSliceWalletLeanSphincsProfile(verifier) !== undefined)
     return verifySliceWalletLeanSphincs({
       message: digest,
       publicKey: slice(member, addressBytes),
-      signature
+      signature,
+      verifier
     })
   if (isAddressEqual(verifier, sliceWalletOwnerVerifiers.composite))
     return verifySliceWalletCompositeSignature({
@@ -293,8 +297,8 @@ const verifiesMember = ({
  * (`getSliceWalletCompositeKeyDigest`). An address must be what its
  * signature recovers; a key under the current deployment's P256KeyVerifier
  * signs as a passkey made at `idOrigin` with user verification (without
- * `idOrigin` it can't be checked, and fails); one under its
- * LeanSphincsVerifier is a leanSPHINCS key; one under its
+ * `idOrigin` it can't be checked, and fails); one under a leanSPHINCS
+ * verifier Slice knows is a leanSPHINCS key of its size; one under its
  * CompositeKeyVerifier is checked as this one is. A member under any other
  * verifier fails, and so does anything malformed.
  */

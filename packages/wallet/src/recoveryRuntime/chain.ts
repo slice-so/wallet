@@ -23,9 +23,13 @@ import type {
 
 /**
  * The gas limit of every `handleOps` the payer sends: a recovery
- * operation's limits and EntryPoint's overhead.
+ * operation's limits, and 2,900,000 for EntryPoint's overhead and room.
  */
-const handleOpsGas = 7_000_000n
+const handleOpsGas =
+  sliceWalletRecoveryOperationGas.callGasLimit +
+  sliceWalletRecoveryOperationGas.verificationGasLimit +
+  sliceWalletRecoveryOperationGas.preVerificationGas +
+  2_900_000n
 
 /**
  * One chain a recovery rotates the root on: its reads, and the payer that

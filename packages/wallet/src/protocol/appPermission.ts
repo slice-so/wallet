@@ -12,7 +12,10 @@ import {
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "./policy"
-import { getSliceWalletSessionSignerId } from "./sessionKey"
+import {
+  getSliceWalletSessionSignerId,
+  parseSliceWalletSessionSigner
+} from "./sessionKey"
 import type {
   SliceWalletAppPermissionIdentity,
   SliceWalletAppPermissionJsonValue,
@@ -145,9 +148,8 @@ export const normalizeSliceWalletAppPermissionIdentity = (
   )
   const accountAddress = address(identity.accountAddress, "Permission account")
   const signerAddress = address(identity.signerAddress, "Permission signer")
-  const signerPublicKey = fixedHex(
+  const signerPublicKey = parseSliceWalletSessionSigner(
     identity.signerPublicKey,
-    52,
     "Permission signer public key"
   )
   if (
@@ -219,9 +221,8 @@ export const parseSliceWalletAppPermissionIdentity = (
     policy: input.policy as SliceWalletAppPermissionPolicyDescriptor,
     policyHash: fixedHex(input.policyHash, 32, "Permission policy hash"),
     signerAddress: address(input.signerAddress, "Permission signer"),
-    signerPublicKey: fixedHex(
+    signerPublicKey: parseSliceWalletSessionSigner(
       input.signerPublicKey,
-      52,
       "Permission signer public key"
     )
   })

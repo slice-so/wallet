@@ -36,3 +36,20 @@ export type SliceWalletLeanSphincsOptions = {
   runner?: SliceWalletLeanSphincsRunner
   wasm?: WebAssembly.Module
 }
+
+/**
+ * A leanSPHINCS verifier's variant: its key's and signature's bytes, the
+ * gas a check of one signature takes on chain (measured, with a margin),
+ * and the same check off chain, on a key and a signature of its sizes and a
+ * 32-byte message.
+ */
+export type SliceWalletLeanSphincsProfile = {
+  keyBytes: number
+  signatureBytes: number
+  verificationGas: bigint
+  verify: (input: {
+    message: Uint8Array
+    publicKey: Uint8Array
+    signature: Uint8Array
+  }) => boolean
+}

@@ -266,7 +266,9 @@ export const getSliceWalletRecoveryCodeCompositeKey = ({
   leanSphincs: Hex
 }): Hex => {
   if (size(leanSphincs) !== sliceWalletLeanSphincsKeyBytes)
-    throw new Error("A recovery code's leanSPHINCS key is 32 bytes.")
+    throw new Error(
+      `A recovery code's leanSPHINCS key is ${sliceWalletLeanSphincsKeyBytes} bytes.`
+    )
   return encodeSliceWalletCompositeKey({
     members: [
       getAddress(address),

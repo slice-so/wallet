@@ -99,7 +99,7 @@ export const createSliceWalletLeanSphincsSigner = async (
     }
   }
   return {
-    /** The seed's public key, 32 bytes. */
+    /** The seed's public key, of the current deployment's verifier's size. */
     publicKey: (seed: Uint8Array) =>
       run(seed, () => {
         signer.ls_keygen()
@@ -123,7 +123,9 @@ export const createSliceWalletLeanSphincsSigner = async (
           message.length !== 32 ||
           publicKey.length !== sliceWalletLeanSphincsKeyBytes
         )
-          throw new Error("A leanSPHINCS message and key are 32 bytes.")
+          throw new Error(
+            `A leanSPHINCS message is 32 bytes, and its key ${sliceWalletLeanSphincsKeyBytes}.`
+          )
         memory().set(message, messageAt)
         signer.ls_sign()
         memory().set(publicKey, publicKeyAt)

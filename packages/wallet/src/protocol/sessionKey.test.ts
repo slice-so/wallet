@@ -23,10 +23,13 @@ import {
   encodeSliceWalletCosignedSessionSignature,
   encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey,
+  getSliceWalletAppGrantStubSignature,
+  getSliceWalletAppGrantVerificationGas,
+  getSliceWalletCosignedSessionStubSignature,
+  getSliceWalletCosignedSessionVerificationGas,
   getSliceWalletSessionSignerId,
   readSliceWalletSessionSigner,
   signSliceWalletSessionKey,
-  sliceWalletCosignedSessionStubSignature,
   verifySliceWalletSessionKeyProof,
   verifySliceWalletSessionSignature
 } from "./sessionKey"
@@ -52,9 +55,10 @@ describe("a co-signed key's signer", () => {
     expect(slice(signer, 0, 20)).toBe(
       sliceWalletOwnerVerifiers.leanSphincs.toLowerCase() as Hex
     )
-    expect(readSliceWalletSessionSigner(signer)).toBe(
-      publicKey.toLowerCase() as Hex
-    )
+    expect(readSliceWalletSessionSigner(signer)).toEqual({
+      publicKey: publicKey.toLowerCase() as Hex,
+      verifier: sliceWalletOwnerVerifiers.leanSphincs
+    })
     // The low 20 bytes of the signer's keccak, as CosignedSessionSigner keeps it.
     expect(getSliceWalletSignerId(signer).toLowerCase()).toBe(
       slice(keccak256(signer), 12)
@@ -84,7 +88,7 @@ describe("a co-signed key's signer", () => {
   test("makes a 64-byte private key holding the key its signer names", () => {
     expect(key.privateKey).toHaveLength(64)
     expect(bytesToHex(key.privateKey.subarray(32))).toBe(
-      readSliceWalletSessionSigner(key.publicKey)
+      readSliceWalletSessionSigner(key.publicKey).publicKey
     )
     expect(key.signerId).toBe(getSliceWalletSignerId(key.publicKey))
   })
@@ -225,13 +229,69 @@ describe("CosignedSessionSigner's signature", () => {
   })
 
   test("has a stub of its size, under a signer no key installs, admitting any fee", () => {
-    const stub = sliceWalletCosignedSessionStubSignature
+    const stub = getSliceWalletCosignedSessionStubSignature()
     expect(size(stub)).toBe(7_881)
-    expect(slice(stub, 2, 54)).toBe(toHex(1n, { size: 52 }))
+    // The verifier, so an estimate's top-up is its check's; then a key no one holds.
+    expect(slice(stub, 2, 54)).toBe(
+      concat([
+        sliceWalletOwnerVerifiers.leanSphincs,
+        toHex(1n, { size: 32 })
+      ]).toLowerCase() as Hex
+    )
     expect(slice(stub, 7_865)).toBe(toHex(maxUint128, { size: 16 }))
     // Hash bytes where the signature goes, nonzero as a real one's mostly are.
     expect(slice(stub, 54, 86)).toBe(
       keccak256(stringToBytes("Slice co-signed session key stub"))
     )
+  })
+})
+
+describe("a session key's verifier", () => {
+  test("sizes its stubs and the gas its check adds", () => {
+    expect(
+      getSliceWalletCosignedSessionStubSignature(
+        sliceWalletOwnerVerifiers.leanSphincs
+      )
+    ).toBe(getSliceWalletCosignedSessionStubSignature())
+    expect(
+      size(
+        getSliceWalletAppGrantStubSignature(
+          sliceWalletOwnerVerifiers.leanSphincs
+        )
+      )
+    ).toBe(1 + 2 + 52 + 2 + sliceWalletLeanSphincsSignatureBytes)
+    expect(
+      getSliceWalletCosignedSessionVerificationGas(
+        sliceWalletOwnerVerifiers.leanSphincs
+      )
+    ).toBe(170_000n)
+    expect(
+      getSliceWalletAppGrantVerificationGas(
+        sliceWalletOwnerVerifiers.leanSphincs
+      )
+    ).toBe(160_000n)
+  })
+
+  test("is one Slice knows, or nothing is made under it", async () => {
+    const unknown = `0x${"99".repeat(20)}` as Address
+    for (const make of [
+      getSliceWalletCosignedSessionStubSignature,
+      getSliceWalletCosignedSessionVerificationGas,
+      getSliceWalletAppGrantStubSignature,
+      getSliceWalletAppGrantVerificationGas
+    ])
+      expect(() => make(unknown)).toThrow("no leanSPHINCS verifier")
+    const message = "slice.wallet-execution.grant"
+    const signature = await signSliceWalletSessionKey({
+      message,
+      privateKey: key.privateKey
+    })
+    expect(
+      await verifySliceWalletSessionKeyProof({
+        message,
+        publicKey: concat([unknown, slice(key.publicKey, 20)]),
+        signature
+      })
+    ).toBe(false)
   })
 })

@@ -1,4 +1,19 @@
-import { type Hex, hexToBytes, isHex, keccak256, size } from "viem"
+import {
+  type Address,
+  getAddress,
+  type Hex,
+  hexToBytes,
+  isAddress,
+  isHex,
+  keccak256,
+  size
+} from "viem"
+import {
+  resolveSliceWalletDeploymentProfile,
+  sliceWalletCurrentDeploymentProfileId,
+  sliceWalletKernelV4Ep09R1DeploymentProfileId
+} from "./kernel/deploymentProfiles"
+import type { SliceWalletLeanSphincsProfile } from "./types/leanSphincs"
 
 /*
  * leanSPHINCS verification, as Ethereum specifies it (ethereum/EthLib's
@@ -7,8 +22,6 @@ import { type Hex, hexToBytes, isHex, keccak256, size } from "viem"
  * that specification's, and its test vectors are this one's. Signing is
  * leanVM's, never here.
  */
-export const sliceWalletLeanSphincsKeyBytes = 32
-export const sliceWalletLeanSphincsSignatureBytes = 7_740
 
 const hashBytes = 16
 const forsTrees = 24
@@ -58,30 +71,12 @@ const createHasher = (seed: Uint8Array) => {
 const bit = (bytes: Uint8Array, position: number) =>
   ((bytes[position >> 3] ?? 0) >> (7 - (position & 7))) & 1
 
-/**
- * Whether `signature` is `publicKey`'s leanSPHINCS signature of the 32-byte
- * `message`. It never throws: anything malformed verifies as false.
- */
-export const verifySliceWalletLeanSphincs = ({
+/** The testnet variant's check, on a key and signature of its sizes. */
+const verifyTestnet: SliceWalletLeanSphincsProfile["verify"] = ({
   message,
-  publicKey,
-  signature
-}: {
-  message: Hex
-  publicKey: Hex
-  signature: Hex
-}): boolean => {
-  if (
-    ![message, publicKey, signature].every((value) =>
-      isHex(value, { strict: true })
-    ) ||
-    size(message) !== 32 ||
-    size(publicKey) !== sliceWalletLeanSphincsKeyBytes ||
-    size(signature) !== sliceWalletLeanSphincsSignatureBytes
-  )
-    return false
-  const key = hexToBytes(publicKey)
-  const bytes = hexToBytes(signature)
+  publicKey: key,
+  signature: bytes
+}) => {
   const hash = createHasher(key.subarray(0, hashBytes))
   let offset = 0
   const take = (length: number) => {
@@ -92,7 +87,7 @@ export const verifySliceWalletLeanSphincs = ({
   const digestInput = new Uint8Array(84)
   digestInput.set(take(hashBytes))
   digestInput.set(key, hashBytes)
-  digestInput.set(hexToBytes(message), 48)
+  digestInput.set(message, 48)
   const digest = new Uint8Array(64)
   digest.set(keccak256(digestInput, "bytes"))
   digestInput[83] = 1
@@ -192,4 +187,104 @@ export const verifySliceWalletLeanSphincs = ({
     tree = tree >> nextHeight
   }
   return signed.every((byte, index) => byte === key[hashBytes + index])
+}
+
+/**
+ * Slice's LeanSphincsVerifier, the testnet variant: 137,030 gas a check
+ * measured (`LeanSphincsVerifier.t.sol`), with a margin.
+ */
+const testnetProfile = Object.freeze({
+  keyBytes: 32,
+  signatureBytes: 7_740,
+  verificationGas: 140_000n,
+  verify: verifyTestnet
+}) satisfies SliceWalletLeanSphincsProfile
+
+/**
+ * The leanSPHINCS verifiers Slice knows, by address. Each key names its
+ * verifier, and keys under different verifiers coexist.
+ */
+const profiles: ReadonlyMap<Address, SliceWalletLeanSphincsProfile> = new Map([
+  [
+    getAddress(
+      resolveSliceWalletDeploymentProfile(
+        sliceWalletKernelV4Ep09R1DeploymentProfileId
+      ).addresses.leanSphincsVerifier
+    ),
+    testnetProfile
+  ]
+])
+
+/** The addresses of the leanSPHINCS verifiers Slice knows, checksummed. */
+export const sliceWalletLeanSphincsVerifiers = Object.freeze([
+  ...profiles.keys()
+])
+
+/**
+ * The leanSPHINCS verifier at `verifier`: its key and signature sizes, the
+ * gas of its check and its check off chain. Undefined for an address Slice
+ * knows no leanSPHINCS verifier at, or anything that isn't an address.
+ */
+export const getSliceWalletLeanSphincsProfile = (verifier: Address) =>
+  isAddress(verifier, { strict: false })
+    ? profiles.get(getAddress(verifier))
+    : undefined
+
+/**
+ * The current deployment's leanSPHINCS verifier (`sliceWalletOwnerVerifiers`
+ * names it). New keys are made under it, and owners, guardians and recovery
+ * codes, whose keys name no verifier, sign under it.
+ */
+const deploymentVerifier = getAddress(
+  resolveSliceWalletDeploymentProfile(sliceWalletCurrentDeploymentProfileId)
+    .addresses.leanSphincsVerifier
+)
+
+/** The current deployment's leanSPHINCS verifier's profile. */
+export const sliceWalletLeanSphincsProfile = (() => {
+  const profile = getSliceWalletLeanSphincsProfile(deploymentVerifier)
+  if (profile === undefined)
+    throw new Error("The deployment's leanSPHINCS verifier has no profile.")
+  return profile
+})()
+
+/** A key's bytes under the current deployment's leanSPHINCS verifier. */
+export const sliceWalletLeanSphincsKeyBytes =
+  sliceWalletLeanSphincsProfile.keyBytes
+/** A signature's bytes under the current deployment's leanSPHINCS verifier. */
+export const sliceWalletLeanSphincsSignatureBytes =
+  sliceWalletLeanSphincsProfile.signatureBytes
+
+/**
+ * Whether `signature` is `publicKey`'s leanSPHINCS signature of the 32-byte
+ * `message` under `verifier`, the current deployment's by default. It never
+ * throws: a verifier Slice doesn't know, a key or signature of another size
+ * than its, and anything malformed verify as false.
+ */
+export const verifySliceWalletLeanSphincs = ({
+  message,
+  publicKey,
+  signature,
+  verifier = deploymentVerifier
+}: {
+  message: Hex
+  publicKey: Hex
+  signature: Hex
+  verifier?: Address
+}): boolean => {
+  const profile = getSliceWalletLeanSphincsProfile(verifier)
+  return (
+    profile !== undefined &&
+    [message, publicKey, signature].every((value) =>
+      isHex(value, { strict: true })
+    ) &&
+    size(message) === 32 &&
+    size(publicKey) === profile.keyBytes &&
+    size(signature) === profile.signatureBytes &&
+    profile.verify({
+      message: hexToBytes(message),
+      publicKey: hexToBytes(publicKey),
+      signature: hexToBytes(signature)
+    })
+  )
 }

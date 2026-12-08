@@ -26,6 +26,7 @@ import {
 } from "./kernel/constants"
 import { decodeKernelNonce } from "./kernel/nonce"
 import { getKernelChainAgnosticUserOperationHash } from "./kernel/userOperationHash"
+import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import { getSliceWalletOwnerId, sliceWalletOwnerKeyPattern } from "./ownerKey"
 import {
   getSliceWalletRecoveryPermissionGeneration,
@@ -117,7 +118,7 @@ const readPasskey = (
   if (!sliceWalletOwnerKeyPattern.test(key))
     throw new Error(
       key.startsWith("0x04")
-        ? `${name}'s key is not 97 bytes: a passkey's and a leanSPHINCS key.`
+        ? `${name}'s key is not ${65 + sliceWalletLeanSphincsKeyBytes} bytes: a passkey's and a leanSPHINCS key.`
         : `${name}'s key is not an uncompressed P-256 key.`
     )
   return {

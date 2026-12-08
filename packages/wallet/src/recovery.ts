@@ -40,6 +40,7 @@ import {
   type SliceWalletRecoveryGuardians,
   type SliceWalletRegisteredRootCredential,
   sliceWalletDevelopmentChainIds,
+  sliceWalletLeanSphincsProfile,
   sliceWalletTimelockPolicyAddress
 } from "./protocol/index"
 import {
@@ -556,14 +557,19 @@ export const buildRecoveryNoOpCallData = () =>
  * operation charges the account nothing (TimelockPolicy refuses a proposal
  * that would) and whoever sends it to EntryPoint pays for the transaction.
  * Limits that cover every chain's worst case, at no cost, so an operation
- * signed now still runs after the delay.
+ * signed now still runs after the delay: verification for ten approvals,
+ * each a composite key's check by the current deployment's leanSPHINCS
+ * verifier (`sliceWalletLeanSphincsProfile`) and 60,000 for the rest of it,
+ * more than the most an operation carries
+ * (`sliceWalletRecoveryApprovalLimit`).
  */
 export const sliceWalletRecoveryOperationGas = {
   callGasLimit: 2_000_000n,
   maxFeePerGas: 0n,
   maxPriorityFeePerGas: 0n,
   preVerificationGas: 100_000n,
-  verificationGasLimit: 2_000_000n
+  verificationGasLimit:
+    10n * (60_000n + sliceWalletLeanSphincsProfile.verificationGas)
 } as const satisfies RecoveryUserOperationGas
 
 /**

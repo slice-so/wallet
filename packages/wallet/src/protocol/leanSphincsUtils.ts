@@ -13,8 +13,10 @@ import type {
  * leanSPHINCS for anyone: post-quantum, hash-based signatures that the
  * leanSPHINCS verifier contract checks on every chain. A signature covers the
  * keccak-256 hash of the data, the 32 bytes a contract passes the verifier.
- * A private key is its seed then its public key, 64 bytes, so signing never
- * derives the public key again.
+ * A private key is its 32-byte seed then its public key, so signing never
+ * derives the public key again. Keys and signatures are the current
+ * deployment's verifier's (`sliceWalletLeanSphincsProfile`), whose variant
+ * leanVM's signer makes.
  */
 
 const seedBytes = 32
@@ -74,7 +76,8 @@ export const leanSphincs = {
   },
 
   /**
-   * The signature of `data` (text is UTF-8), 7,740 bytes. It is checked
+   * The signature of `data` (text is UTF-8), of the current deployment's
+   * verifier's size. It is checked
    * under the private key's public key before it is returned.
    */
   sign: async (
@@ -83,7 +86,9 @@ export const leanSphincs = {
     options?: SliceWalletLeanSphincsOptions
   ) => {
     if (privateKey.length !== seedBytes + sliceWalletLeanSphincsKeyBytes)
-      throw new Error("A leanSPHINCS private key is 64 bytes.")
+      throw new Error(
+        `A leanSPHINCS private key is ${seedBytes + sliceWalletLeanSphincsKeyBytes} bytes.`
+      )
     const signer = await loadSigner(options)
     return signer.sign({
       message: digest(data),

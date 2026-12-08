@@ -36,7 +36,7 @@ import {
   kernelValidationMode,
   kernelValidationType
 } from "./protocol/kernel"
-import { sliceWalletCosignedSessionStubSignature } from "./protocol/sessionKey"
+import { getSliceWalletCosignedSessionStubSignature } from "./protocol/sessionKey"
 import type { SliceWalletUnsignedUserOperation } from "./types/frame"
 
 type ProtocolRecord = { readonly [key: string]: SliceWalletProtocolValue }
@@ -284,6 +284,9 @@ const toSliceWalletEnableSimulationSignature = (
   })
 }
 
+// A co-signed key's stub under the current deployment's verifier.
+const simulationSignerSignature = getSliceWalletCosignedSessionStubSignature()
+
 export const getSliceWalletSimulationSignature = (
   nonce: bigint,
   permissionPolicyCount = maximumInstalledPermissionPolicies,
@@ -316,7 +319,7 @@ export const getSliceWalletSimulationSignature = (
       { length: permissionPolicyCount },
       () => "0x" as const
     ),
-    signerSignature: sliceWalletCosignedSessionStubSignature
+    signerSignature: simulationSignerSignature
   })
 }
 
