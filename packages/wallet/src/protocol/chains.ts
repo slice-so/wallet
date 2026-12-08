@@ -145,7 +145,7 @@ const canonicalContracts = {
     address: "0xf357D7b81AC71cE741FCed155C4713558A580E83"
   },
   grantSignaturePolicy: {
-    address: "0xa2FF6eAeBC7d9A148041d28522868D3543e9e37B"
+    address: "0x2fa575Cf8467A1077b0189a04a517906777410E9"
   },
   p256KeyVerifier: {
     address: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb"
@@ -206,7 +206,7 @@ const deployments = [
       weightedSigner: 26567321,
       scopedCallPolicy: 26445932,
       domainSignaturePolicy: 26445927,
-      grantSignaturePolicy: 26445936,
+      grantSignaturePolicy: null,
       spendingLimitHook: 26491738,
       parentExecutor: 26445930,
       gasPolicy: 26493775
@@ -276,8 +276,7 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy:
-        "0x838fb2015ba09542f4e292824720b58c77a1b4114154533a60f85ce928cd455b",
+      grantSignaturePolicy: null,
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -333,7 +332,7 @@ const deployments = [
       weightedSigner: 160457627,
       scopedCallPolicy: 159727200,
       domainSignaturePolicy: 159727197,
-      grantSignaturePolicy: 159727202,
+      grantSignaturePolicy: null,
       spendingLimitHook: 160002712,
       parentExecutor: 159727199,
       gasPolicy: 160014982
@@ -403,8 +402,7 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy:
-        "0x838fb2015ba09542f4e292824720b58c77a1b4114154533a60f85ce928cd455b",
+      grantSignaturePolicy: null,
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -460,7 +458,7 @@ const deployments = [
       weightedSigner: 66618510,
       scopedCallPolicy: 59314228,
       domainSignaturePolicy: 59314201,
-      grantSignaturePolicy: 59314256,
+      grantSignaturePolicy: null,
       spendingLimitHook: 62069241,
       parentExecutor: 59314221,
       gasPolicy: 62191954
@@ -531,8 +529,7 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy:
-        "0x838fb2015ba09542f4e292824720b58c77a1b4114154533a60f85ce928cd455b",
+      grantSignaturePolicy: null,
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -589,7 +586,7 @@ const deployments = [
       weightedSigner: 530601925,
       scopedCallPolicy: 525487151,
       domainSignaturePolicy: 525487146,
-      grantSignaturePolicy: 525487156,
+      grantSignaturePolicy: null,
       spendingLimitHook: 527401081,
       parentExecutor: 525487149,
       gasPolicy: 527494509
@@ -659,8 +656,7 @@ const deployments = [
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
-      grantSignaturePolicy:
-        "0x838fb2015ba09542f4e292824720b58c77a1b4114154533a60f85ce928cd455b",
+      grantSignaturePolicy: null,
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
@@ -919,7 +915,7 @@ export const sliceWalletChainManifests = Object.freeze({
  */
 export const sliceWalletAuthorizationContractAddresses = Object.freeze({
   authorizationRevocationRegistry: "0xB2A9330825D6AabBf7Cc7004Bc0916291C3322AD",
-  delegationVerifier: "0x1414dC8A04a403aa24794e515d9b5F25ed83b44e"
+  delegationVerifier: "0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0"
 } as const)
 
 export const sliceWalletSupportedChainIds = Object.freeze(

@@ -38,7 +38,7 @@ struct GrantLimits {
 contract GrantSignaturePolicy is DomainSignaturePolicy {
     /// @notice DelegationVerifier at its CREATE2 address, the same on every chain.
     DelegationVerifier public constant DELEGATION_VERIFIER =
-        DelegationVerifier(0x1414dC8A04a403aa24794e515d9b5F25ed83b44e);
+        DelegationVerifier(0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0);
     /// @dev DelegationVerifier's DELEGATION_TYPEHASH and AUDIENCE_SCOPE_TYPEHASH.
     bytes32 private constant DELEGATION_TYPEHASH = keccak256(
         "Delegation(string issuer,string delegate,AudienceScope[] audienceScopes,bytes32 id,uint64 epoch,uint64 validAfter,uint64 validUntil,uint32 maxRequestValiditySeconds,uint32 remainingDelegations,string delegateProfile,string[] requiredComponents,bytes32 parentGrantHash)AudienceScope(string audience,string[] scopes)"

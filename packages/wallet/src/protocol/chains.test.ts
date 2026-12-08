@@ -342,34 +342,38 @@ describe("Slice Wallet chain manifest", () => {
         .filter(([, contract]) => "deploymentBlock" in contract)
         .map(([name]) => name)
         .sort()
+    // Modules still at the address each chain recorded a block for.
+    const recordedModules = [
+      "domainSignaturePolicy",
+      "gasPolicy",
+      "parentExecutor",
+      "scopedCallPolicy",
+      "spendingLimitHook",
+      "timelockPolicy"
+    ] as const
     const deploymentBlocks = {
-      1: [26445927, 26493775, 26445936, 26445930, 26445932, 26491738, 26445924],
-      10: [
-        159727197, 160014982, 159727202, 159727199, 159727200, 160002712,
-        159727194
-      ],
-      8453: [
-        59314201, 62191954, 59314256, 59314221, 59314228, 62069241, 59314172
-      ],
-      42161: [
-        525487146, 527494509, 525487156, 525487149, 525487151, 527401081,
-        525487131
-      ]
+      1: [26445927, 26493775, 26445930, 26445932, 26491738, 26445924],
+      10: [159727197, 160014982, 159727199, 159727200, 160002712, 159727194],
+      8453: [59314201, 62191954, 59314221, 59314228, 62069241, 59314172],
+      42161: [525487146, 527494509, 525487149, 525487151, 527401081, 525487131]
     } as const
     for (const [chainId, blocks] of Object.entries(deploymentBlocks)) {
       const { contracts } = getSliceWalletChainPolicy(Number(chainId))
       expect(withDeploymentBlock(contracts)).toEqual([...loggingModules])
       expect(
         loggingModules.map((name) => contracts[name].deploymentBlock)
-      ).toEqual([
-        ...blocks,
-        // The guardians' signer and the root validator, at their current
-        // addresses: a chain records the block it deploys each at with its
-        // runtime.
-        ...(["weightedSigner", "weightedValidator"] as const).map((name) =>
-          contracts[name].runtimeCodeHash === null ? null : expect.any(Number)
-        )
-      ])
+      ).toEqual(
+        loggingModules.map((name) => {
+          const index = recordedModules.findIndex((module) => module === name)
+          if (index >= 0) return blocks[index]
+          // The grant policy, the guardians' signer and the root validator, at
+          // their current addresses: a chain records the block it deploys each
+          // at with its runtime.
+          return contracts[name].runtimeCodeHash === null
+            ? null
+            : expect.any(Number)
+        })
+      )
     }
     // Anvil's are read from its genesis.
     const { contracts } = getSliceWalletChainManifest(anvil.id)

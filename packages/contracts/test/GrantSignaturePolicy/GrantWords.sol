@@ -8,7 +8,7 @@ import {DelegationVerifier} from "../../src/verification/DelegationVerifier.sol"
 abstract contract GrantWords {
     bytes internal constant GRANT_TYPE =
         "Delegation(string issuer,string delegate,AudienceScope[] audienceScopes,bytes32 id,uint64 epoch,uint64 validAfter,uint64 validUntil,uint32 maxRequestValiditySeconds,uint32 remainingDelegations,string delegateProfile,string[] requiredComponents,bytes32 parentGrantHash)AudienceScope(string audience,string[] scopes)";
-    address internal constant DELEGATION_VERIFIER = 0x1414dC8A04a403aa24794e515d9b5F25ed83b44e;
+    address internal constant DELEGATION_VERIFIER = 0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0;
 
     /// @dev The grant's EIP-712 words, as the policy slot carries them.
     function _grantWords(DelegationVerifier.Delegation memory grant)
