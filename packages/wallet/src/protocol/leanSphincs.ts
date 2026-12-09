@@ -237,7 +237,9 @@ export const sliceWalletLeanSphincsVerifiers = Object.freeze([
 /**
  * The leanSPHINCS verifier at `verifier`: its key and signature sizes, the
  * gas of its check and its check off chain. Undefined for an address Slice
- * knows no leanSPHINCS verifier at, or anything that isn't an address.
+ * knows no leanSPHINCS verifier at, or anything that isn't an address. It
+ * takes no chain: a verifier deployed only on development chains answers
+ * too, and a chain where it has no code refuses its keys.
  */
 export const getSliceWalletLeanSphincsProfile = (verifier: Address) =>
   isAddress(verifier, { strict: false })

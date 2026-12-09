@@ -66,7 +66,7 @@ const assertRootCredentialShape = (
   credential: SliceWalletRegisteredRootCredential
 ) => {
   if (!sliceWalletOwnerKeyPattern.test(credential.publicKey)) {
-    throw new Error("Root credential must use an uncompressed P-256 key.")
+    throw new Error("An owner's key is a passkey's and a leanSPHINCS key.")
   }
   if (hexToBytes(credential.credentialIdHash).length !== 32) {
     throw new Error("Root credential id hash must be 32 bytes.")

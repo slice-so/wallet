@@ -21,6 +21,7 @@ import {
 } from "./leanSphincs"
 import { leanSphincs } from "./leanSphincsUtils"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
+import type { SliceWalletAppPermissionJsonValue } from "./types/appPermission"
 import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import { encodeSliceWalletKeyApproval } from "./weightedApproval"
 
@@ -105,7 +106,7 @@ const readSigner = (signer: Hex) => {
  * else.
  */
 export const parseSliceWalletSessionSigner = (
-  value: unknown,
+  value: SliceWalletAppPermissionJsonValue | undefined,
   label: string
 ) => {
   if (
