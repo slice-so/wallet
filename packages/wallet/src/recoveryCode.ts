@@ -5,6 +5,7 @@ import {
   decodeAbiParameters,
   encodeAbiParameters,
   getAddress,
+  type Hex,
   hexToBytes,
   isAddress,
   isHex,
@@ -13,6 +14,11 @@ import {
   stringToBytes
 } from "viem"
 import { kernelInstallAbiParameter } from "./protocol/kernel/abi"
+import {
+  requireSliceWalletLeanSphincsProfile,
+  sliceWalletLeanSphincsCurrentVerifier,
+  sliceWalletLeanSphincsVerifiers
+} from "./protocol/leanSphincs"
 import {
   encodeSliceWalletOwnerKey,
   readSliceWalletOwnerKey,
@@ -36,11 +42,16 @@ import type { SliceWalletRecoveryCodePayload } from "./types"
  *   56  account index (1)     57 credential id hash (32)
  *   89  the owner's passkey key (65)
  *   154 1 when genesis installs follow, else 0
- *   155 the format's version, 4: the seed gives one leanSPHINCS key, where
- *       3 gave a secp256k1 key beside it, 2 held the code alone and 1 a
- *       secp256k1 key in place of the seed
- *   156 the owner's leanSPHINCS key (32)
- *   188 the account's guardians: the threshold (3), their count (1), then
+ *   155 the format's version, 5: the owner's key whole and the verifier of
+ *       the seed's key, where 4 held r1's unsalted owner key alone, 3 gave
+ *       the seed a secp256k1 key beside its leanSPHINCS key, 2 held the
+ *       code alone and 1 a secp256k1 key in place of the seed
+ *   156 the leanSPHINCS verifier the seed's key is under (20)
+ *   176 the owner's verifiers: its composite key's, its passkey's and its
+ *       leanSPHINCS key's (20 each)
+ *   236 the owner's leanSPHINCS key, of its verifier's size, then its salt's
+ *       length (1, 0 or 32) and its salt
+ *   then the account's guardians: the threshold (3), their count (1), then
  *       each one's id (20) and weight (3), in ascending id
  *   then the genesis installs, when byte 154 says so: packed (1), their
  *   length (2), their encoded length (2), then the encoded bytes
@@ -49,14 +60,26 @@ import type { SliceWalletRecoveryCodePayload } from "./types"
  */
 const recoveryCodePrefix = "SLW"
 const recoveryCodeAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-/** The bytes before the owner's leanSPHINCS key, the version among them. */
+/** The bytes up to the version, which every version holds where this one does. */
 const recoveryCodeVersionedBytes = 156
 const recoveryCodeChecksumBytes = 4
 /** Enough characters to read any version's version byte. */
 const recoveryCodeEncodedCharacters = 256
-const recoveryCodeVersion = 4
-/** The body up to the guardians: the owner's leanSPHINCS key ends it. */
-const recoveryCodeFixedBytes = recoveryCodeVersionedBytes + 32
+const recoveryCodeVersion = 5
+/** The verifiers after the version: the seed key's, then the owner's three. */
+const verifiersBytes = 80
+const saltBytes = 32
+/** The most bytes the body takes before the guardians. */
+const recoveryCodeMaximumFixedBytes =
+  recoveryCodeVersionedBytes +
+  verifiersBytes +
+  Math.max(
+    ...sliceWalletLeanSphincsVerifiers.map(
+      (verifier) => requireSliceWalletLeanSphincsProfile(verifier).keyBytes
+    )
+  ) +
+  1 +
+  saltBytes
 /** The threshold and count before the guardians, and each guardian's bytes. */
 const guardiansHeaderBytes = 4
 const guardianBytes = 23
@@ -64,7 +87,7 @@ const guardianBytes = 23
 const genesisInstallsLimit = 4096
 const maximumRecoveryCodeCharacters =
   Math.ceil(
-    (recoveryCodeFixedBytes +
+    (recoveryCodeMaximumFixedBytes +
       guardiansHeaderBytes +
       sliceWalletRecoveryGuardianLimit * guardianBytes +
       5 +
@@ -270,6 +293,52 @@ const decodeGuardians = (bytes: Uint8Array) => {
   }
 }
 
+/**
+ * The keys after the version, the owner's passkey key given: the seed key's
+ * verifier, and the owner's key from its verifiers, its leanSPHINCS key and
+ * its salt; with the bytes they take.
+ */
+const decodeKeys = (bytes: Uint8Array, passkey: Hex) => {
+  const invalid = () => new Error("Recovery code keys are invalid.")
+  if (bytes.length < verifiersBytes) throw invalid()
+  const [leanSphincsVerifier, composite, passkeyVerifier, ownerLeanSphincs] = [
+    0, 20, 40, 60
+  ].map((at) => getAddress(bytesToHex(bytes.slice(at, at + 20)))) as [
+    Address,
+    Address,
+    Address,
+    Address
+  ]
+  try {
+    requireSliceWalletLeanSphincsProfile(leanSphincsVerifier)
+    const { keyBytes } = requireSliceWalletLeanSphincsProfile(ownerLeanSphincs)
+    const saltAt = verifiersBytes + keyBytes
+    const saltLength = bytes[saltAt]
+    if (
+      saltLength === undefined ||
+      (saltLength !== 0 && saltLength !== saltBytes) ||
+      bytes.length < saltAt + 1 + saltLength
+    )
+      throw invalid()
+    return {
+      credentialPublicKey: encodeSliceWalletOwnerKey({
+        leanSphincs: bytesToHex(bytes.slice(verifiersBytes, saltAt)),
+        passkey,
+        salt: bytesToHex(bytes.slice(saltAt + 1, saltAt + 1 + saltLength)),
+        verifiers: {
+          composite,
+          leanSphincs: ownerLeanSphincs,
+          passkey: passkeyVerifier
+        }
+      }),
+      leanSphincsVerifier,
+      length: saltAt + 1 + saltLength
+    }
+  } catch {
+    throw invalid()
+  }
+}
+
 const validateRecoveryCodeBase = ({
   account,
   chainId,
@@ -302,21 +371,33 @@ export const encodeSliceWalletRecoveryCode = (
   if (!sliceWalletOwnerKeyPattern.test(payload.credentialPublicKey)) {
     throw new Error("Recovery credential public key is invalid.")
   }
-  const { leanSphincs, passkey } = readSliceWalletOwnerKey(
+  const { leanSphincs, passkey, salt, verifiers } = readSliceWalletOwnerKey(
     payload.credentialPublicKey
   )
-  const fixed = new Uint8Array(recoveryCodeFixedBytes)
-  new DataView(fixed.buffer).setUint32(0, payload.chainId, false)
-  fixed.set(hexToBytes(payload.account), 4)
-  fixed.set(recoverySeed, 24)
-  fixed[56] = payload.accountIndex
-  fixed.set(credentialIdHash, 57)
-  fixed.set(hexToBytes(passkey), 89)
-  fixed[154] = payload.initConfig === undefined ? 0 : 1
-  fixed[155] = recoveryCodeVersion
-  fixed.set(hexToBytes(leanSphincs), recoveryCodeVersionedBytes)
+  const keyVerifier = getAddress(
+    payload.leanSphincsVerifier ?? sliceWalletLeanSphincsCurrentVerifier
+  )
+  requireSliceWalletLeanSphincsProfile(keyVerifier)
+  const versioned = new Uint8Array(recoveryCodeVersionedBytes)
+  new DataView(versioned.buffer).setUint32(0, payload.chainId, false)
+  versioned.set(hexToBytes(payload.account), 4)
+  versioned.set(recoverySeed, 24)
+  versioned[56] = payload.accountIndex
+  versioned.set(credentialIdHash, 57)
+  versioned.set(hexToBytes(passkey), 89)
+  versioned[154] = payload.initConfig === undefined ? 0 : 1
+  versioned[155] = recoveryCodeVersion
   const content = concatBytes([
-    fixed,
+    versioned,
+    ...[
+      keyVerifier,
+      verifiers.composite,
+      verifiers.passkey,
+      verifiers.leanSphincs,
+      leanSphincs
+    ].map((hex) => hexToBytes(hex)),
+    new Uint8Array([size(salt)]),
+    hexToBytes(salt),
     encodeGuardians(payload.recoveryGuardians),
     payload.initConfig === undefined
       ? new Uint8Array()
@@ -349,8 +430,6 @@ export const parseSliceWalletRecoveryCode = (
   }
   if (body[155] !== recoveryCodeVersion)
     throw new Error("This recovery code is from an earlier version.")
-  if (body.length < recoveryCodeFixedBytes + guardiansHeaderBytes)
-    throw new Error("Recovery code has an invalid length.")
   const chainId = new DataView(body.buffer, body.byteOffset, 4).getUint32(
     0,
     false
@@ -370,14 +449,15 @@ export const parseSliceWalletRecoveryCode = (
   if (hexToBytes(passkey)[0] !== 4) {
     throw new Error("Recovery credential public key is invalid.")
   }
-  const credentialPublicKey = encodeSliceWalletOwnerKey({
-    leanSphincs: bytesToHex(
-      body.slice(recoveryCodeVersionedBytes, recoveryCodeFixedBytes)
-    ),
+  const { credentialPublicKey, leanSphincsVerifier, length } = decodeKeys(
+    body.slice(recoveryCodeVersionedBytes),
     passkey
-  })
-  const guardians = decodeGuardians(body.slice(recoveryCodeFixedBytes))
-  let end = recoveryCodeFixedBytes + guardians.length
+  )
+  const fixedBytes = recoveryCodeVersionedBytes + length
+  if (body.length < fixedBytes + guardiansHeaderBytes)
+    throw new Error("Recovery code has an invalid length.")
+  const guardians = decodeGuardians(body.slice(fixedBytes))
+  let end = fixedBytes + guardians.length
   let initConfig: SliceWalletRecoveryCodePayload["initConfig"]
   if (body[154] === 1) {
     const genesis = decodeInitConfig(body.slice(end))
@@ -393,6 +473,7 @@ export const parseSliceWalletRecoveryCode = (
     chainId,
     credentialIdHash,
     credentialPublicKey,
+    leanSphincsVerifier,
     recoveryGuardians: guardians.recoveryGuardians,
     recoverySeed,
     ...(initConfig === undefined ? {} : { initConfig })

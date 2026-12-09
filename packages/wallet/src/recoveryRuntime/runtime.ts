@@ -440,11 +440,15 @@ export const createSliceWalletRecoveryRuntime = async ({
     // The code's leanSPHINCS key signs; the host's payer pays.
     const signer = await createSliceWalletRecoveryCodeSigner({
       leanSphincs: source.leanSphincs,
-      recoverySeed: code.recoverySeed
+      recoverySeed: code.recoverySeed,
+      ...(code.leanSphincsVerifier === undefined
+        ? {}
+        : { verifier: code.leanSphincsVerifier })
     })
     guardianAddress = getSliceWalletRecoveryGuardianId({
       kind: "recovery-code",
-      leanSphincs: signer.leanSphincsKey
+      leanSphincs: signer.leanSphincsKey,
+      ...(signer.verifier === undefined ? {} : { verifier: signer.verifier })
     })
     finalize = (typedData) =>
       signer.approve(typedData as Parameters<typeof signer.approve>[0])

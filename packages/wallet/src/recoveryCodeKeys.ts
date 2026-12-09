@@ -1,4 +1,5 @@
 import {
+  type Address,
   bytesToHex,
   type Hex,
   hashTypedData,
@@ -50,24 +51,28 @@ export const deriveSliceWalletRecoveryLeanSphincsSeed = async (
 
 /**
  * A recovery code's guardian, ready to sign: its leanSPHINCS key, an
- * ERC-7913 signer under the leanSPHINCS verifier
- * (`encodeSliceWalletSessionSigner`), signed with leanVM's signer
- * (`leanSphincs`). Its id is `getSliceWalletRecoveryGuardianId` of
- * `{ kind: "recovery-code", leanSphincs: leanSphincsKey }`. It never pays:
- * the host's payer sends every transaction. The secret stays in this
- * closure.
+ * ERC-7913 signer under the code's leanSPHINCS verifier (`verifier`, the
+ * current deployment's by default; `encodeSliceWalletSessionSigner`),
+ * signed with leanVM's signer for it (`leanSphincs`). Its id is
+ * `getSliceWalletRecoveryGuardianId` of
+ * `{ kind: "recovery-code", leanSphincs: leanSphincsKey, verifier }`. It
+ * never pays: the host's payer sends every transaction. The secret stays in
+ * this closure.
  */
 export const createSliceWalletRecoveryCodeSigner = async ({
   leanSphincs,
-  recoverySeed
+  recoverySeed,
+  verifier
 }: {
   leanSphincs: SliceWalletLeanSphincsSigner
   recoverySeed: Hex
+  /** The code's verifier (`parseSliceWalletRecoveryCode`'s). */
+  verifier?: Address
 }) => {
   const seed = await deriveSliceWalletRecoveryLeanSphincsSeed(recoverySeed)
   const publicKey = leanSphincs.publicKey(seed)
   const leanSphincsKey = bytesToHex(publicKey)
-  const signer = encodeSliceWalletSessionSigner(leanSphincsKey)
+  const signer = encodeSliceWalletSessionSigner(leanSphincsKey, verifier)
   return {
     /**
      * The code's approval of `typedData`, a recovery's `Proposal` or its
@@ -91,7 +96,9 @@ export const createSliceWalletRecoveryCodeSigner = async ({
         ),
         signer
       }),
-    /** The leanSPHINCS public key, of the current deployment's verifier's size. */
-    leanSphincsKey
+    /** The leanSPHINCS public key, of its verifier's size. */
+    leanSphincsKey,
+    /** The verifier it signs under, where it isn't the current deployment's. */
+    ...(verifier === undefined ? {} : { verifier })
   }
 }

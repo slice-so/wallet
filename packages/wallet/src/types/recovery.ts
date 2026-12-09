@@ -59,7 +59,13 @@ export type SliceWalletRecoveryCodePayload = {
   accountIndex: number
   chainId: number
   credentialIdHash: Hex
+  /** The key of the owner the account was created with, in any form. */
   credentialPublicKey: Hex
+  /**
+   * The leanSPHINCS verifier the recovery seed's key is under: the current
+   * deployment's when a code is made, and what it was when the code was read.
+   */
+  leanSphincsVerifier?: Address
   /**
    * The account's whole guardian set, the code among them: what a recovery
    * started from the code runs with, other guardians approving where the

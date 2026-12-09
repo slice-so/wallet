@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test"
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryGuardians,
-  createSliceWalletRecoveryKeyGuardians
+  createSliceWalletRecoveryKeyGuardians,
+  encodeSliceWalletOwnerKey,
+  getSliceWalletOwnerVerifiers,
+  readSliceWalletOwnerKey
 } from "./protocol/index"
 import {
   encodeSliceWalletRecoveryCode,
@@ -19,6 +22,8 @@ const fixedPayload = {
   credentialIdHash: `0x${"22".repeat(32)}`,
   // An owner's key: a passkey's, then a leanSPHINCS key.
   credentialPublicKey: `0x04${"33".repeat(64)}${"44".repeat(32)}`,
+  // r1's leanSPHINCS verifier.
+  leanSphincsVerifier: "0x911A26244ad217f5992b6540c8171560f86c878b",
   recoveryGuardians: {
     guardians: [
       { address: "0x5555555555555555555555555555555555555555", weight: 1 }
@@ -30,11 +35,16 @@ const fixedPayload = {
 } as const
 
 // The body as the format lays it out (chain, account, seed, index,
-// credential id hash, passkey, the genesis flag 0, the version 4, the
-// leanSPHINCS key, the guardians: threshold 1, one guardian, its id and
+// credential id hash, passkey, the genesis flag 0, the version 5, the seed
+// key's verifier, the owner's three verifiers, its leanSPHINCS key, its
+// salt's length 0, the guardians: threshold 1, one guardian, its id and
 // weight 1, then one zero byte), its SHA-256 checksum under "SLW", in
 // Crockford base32.
 const fixedCode =
+  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00P8H-M9H49B-91FXCS-5DJM1J-0Q2NGF-GV47HF-FYJ3SZ-0C59VM-M9VZDY-99T33D-XNCC9Y-7T883Y-RMTHN9-A0PW0S-R5A96T-320GG3-PPZE8H-M9H49B-91FXCS-5DJM1J-0Q2NGF-GV47HD-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248000-000G2N-ANANAN-ANANAN-ANANAN-ANANAN-ANANAN-A00006-KRBE3D"
+// Version 4's body, the same bytes, which held r1's unsalted owner key
+// alone.
+const versionFourCode =
   "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-800004-0NANAN-ANANAN-ANANAN-ANANAN-ANANAN-ANAG00-0102X0-B0JY"
 // Version 3's body, the same bytes, whose seed gave a secp256k1 key beside
 // the leanSPHINCS key.
@@ -65,6 +75,7 @@ describe("Slice wallet recovery codes", () => {
         chainId: 31337,
         credentialIdHash: fixedPayload.credentialIdHash,
         credentialPublicKey: fixedPayload.credentialPublicKey,
+        leanSphincsVerifier: fixedPayload.leanSphincsVerifier,
         recoveryGuardians: fixedPayload.recoveryGuardians,
         recoverySeed: createSliceWalletRecoverySeed()
       }
@@ -85,7 +96,7 @@ describe("Slice wallet recovery codes", () => {
       const payload = { ...fixedPayload, initConfig }
       const code = encodeSliceWalletRecoveryCode(payload)
       expect(parseSliceWalletRecoveryCode(code)).toEqual(payload)
-      expect(code.length).toBeLessThan(1_100)
+      expect(code.length).toBeLessThan(1_200)
       expect(code).not.toBe(fixedCode)
       expect(() => parseSliceWalletRecoveryCode(`${code}00000000`)).toThrow(
         "checksum"
@@ -198,8 +209,49 @@ describe("Slice wallet recovery codes", () => {
     expect(isSliceWalletRecoveryCodeShaped("not-a-code")).toBe(false)
   })
 
+  it("carries an owner's key whole, its verifiers and salt among it", () => {
+    const rehearsal = getSliceWalletOwnerVerifiers(
+      "slice-kernel-v4-ep09-rehearsal"
+    )
+    for (const salt of ["0x", `0x${"ab".repeat(32)}`] as const) {
+      const credentialPublicKey = encodeSliceWalletOwnerKey({
+        leanSphincs: `0x${"44".repeat(32)}`,
+        passkey: `0x04${"33".repeat(64)}`,
+        salt,
+        verifiers: rehearsal
+      })
+      const payload = {
+        ...fixedPayload,
+        credentialPublicKey,
+        leanSphincsVerifier: rehearsal.leanSphincs
+      }
+      const parsed = parseSliceWalletRecoveryCode(
+        encodeSliceWalletRecoveryCode(payload)
+      )
+      expect(parsed).toEqual(payload)
+      expect(readSliceWalletOwnerKey(parsed.credentialPublicKey)).toEqual({
+        leanSphincs: `0x${"44".repeat(32)}`,
+        passkey: `0x04${"33".repeat(64)}`,
+        salt,
+        verifiers: rehearsal
+      })
+    }
+    // A verifier Slice knows no leanSPHINCS verifier at.
+    expect(() =>
+      encodeSliceWalletRecoveryCode({
+        ...fixedPayload,
+        leanSphincsVerifier: "0x5555555555555555555555555555555555555555"
+      })
+    ).toThrow()
+  })
+
   it("refuses a code of an earlier version", () => {
-    for (const code of [versionOneCode, versionTwoCode, versionThreeCode])
+    for (const code of [
+      versionOneCode,
+      versionTwoCode,
+      versionThreeCode,
+      versionFourCode
+    ])
       expect(() => parseSliceWalletRecoveryCode(code)).toThrow(
         "earlier version"
       )

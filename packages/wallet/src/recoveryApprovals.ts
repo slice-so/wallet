@@ -246,7 +246,8 @@ export const signSliceWalletRecoveryCodeApproval = ({
   signApprovalCode({
     guardian: getSliceWalletRecoveryGuardianId({
       kind: "recovery-code",
-      leanSphincs: signer.leanSphincsKey
+      leanSphincs: signer.leanSphincsKey,
+      ...(signer.verifier === undefined ? {} : { verifier: signer.verifier })
     }),
     refused: "This recovery key’s approval didn’t check out.",
     request,
