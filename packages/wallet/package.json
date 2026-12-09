@@ -8,6 +8,24 @@
   "main": "./dist/esm/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/esm/index.d.ts",
+  "imports": {
+    "#lean-sphincs-wasm": {
+      "workerd": {
+        "development": {
+          "types": "./src/protocol/leanSphincsWasm.ts",
+          "default": "./src/protocol/leanSphincsWasm.workerd.ts"
+        },
+        "types": "./dist/esm/protocol/leanSphincsWasm.d.ts",
+        "default": "./dist/esm/protocol/leanSphincsWasm.workerd.js"
+      },
+      "development": {
+        "types": "./src/protocol/leanSphincsWasm.ts",
+        "default": "./src/protocol/leanSphincsWasm.ts"
+      },
+      "types": "./dist/esm/protocol/leanSphincsWasm.d.ts",
+      "default": "./dist/esm/protocol/leanSphincsWasm.js"
+    }
+  },
   "exports": {
     "./portfolio": {
       "development": {

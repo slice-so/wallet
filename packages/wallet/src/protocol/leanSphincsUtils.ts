@@ -35,7 +35,7 @@ const compiled = new WeakMap<
 const embeddedWasm = async (file: "signer.wasm") => {
   switch (file) {
     case "signer.wasm": {
-      const { leanSphincsSignerWasm } = await import("./leanSphincsWasm")
+      const { leanSphincsSignerWasm } = await import("#lean-sphincs-wasm")
       return Uint8Array.from(atob(leanSphincsSignerWasm), (character) =>
         character.charCodeAt(0)
       )

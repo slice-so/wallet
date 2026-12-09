@@ -33,7 +33,7 @@ Server and infrastructure consumers should import the narrow subpath they need (
 | `@slicekit/wallet/recovery` | Shared | Timelock proposal, cancellation, and root-rotation operations |
 | `@slicekit/wallet/recovery-runtime` | Browser / shared | Multi-chain recovery runtime (`createSliceWalletRecoveryRuntime`), unlock, session journaling, and guardian flows |
 | `@slicekit/wallet/server` | Server | Account reconstruction, credential classification, registry proofs, off-chain target/stop verification, scoped & co-signed signers, and relay planning/batching (not an application HTTP request verifier) |
-| `@slicekit/wallet/utils` | Shared | `leanSphincs` post-quantum keygen, signing, and verification matching `LeanSphincsVerifier`; pass `@slicekit/wallet/lean-sphincs/signer.wasm` as `{ wasm }` where runtime Wasm compilation is disallowed |
+| `@slicekit/wallet/utils` | Shared | `leanSphincs` post-quantum keygen, signing, and verification matching `LeanSphincsVerifier`; pass `@slicekit/wallet/lean-sphincs/signer.wasm` as `{ wasm }` where runtime Wasm compilation is disallowed (under the `workerd` condition no signer is embedded) |
 | `@slicekit/wallet/lean-sphincs/signer.wasm` | Wasm module | Prebuilt leanVM `lean_sphincs` WebAssembly binary (see [`lean-sphincs/README.md`](./lean-sphincs/README.md)) |
 | `@slicekit/wallet/portfolio` | Shared | Multi-chain portfolio aggregation (`aggregateWalletPortfolio`), loader (`loadWalletPortfolio`), and schema |
 | `@slicekit/wallet/ceremony-routes` | Shared | Canonical embedded-dialog and broker-required ceremony route sets |

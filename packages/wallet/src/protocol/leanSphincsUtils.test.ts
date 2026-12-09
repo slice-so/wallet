@@ -80,4 +80,12 @@ describe("leanSPHINCS utils", () => {
       "isn't the owner's"
     )
   })
+
+  // Workers resolve `#lean-sphincs-wasm` under `workerd`: no signer is
+  // embedded there, and the first key made without `{ wasm }` says so.
+  test("embed no signer on Workers", async () => {
+    await expect(import("./leanSphincsWasm.workerd")).rejects.toThrow(
+      "pass @slicekit/wallet/lean-sphincs/signer.wasm as { wasm }"
+    )
+  })
 })

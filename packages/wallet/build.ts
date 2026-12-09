@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs"
+import { buildPackage } from "../../build"
+import { bundleDeclarationTypes } from "../../build-declarations"
 import { dependencies } from "./package.json"
-import { buildPackage } from "./tooling/build"
-import { bundleDeclarationTypes } from "./tooling/build-declarations"
 
 await buildPackage({
   bundleDeclarations: bundleDeclarationTypes,
@@ -22,12 +22,19 @@ await buildPackage({
     "./src/recoveryRuntime/index.ts",
     "./src/server.ts",
     "./src/testing.ts",
-    "./src/serviceOrigins/production.ts"
+    "./src/serviceOrigins/production.ts",
+    // `#lean-sphincs-wasm` stays an import, so the runtime's condition picks one.
+    "./src/protocol/leanSphincsWasm.ts",
+    "./src/protocol/leanSphincsWasm.workerd.ts"
   ],
   // Every module reaches Slice's services through the one published
   // `./service-origins` entry: the source-only build of that subpath selects
   // the app's environment, so modules import it by name, never relatively.
-  external: [...Object.keys(dependencies), "@slicekit/wallet/service-origins"],
+  external: [
+    ...Object.keys(dependencies),
+    "@slicekit/wallet/service-origins",
+    "#lean-sphincs-wasm"
+  ],
   root: "./src",
   sourcemap: "none",
   splitting: true,
