@@ -12,8 +12,12 @@ import {CallType} from "../../src/kernel-v3/src/types/Types.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
+import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
+import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
+import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {SOLADY_P256_VERIFIER} from "../utils/P256VerifierEtcher.sol";
+import {IWeightedRoot} from "../utils/WeightedRootHarness.sol";
 import {SOLADY_P256_VERIFIER_CODE} from "./SoladyP256VerifierCode.sol";
 
 interface IKernelV4Change {
@@ -41,6 +45,9 @@ interface IEntryPointNonces {
 ///      calls run (short of gas, the batch reverts and `success` is false), and checks the budget
 ///      covers it. Without the precompile, Solady's `P256` asks its verifier contract, whose cost
 ///      varies with the signature: the most over several signatures is taken.
+///
+///      Beside the passkeys, an owner holding a passkey and a leanSPHINCS key, both signing, as
+///      Slice ID creates accounts: its approval adds the SDK's `leanSphincs` budget.
 contract AccountChangeGasTest is KernelV4Harness {
     bytes4 private constant RECOVERY_ID = 0x7ec0ae42;
     bytes4 private constant NEXT_RECOVERY_ID = 0x7ec0ae43;
@@ -93,6 +100,14 @@ contract AccountChangeGasTest is KernelV4Harness {
     ///      packages/slicekit-wallet/src/relay/limits.ts).
     uint256 private constant PRE_VERIFICATION_FIXED = 85_000;
     uint256 private constant PRE_VERIFICATION_PER_BYTE = 20;
+    /// @dev An owner's leanSPHINCS signature, besides its passkey's
+    ///      (`sliceWalletAccountChangeGas.verificationGasLimit.leanSphincs`).
+    uint256 private constant VERIFICATION_LEAN_SPHINCS = 250_000;
+    /// @dev A device's passkey, which signs with the device's leanSPHINCS key (`lean`).
+    uint256 private constant DEVICE_KEY = 0xDE71CE;
+    address private constant LEAN = LeanSphincs.VERIFIER;
+    /// @dev An ERC-7913 verifier that accepts any signature: a twin's.
+    bytes private constant ACCEPT_ALL = hex"63024ad31860e01b60005260206000f3";
 
     WeightedValidator private rootValidator;
     ScopedCallPolicy private callPolicy;
@@ -105,6 +120,8 @@ contract AccountChangeGasTest is KernelV4Harness {
     bool private precompiled = true;
     /// @dev The account the calls `_shape` and `_calls` build are for.
     address private changing;
+    /// @dev The device's leanSPHINCS key (`_deviceAccount`).
+    LeanSphincsTestSigner private lean;
 
     /// @dev `account` holds the passkey it was created with and a recovery method of 16 guardians,
     ///      has added two more passkeys as owners of its root, and holds 1 ETH to pay its own
@@ -325,6 +342,129 @@ contract AccountChangeGasTest is KernelV4Harness {
         rest[0] = ops[0];
         (,, uint256 used) = _send(rest);
         assertGt(used, 0);
+    }
+
+    // ==================== A leanSPHINCS owner ====================
+
+    /// @dev A device's approval, its passkey's and its leanSPHINCS key's signatures, on a change of
+    ///      ten calls (the most call data a change signs), with and without the precompile: within
+    ///      the passkey's budget and the leanSPHINCS signature's.
+    function testALeanSphincsOwnersVerificationIsWithinTheBudgets() public {
+        address device = _deviceAccount();
+        changing = device;
+        bytes memory change = _shape(10);
+        changing = account;
+        for (uint256 i = 0; i < 2; i++) {
+            bool precompile = i == 0;
+            uint256 most;
+            for (uint256 sample = 0; sample < (precompile ? 1 : 8); sample++) {
+                uint256 measured = _deviceVerification(device, change, precompile, sample);
+                if (measured > most) most = measured;
+            }
+            uint256 budget = (precompile ? VERIFICATION_PRECOMPILE : VERIFICATION_SOLIDITY) + VERIFICATION_LEAN_SPHINCS;
+            console2.log(precompile ? "leanSPHINCS owner, precompile" : "leanSPHINCS owner, solidity", most, budget);
+            assertLe(most, budget);
+        }
+    }
+
+    /// @dev A device's change of eight calls sent alone at the price Slice ID signs, its approval
+    ///      some 8 KB: the account repays the relayer more than its transaction costs. At these
+    ///      15,680 bytes EntryPoint charges about 13,000 gas less than the transaction spends (the
+    ///      fixed part and 20 a byte of `preVerificationGas` fall short), so the margin is a little
+    ///      under 15%.
+    function testALeanSphincsOwnersChangeRepaysTheRelayer() public {
+        address device = _deviceAccount();
+        changing = device;
+        bytes memory change = _shape(8);
+        changing = account;
+        PackedUserOperation memory op =
+            _deviceChange(device, change, VERIFICATION_PRECOMPILE + VERIFICATION_LEAN_SPHINCS, _callGasBudget(8));
+        uint256 size = 32 + 9 * 32 + 4 * 32 + _padded(change.length) + _padded(op.signature.length);
+        op.preVerificationGas = PRE_VERIFICATION_FIXED + PRE_VERIFICATION_PER_BYTE * size;
+        op.signature = _deviceRootSignature(op);
+        PackedUserOperation[] memory ops = new PackedUserOperation[](1);
+        ops[0] = op;
+        (uint256 transactionGas, uint256 repaid, uint256 used) = _send(ops);
+        uint256 cost = transactionGas * (BASE_FEE + TIP);
+        console2.log("leanSPHINCS owner: bytes, transaction gas, charged gas", size, transactionGas, used);
+        console2.log("  margin, in hundredths of a percent", (repaid - cost) * 10_000 / cost);
+        assertGt(repaid, cost);
+    }
+
+    /// @dev An account whose root's one owner is a device, created with a recovery method of 16
+    ///      guardians and holding 1 ETH.
+    function _deviceAccount() private returns (address deployed) {
+        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        lean = _leanSphincsKey(keccak256("device"));
+        address[] memory owners = new address[](1);
+        uint24[] memory weights = new uint24[](1);
+        owners[0] = _deviceOwner(DEVICE_KEY, LEAN, lean.publicKey());
+        weights[0] = 1;
+        KernelInstall[] memory installs = new KernelInstall[](4);
+        installs[0] = _rootInstall(address(rootValidator), abi.encode(owners, weights, uint24(1), bytes32(0)));
+        KernelInstall[] memory recovery = _recoveryMethod(RECOVERY_ID, MAX_GUARDIANS);
+        (installs[1], installs[2], installs[3]) = (recovery[0], recovery[1], recovery[2]);
+        deployed = kernelFactory.deploy(installs, 0);
+        vm.deal(deployed, 1 ether);
+    }
+
+    /// @dev `callData` as `sender`'s change (`_change`), approved by its device.
+    function _deviceChange(address sender, bytes memory callData, uint256 verification, uint256 call)
+        private
+        returns (PackedUserOperation memory op)
+    {
+        op = _change(sender, callData, ROOT_KEY, verification, call);
+        op.signature = _deviceRootSignature(op);
+    }
+
+    /// @dev The device's approval of `op`: `WeightedUserOperation(userOpHash, installHash)`.
+    function _deviceRootSignature(PackedUserOperation memory op) private returns (bytes memory) {
+        bytes32 digest = _typedDataHash(
+            _weightedDomain(address(rootValidator), false, true),
+            keccak256(
+                abi.encode(
+                    keccak256("WeightedUserOperation(bytes32 userOpHash,bytes32 installHash)"),
+                    _signingHash(op),
+                    IWeightedRoot(address(rootValidator)).installHash(op.sender)
+                )
+            )
+        );
+        return _deviceApproval(DEVICE_KEY, LEAN, lean, digest);
+    }
+
+    /// @dev The least verification gas that validates the device's change `callData`, signed once
+    ///      (`sample` picks the signature): a leanSPHINCS signature takes half a million hashes to
+    ///      make, so the search runs on a twin whose verifiers accept any signature, and the twin's
+    ///      measure plus what the real verifiers cost over the twin's (EntryPoint's `actualGasUsed`
+    ///      for the same operation) is the operation's.
+    function _deviceVerification(address sender, bytes memory callData, bool precompile, uint256 sample)
+        private
+        returns (uint256 low)
+    {
+        precompiled = precompile;
+        PackedUserOperation memory op = _deviceChange(sender, callData, 3_000_000, 3_000_000 - sample);
+        (bool taken,, uint256 actual) = _try(op);
+        require(taken, "the change is taken");
+        uint256 snapshot = vm.snapshotState();
+        vm.etch(LEAN, ACCEPT_ALL);
+        vm.etch(P256_KEY_VERIFIER, ACCEPT_ALL);
+        uint256 twinActual;
+        (taken,, twinActual) = _try(op);
+        require(taken, "the twin is taken");
+        low = 1;
+        uint256 high = 3_000_000;
+        uint256 call = uint128(uint256(op.accountGasLimits));
+        while (low < high) {
+            uint256 middle = (low + high) / 2;
+            // The twin's verifiers take the signature whatever the operation's hash.
+            op.accountGasLimits = bytes32(middle << 128 | call);
+            (taken,,) = _try(op);
+            if (taken) high = middle;
+            else low = middle + 1;
+        }
+        vm.revertToState(snapshot);
+        precompiled = true;
+        low += actual - twinActual;
     }
 
     // ==================== EntryPoint 0.9's penalty ====================
