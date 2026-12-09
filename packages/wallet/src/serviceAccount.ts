@@ -7,29 +7,30 @@ import {
   encodeAbiParameters,
   encodeFunctionData,
   type Hex,
-  hashStruct,
-  hexToBytes,
   isAddressEqual,
-  isHex,
   keccak256,
   maxUint48,
   numberToHex,
   pad,
   parseAbi,
-  size,
   slice,
   stringToHex,
   type TypedDataDefinition,
   zeroHash
 } from "viem"
-import { z } from "zod"
+import {
+  encodeSliceWalletGrantPermission,
+  getSliceWalletGrantPermissionPackages,
+  grantPolicyParameters,
+  isAscendingGrantList,
+  readSliceWalletGrantSignature,
+  signSliceWalletGrant
+} from "./grantSigning"
 import { serializeKernelErc6492Signature } from "./kernel/erc6492Bootstrap"
-import { toKernelTypedDataSign } from "./kernel/signatures"
 import { readSliceWalletAccountSignature } from "./protocol/accountSignature"
 import {
   kernelModuleType,
-  kernelSingleExecutionMode,
-  kernelValidationType
+  kernelSingleExecutionMode
 } from "./protocol/kernel/constants"
 import {
   resolveSliceWalletDeployment,
@@ -39,29 +40,14 @@ import {
   getKernelFactoryArgs,
   predictKernelAddress
 } from "./protocol/kernel/factory"
-import {
-  encodeKernelPermissionSignature,
-  getKernelPermissionInstalls
-} from "./protocol/kernel/permission"
-import {
-  getKernelTypedDataSignTypeHash,
-  readKernelTypedDataSignTail
-} from "./protocol/kernel/typedDataSign"
-import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
-import {
-  encodeSliceWalletSessionSigner,
-  readSliceWalletSessionSigner,
-  signSliceWalletSessionKey
-} from "./protocol/sessionKey"
+import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import type { SliceKernelInstall } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
-import {
-  encodeSliceWalletKeyApproval,
-  encodeSliceWalletTypedData,
-  getSliceWalletWeightedDomain,
-  readSliceWalletKeyApproval
-} from "./protocol/weightedApproval"
 import { encodeSliceWalletRootInstallData } from "./protocol/weightedRoot"
+import type {
+  SliceWalletGrantAudienceScopes,
+  SliceWalletGrantLimits
+} from "./types/grantPermission"
 
 /*
  * A service account: the account a server signs as, one of Slice's Workers
@@ -84,31 +70,6 @@ import { encodeSliceWalletRootInstallData } from "./protocol/weightedRoot"
  * and plainly once it has.
  */
 
-/** The audiences and scopes a service account's grants may hold. */
-type AudienceScopes = readonly {
-  audience: string
-  scopes: readonly string[]
-}[]
-
-/** The bounds a grant root holds every grant to, beside its lists. */
-type GrantRootLimits = {
-  /** The longest a grant may last, in seconds. */
-  maxSessionSeconds: number
-  /** The longest a request under a grant may stay valid, at least 1. */
-  maxRequestValiditySeconds: number
-  /** How many links a grant may add below it. */
-  maxRemainingDelegations: number
-}
-
-/** A grant root as the chain holds it: its lists by hash, sorted. */
-type GrantRootConfiguration = {
-  audiences: readonly Hex[]
-  limits: GrantRootLimits
-  scopes: readonly Hex[]
-  /** The leanSPHINCS key's ERC-7913 signer: its verifier, then the key. */
-  signer: Hex
-}
-
 /**
  * The leanSPHINCS key a retired service account's root names: a constant
  * nobody holds a secret for, so nothing signs as the account again.
@@ -116,36 +77,6 @@ type GrantRootConfiguration = {
 export const sliceWalletRetiredServiceAccountKey = keccak256(
   stringToHex("Slice service account root: no secret")
 )
-
-/** GrantSignaturePolicy's install data: (uint48 validUntil, GrantLimits). */
-const grantRootPolicyParameters = [
-  { name: "validUntil", type: "uint48" },
-  {
-    components: [
-      { name: "anyAudience", type: "bool" },
-      { name: "audiences", type: "bytes32[]" },
-      { name: "anyScope", type: "bool" },
-      { name: "scopes", type: "bytes32[]" },
-      { name: "maxSessionSeconds", type: "uint64" },
-      { name: "maxRequestValiditySeconds", type: "uint32" },
-      { name: "maxRemainingDelegations", type: "uint32" }
-    ],
-    name: "limits",
-    type: "tuple"
-  }
-] as const
-
-/**
- * The policy's slot of a grant signature: abi.encode(bytes32
- * nestedTypeHash, bool replayable, bytes32[11] fields, bytes32[] entries),
- * from which it rebuilds the grant's hash.
- */
-const grantSlotParameters = [
-  { name: "nestedTypeHash", type: "bytes32" },
-  { name: "replayable", type: "bool" },
-  { name: "fields", type: "bytes32[11]" },
-  { name: "entries", type: "bytes32[]" }
-] as const
 
 const parentLinkParameters = [
   { name: "parent", type: "address" },
@@ -160,112 +91,6 @@ const kernelSetRootAbi = parseAbi([
   "function setRoot((uint256 moduleType, address module, bytes moduleData, bytes internalData)[] packages, bool replace, bytes data)"
 ])
 
-/** The ERC-8395 grant type GrantSignaturePolicy rebuilds a grant under. */
-const delegationTypes = {
-  AudienceScope: [
-    { name: "audience", type: "string" },
-    { name: "scopes", type: "string[]" }
-  ],
-  Delegation: [
-    { name: "issuer", type: "string" },
-    { name: "delegate", type: "string" },
-    { name: "audienceScopes", type: "AudienceScope[]" },
-    { name: "id", type: "bytes32" },
-    { name: "epoch", type: "uint64" },
-    { name: "validAfter", type: "uint64" },
-    { name: "validUntil", type: "uint64" },
-    { name: "maxRequestValiditySeconds", type: "uint32" },
-    { name: "remainingDelegations", type: "uint32" },
-    { name: "delegateProfile", type: "string" },
-    { name: "requiredComponents", type: "string[]" },
-    { name: "parentGrantHash", type: "bytes32" }
-  ]
-} as const
-
-const delegationMessageSchema = z.object({
-  audienceScopes: z.array(
-    z.object({ audience: z.string(), scopes: z.array(z.string()) })
-  ),
-  delegate: z.string(),
-  delegateProfile: z.string(),
-  epoch: z.bigint(),
-  id: z.custom<Hex>((value) => isHex(value, { strict: true })),
-  issuer: z.string(),
-  maxRequestValiditySeconds: z.number(),
-  parentGrantHash: z.custom<Hex>((value) => isHex(value, { strict: true })),
-  remainingDelegations: z.number(),
-  requiredComponents: z.array(z.string()),
-  validAfter: z.bigint(),
-  validUntil: z.bigint()
-})
-
-const hashText = (value: string) => keccak256(stringToHex(value))
-const word = (value: bigint | number) => numberToHex(value, { size: 32 })
-
-/** Distinct values by hash, in ascending order: the one encoding of a list. */
-const hashedSet = (values: readonly string[]) =>
-  [...new Set(values.map(hashText))].sort()
-
-const isAscending = (values: readonly Hex[]) =>
-  values.every(
-    (value, index) =>
-      index === 0 || BigInt(value) > BigInt(values[index - 1] ?? "0x0")
-  )
-
-const rootSignaturePrefix = numberToHex(kernelValidationType.root, { size: 1 })
-
-/**
- * A grant root's packages for its configuration: GrantSignaturePolicy then
- * WeightedSigner, installed as one permission whose id is the first four
- * bytes of the keccak of their install data, so each key and list has its
- * own (an uninstalled id is retired).
- */
-const encodeGrantRoot = ({
-  audiences,
-  limits,
-  scopes,
-  signer
-}: GrantRootConfiguration) => {
-  if (audiences.length === 0)
-    throw new Error("A grant root names at least one audience.")
-  if (
-    !Number.isSafeInteger(limits.maxRequestValiditySeconds) ||
-    limits.maxRequestValiditySeconds < 1
-  )
-    throw new Error("A grant root's request window is at least a second.")
-  const { addresses } = resolveSliceWalletDeploymentProfile()
-  const policyData = encodeAbiParameters(grantRootPolicyParameters, [
-    Number(maxUint48),
-    {
-      anyAudience: false,
-      anyScope: false,
-      audiences,
-      maxRemainingDelegations: limits.maxRemainingDelegations,
-      maxRequestValiditySeconds: limits.maxRequestValiditySeconds,
-      maxSessionSeconds: BigInt(limits.maxSessionSeconds),
-      scopes
-    }
-  ])
-  const signerData = encodeSliceWalletAppGrantSignerData(signer)
-  const id = slice(keccak256(concat([policyData, signerData])), 0, 4)
-  return {
-    /** WeightedSigner's configuration hash, which every approval binds. */
-    configurationHash: keccak256(signerData),
-    id,
-    installs: getKernelPermissionInstalls({
-      id,
-      policies: [
-        {
-          address: addresses.grantSignaturePolicy,
-          data: policyData,
-          kind: "grant-signature"
-        }
-      ],
-      signer: { address: addresses.weightedSigner, data: signerData }
-    })
-  }
-}
-
 /**
  * The grant root a key's grants are signed under, for an app's audiences
  * and scopes (each list's distinct hashes, in ascending order) and the
@@ -276,21 +101,21 @@ export const getSliceWalletGrantRoot = ({
   limits,
   signer
 }: {
-  audienceScopes: AudienceScopes
-  limits: GrantRootLimits
+  audienceScopes: SliceWalletGrantAudienceScopes
+  limits: SliceWalletGrantLimits
   /** The leanSPHINCS key's ERC-7913 signer. */
   signer: Hex
 }) =>
-  encodeGrantRoot({
-    audiences: hashedSet(audienceScopes.map(({ audience }) => audience)),
+  getSliceWalletGrantPermissionPackages({
+    audienceScopes,
     limits,
-    scopes: hashedSet(audienceScopes.flatMap(({ scopes }) => scopes)),
-    signer
+    signer,
+    validUntil: Number(maxUint48)
   })
 
 /** A creation's packages: the grant root, then the parent's link. */
 const getCreationPackages = (
-  root: ReturnType<typeof encodeGrantRoot>,
+  root: ReturnType<typeof encodeSliceWalletGrantPermission>,
   parent: Address
 ): readonly SliceKernelInstall[] => [
   ...root.installs,
@@ -303,7 +128,7 @@ const getCreationPackages = (
 ]
 
 const getCreation = (
-  root: ReturnType<typeof encodeGrantRoot>,
+  root: ReturnType<typeof encodeSliceWalletGrantPermission>,
   parent: Address
 ) => {
   const { addresses } = resolveSliceWalletDeploymentProfile()
@@ -338,52 +163,6 @@ export const getSliceWalletServiceAccount = ({
 }) => getCreation(getSliceWalletGrantRoot(root), parent)
 
 /**
- * The words GrantSignaturePolicy rebuilds an ERC-8395 grant's struct hash
- * from: its members but its audiences and scopes, as EIP-712 encodes them,
- * and each Audience as its hash, its scope count and its scopes' hashes.
- * It throws for typed data that isn't a grant, or whose struct hash those
- * words don't give.
- */
-const getGrantWords = (typedData: TypedDataDefinition) => {
-  if (typedData.primaryType !== "Delegation")
-    throw new Error("A service account signs only ERC-8395 grants.")
-  const grant = delegationMessageSchema.parse(typedData.message)
-  const fields = [
-    hashText(grant.issuer),
-    hashText(grant.delegate),
-    grant.id,
-    word(grant.epoch),
-    word(grant.validAfter),
-    word(grant.validUntil),
-    word(grant.maxRequestValiditySeconds),
-    word(grant.remainingDelegations),
-    hashText(grant.delegateProfile),
-    keccak256(concat(grant.requiredComponents.map(hashText))),
-    grant.parentGrantHash
-  ] as const
-  const entries = grant.audienceScopes.flatMap(({ audience, scopes }) => [
-    hashText(audience),
-    word(scopes.length),
-    ...scopes.map(hashText)
-  ])
-  // The words must give the struct hash the account signs.
-  if (
-    hashStruct({
-      data: grant,
-      primaryType: "Delegation",
-      types: delegationTypes
-    }) !==
-    hashStruct({
-      data: typedData.message,
-      primaryType: typedData.primaryType,
-      types: typedData.types
-    } as Parameters<typeof hashStruct>[0])
-  )
-    throw new Error("A service account signs only ERC-8395 grants.")
-  return { entries, fields }
-}
-
-/**
  * The account a service account key signs as, and its signature of an
  * ERC-8395 grant as the account's root: GrantSignaturePolicy's slot of the
  * grant and the key's WeightedSigner approval of Kernel's `TypedDataSign`
@@ -399,11 +178,11 @@ export const createSliceWalletServiceAccount = ({
   privateKey,
   ...location
 }: {
-  audienceScopes: AudienceScopes
+  audienceScopes: SliceWalletGrantAudienceScopes
   /** The chain the account's grants are signed on, Ethereum's for Slice ID. */
   chainId: number
   leanSphincs?: SliceWalletLeanSphincsOptions
-  limits: GrantRootLimits
+  limits: SliceWalletGrantLimits
   /** The leanSPHINCS private key: its seed, then its key. */
   privateKey: Uint8Array
 } & ({ parent: Address } | { account: Address })) => {
@@ -431,54 +210,16 @@ export const createSliceWalletServiceAccount = ({
       typedData: TypedDataDefinition,
       { deployed = false }: { deployed?: boolean } = {}
     ): Promise<Hex> => {
-      const { entries, fields } = getGrantWords(typedData)
-      const { hash, tail } = toKernelTypedDataSign(typedData, account, chainId)
-      const read = readKernelTypedDataSignTail(tail)
-      if (read === null) throw new Error("Kernel's typed data tail is invalid.")
-      const approval = await signSliceWalletSessionKey({
+      const signature = await signSliceWalletGrant({
+        account,
+        chainId,
         ...(leanSphincs === undefined ? {} : { leanSphincs }),
-        message: hexToBytes(
-          encodeSliceWalletTypedData({
-            domain: getSliceWalletWeightedDomain({
-              module: "WeightedSigner",
-              verifyingContract:
-                resolveSliceWalletDeploymentProfile().addresses.weightedSigner
-            }),
-            message: {
-              configurationHash: root.configurationHash,
-              hash,
-              id: pad(root.id, { dir: "right", size: 32 })
-            },
-            primaryType: "WeightedMessage",
-            types: {
-              WeightedMessage: [
-                { name: "id", type: "bytes32" },
-                { name: "hash", type: "bytes32" },
-                { name: "configurationHash", type: "bytes32" }
-              ]
-            }
-          })
-        ),
-        privateKey
+        permission: root,
+        privateKey,
+        signer,
+        typedData,
+        validation: "root"
       })
-      const signature = concat([
-        rootSignaturePrefix,
-        encodeKernelPermissionSignature({
-          policySignatures: [
-            encodeAbiParameters(grantSlotParameters, [
-              getKernelTypedDataSignTypeHash(read),
-              false,
-              fields,
-              entries
-            ])
-          ],
-          signerSignature: encodeSliceWalletKeyApproval({
-            signature: approval,
-            signer
-          })
-        }),
-        tail
-      ])
       return creation === null || deployed
         ? signature
         : serializeKernelErc6492Signature({
@@ -494,61 +235,17 @@ export const createSliceWalletServiceAccount = ({
   }
 }
 
-/**
- * A grant root's signature in its one encoding, or null: Kernel's root
- * type, then the policy's slot and one key's approval, then a
- * `TypedDataSign` tail. Its approval's signer, a leanSPHINCS key's.
- */
-const readGrantRootSignature = (signature: Hex) => {
-  const tail = readKernelTypedDataSignTail(signature)
-  if (
-    tail === null ||
-    size(tail.signature) < 1 ||
-    slice(tail.signature, 0, 1) !== rootSignaturePrefix
-  )
-    return null
-  const body = slice(tail.signature, 1)
-  const [parts] = decodeAbiParameters(permissionRootUninstallParameters, body)
-  const [slot, approval] = parts
-  if (
-    parts.length !== 2 ||
-    slot === undefined ||
-    approval === undefined ||
-    encodeKernelPermissionSignature({
-      policySignatures: [slot],
-      signerSignature: approval
-    }) !== body
-  )
-    return null
-  const [nestedTypeHash, replayable, fields, entries] = decodeAbiParameters(
-    grantSlotParameters,
-    slot
-  )
-  if (
-    encodeAbiParameters(grantSlotParameters, [
-      nestedTypeHash,
-      replayable,
-      fields,
-      entries
-    ]) !== slot
-  )
-    return null
-  const { signer } = readSliceWalletKeyApproval(approval)
-  readSliceWalletSessionSigner(signer)
-  return { signer: signer.toLowerCase() as Hex }
-}
-
 /** A creation's grant root and link, exactly as Slice writes them, or null. */
 const readCreation = (
   packages: readonly SliceKernelInstall[],
   signer: Hex,
-  limits: GrantRootLimits
+  limits: SliceWalletGrantLimits
 ) => {
   const [policy, , link] = packages
   if (packages.length !== 3 || policy === undefined || link === undefined)
     return null
   const [validUntil, decoded] = decodeAbiParameters(
-    grantRootPolicyParameters,
+    grantPolicyParameters,
     slice(policy.moduleData, 32)
   )
   const [parent] = decodeAbiParameters(parentLinkParameters, link.moduleData)
@@ -556,15 +253,16 @@ const readCreation = (
     BigInt(validUntil) !== maxUint48 ||
     decoded.anyAudience ||
     decoded.anyScope ||
-    !isAscending(decoded.audiences) ||
-    !isAscending(decoded.scopes)
+    !isAscendingGrantList(decoded.audiences) ||
+    !isAscendingGrantList(decoded.scopes)
   )
     return null
-  const root = encodeGrantRoot({
+  const root = encodeSliceWalletGrantPermission({
     audiences: decoded.audiences,
     limits,
     scopes: decoded.scopes,
-    signer
+    signer,
+    validUntil: Number(maxUint48)
   })
   const expected = getCreationPackages(root, parent)
   const same = (left: SliceKernelInstall, right: SliceKernelInstall) =>
@@ -602,14 +300,14 @@ export const parseSliceWalletServiceAccountSignature = ({
   signature
 }: {
   account: Address
-  limits: GrantRootLimits
+  limits: SliceWalletGrantLimits
   signature?: unknown
 }) => {
   const read = readSliceWalletAccountSignature({ account, signature })
   if (read === null) return null
   try {
-    const root = readGrantRootSignature(read.signature)
-    if (root === null) return null
+    const root = readSliceWalletGrantSignature(read.signature)
+    if (root === null || root.permissionId !== null) return null
     if (read.creation === null)
       return { creation: null, signature: read.signature, signer: root.signer }
     if (read.creation.index !== 0n) return null
