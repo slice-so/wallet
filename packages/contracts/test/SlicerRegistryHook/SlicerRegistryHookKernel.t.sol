@@ -72,7 +72,8 @@ contract MockSlicer {
 /// @dev SlicerRegistryHook on Kernel v4 as a store-management permission's scoped hook, with the modules the
 ///      wallet SDK installs around it: ScopedCallPolicy rules that let `release` and `_addCurrencies` reach any
 ///      target (the zero address), as the SDK writes them, and CosignedSessionSigner, the 2-of-2 of the key's
-///      P-256 session key and Slice's ECDSA co-signer. The hook called directly is in SlicerRegistryHook.t.sol.
+///      leanSPHINCS session key (an ERC-7913 signer) and Slice's ECDSA co-signer. The hook called directly is in
+///      SlicerRegistryHook.t.sol.
 contract SlicerRegistryHookKernelTest is WeightedOwnersFixture {
     address private constant SLICE_CORE = 0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9;
     /// @dev The account's second store-management permission, with its own session key.
