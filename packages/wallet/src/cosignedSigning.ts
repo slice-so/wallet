@@ -72,7 +72,12 @@ export const createSliceWalletCosignedSigner = ({
   validateCheckoutCalls?: SliceWalletSignerFrameControllerOptions["validateCheckoutCalls"]
 }): SliceWalletCosignedSigner => {
   const sign = (message: Uint8Array) =>
-    signSliceWalletSessionKey({ leanSphincs, message, privateKey })
+    signSliceWalletSessionKey({
+      leanSphincs,
+      message,
+      privateKey,
+      signer: session.publicKey
+    })
   return {
     async signManagementOperation({ userOperation, validUntil }) {
       if (session.grantKind !== "management")

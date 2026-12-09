@@ -158,17 +158,28 @@ export const generateSliceWalletSessionKey = async (
 /**
  * The key's signature of the keccak-256 of `message`: a proof's message, or
  * a proposal's encoding (`encodeSliceWalletSessionProposal`), whose hash the
- * contract checks.
+ * contract checks. It signs under the verifier the key's signer names, and
+ * throws for a private key that doesn't hold the signer's key.
  */
 export const signSliceWalletSessionKey = async ({
   leanSphincs: options,
   message,
-  privateKey
+  privateKey,
+  signer
 }: {
   leanSphincs?: SliceWalletLeanSphincsOptions
   message: Uint8Array | string
   privateKey: Uint8Array
-}) => bytesToHex(await leanSphincs.sign(privateKey, message, options))
+  /** The key's signer (its `publicKey`), naming its verifier. */
+  signer: Hex
+}) => {
+  const { publicKey, verifier } = readSigner(signer)
+  if (bytesToHex(privateKey.subarray(32)) !== publicKey.toLowerCase())
+    throw new Error("The private key doesn't hold the signer's key.")
+  return bytesToHex(
+    await leanSphincs.sign(privateKey, message, { ...options, verifier })
+  )
+}
 
 /**
  * Whether `signature` is the signer's leanSPHINCS signature of the 32-byte

@@ -313,9 +313,18 @@ export const attachSliceWalletSignerFrame = ({
     origin === normalizedTrustedCheckoutOrigin
   /** A stored key's proof of `message`: its leanSPHINCS signature of its keccak-256. */
   const signProof = (
-    privateKey: SliceWalletStoredSession["privateKey"],
+    {
+      privateKey,
+      session
+    }: Pick<SliceWalletStoredSession, "privateKey" | "session">,
     message: Uint8Array
-  ) => signSliceWalletSessionKey({ leanSphincs, message, privateKey })
+  ) =>
+    signSliceWalletSessionKey({
+      leanSphincs,
+      message,
+      privateKey,
+      signer: session.publicKey
+    })
   const assertCheckoutParent = (
     origin: string,
     grantKind: SliceWalletFrameSessionKey["grantKind"]
@@ -586,7 +595,7 @@ export const attachSliceWalletSignerFrame = ({
       if (stored === undefined || stored === null)
         throw new Error("This app holds no such wallet permission.")
       const signature = await signProof(
-        stored.privateKey,
+        stored,
         hexToBytes(
           getSliceWalletGrantRevocationProofMessage({
             account: stored.session.account,
@@ -617,7 +626,7 @@ export const attachSliceWalletSignerFrame = ({
         scopes: request.params.scopes,
         session: stored.session
       })
-      return signProof(stored.privateKey, stringToBytes(message))
+      return signProof(stored, stringToBytes(message))
     }
     const stored =
       request.method === "signSessionRequest" &&
@@ -662,7 +671,7 @@ export const attachSliceWalletSignerFrame = ({
         throw new Error("Session request expiration is invalid.")
       }
       return signProof(
-        stored.privateKey,
+        stored,
         hexToBytes(
           hashSliceWalletSessionRequest({
             action: request.params.action,
@@ -680,7 +689,7 @@ export const attachSliceWalletSignerFrame = ({
         decodeCalls: decodeScopedCalls,
         now: now(),
         session: stored.session,
-        sign: (message) => signProof(stored.privateKey, message),
+        sign: (message) => signProof(stored, message),
         userOperation: request.params.userOperation
       })
       return {
@@ -903,7 +912,7 @@ export const attachSliceWalletSignerFrame = ({
           }
           response = {
             signature: await signProof(
-              session.privateKey,
+              session,
               hexToBytes(
                 hashSliceWalletAppPermissionRegistrationFields({
                   accountAddress: parsedSession.account,
@@ -952,7 +961,7 @@ export const attachSliceWalletSignerFrame = ({
         })
         response = {
           signature: await signProof(
-            session.privateKey,
+            session,
             stringToBytes(executionGrantText)
           ),
           type: "slice-wallet:bridge-grant-proof",

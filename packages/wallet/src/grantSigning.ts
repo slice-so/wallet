@@ -299,6 +299,7 @@ export const signSliceWalletGrant = async ({
   if (read === null) throw new Error("Kernel's typed data tail is invalid.")
   const approval = await signSliceWalletSessionKey({
     ...(leanSphincs === undefined ? {} : { leanSphincs }),
+    signer,
     message: hexToBytes(
       encodeSliceWalletTypedData({
         domain: getSliceWalletWeightedDomain({

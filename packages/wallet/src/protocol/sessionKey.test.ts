@@ -3,6 +3,7 @@ import {
   type Address,
   bytesToHex,
   concat,
+  getAddress,
   type Hex,
   hexToBytes,
   keccak256,
@@ -12,8 +13,13 @@ import {
   stringToBytes,
   toHex
 } from "viem"
+import {
+  resolveSliceWalletDeploymentProfile,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+} from "./kernel/deploymentProfiles"
 import { sliceWalletLeanSphincsSignatureBytes } from "./leanSphincs"
 import { createSliceWalletLeanSphincsSigner } from "./leanSphincsSigner"
+import { leanSphincs } from "./leanSphincsUtils"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
 import {
   encodeSliceWalletSessionProposal,
@@ -99,7 +105,8 @@ describe("a co-signed key's signatures", () => {
     const message = "slice.wallet-execution.grant"
     const signature = await signSliceWalletSessionKey({
       message,
-      privateKey: key.privateKey
+      privateKey: key.privateKey,
+      signer: key.publicKey
     })
     expect(size(signature)).toBe(sliceWalletLeanSphincsSignatureBytes)
     for (const proven of [message, stringToBytes(message)])
@@ -132,7 +139,8 @@ describe("a co-signed key's signatures", () => {
     expect(keccak256(encoded)).toBe(hash)
     const signature = await signSliceWalletSessionKey({
       message: hexToBytes(encoded),
-      privateKey: key.privateKey
+      privateKey: key.privateKey,
+      signer: key.publicKey
     })
     expect(
       verifySliceWalletSessionSignature({
@@ -185,7 +193,8 @@ describe("a co-signed key's signatures", () => {
     const signature = await signSliceWalletSessionKey({
       leanSphincs: { runner },
       message: "proof",
-      privateKey: made.privateKey
+      privateKey: made.privateKey,
+      signer: made.publicKey
     })
     expect(calls).toEqual(["publicKey", "sign"])
     // The runner is given the message's keccak-256.
@@ -272,6 +281,56 @@ describe("a session key's verifier", () => {
     ).toBe(160_000n)
   })
 
+  test("is the one its key signs under, the one its signer names", async () => {
+    const verifier = getAddress(
+      resolveSliceWalletDeploymentProfile(
+        sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+      ).addresses.leanSphincsVerifier
+    )
+    expect(verifier).not.toBe(sliceWalletOwnerVerifiers.leanSphincs)
+    const own = await createSliceWalletLeanSphincsSigner(
+      await Bun.file(
+        new URL("../../lean-sphincs/signer.wasm", import.meta.url)
+      ).arrayBuffer(),
+      verifier
+    )
+    const asked: Address[] = []
+    const runner: SliceWalletLeanSphincsRunner = {
+      publicKey: async (seed) => own.publicKey(seed),
+      sign: async ({ verifier: named, ...input }) => {
+        asked.push(named)
+        return own.sign(input)
+      }
+    }
+    const made = await leanSphincs.generateKey({ verifier })
+    const signer = encodeSliceWalletSessionSigner(
+      bytesToHex(made.publicKey),
+      verifier
+    )
+    const signature = await signSliceWalletSessionKey({
+      leanSphincs: { runner },
+      message: "proof",
+      privateKey: made.privateKey,
+      signer
+    })
+    expect(asked).toEqual([verifier])
+    await expect(
+      verifySliceWalletSessionKeyProof({
+        message: "proof",
+        publicKey: signer,
+        signature
+      })
+    ).resolves.toBe(true)
+    // A private key that doesn't hold the signer's key signs nothing for it.
+    await expect(
+      signSliceWalletSessionKey({
+        message: "proof",
+        privateKey: key.privateKey,
+        signer
+      })
+    ).rejects.toThrow("doesn't hold the signer's key")
+  })
+
   test("is one Slice knows, or nothing is made under it", async () => {
     const unknown = `0x${"99".repeat(20)}` as Address
     for (const make of [
@@ -284,7 +343,8 @@ describe("a session key's verifier", () => {
     const message = "slice.wallet-execution.grant"
     const signature = await signSliceWalletSessionKey({
       message,
-      privateKey: key.privateKey
+      privateKey: key.privateKey,
+      signer: key.publicKey
     })
     expect(
       await verifySliceWalletSessionKeyProof({

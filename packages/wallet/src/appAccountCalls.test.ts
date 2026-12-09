@@ -62,7 +62,8 @@ const sessionKey = async () => {
     sign: (message: Hex) =>
       signSliceWalletSessionKey({
         message: hexToBytes(message),
-        privateKey: key.privateKey
+        privateKey: key.privateKey,
+        signer: key.publicKey
       }),
     signer: key.publicKey
   }
@@ -79,7 +80,8 @@ const cosignedKey = async () => {
     sign: (message: Hex) =>
       signSliceWalletSessionKey({
         message: hexToBytes(message),
-        privateKey: key.privateKey
+        privateKey: key.privateKey,
+        signer: key.publicKey
       }),
     signer: key.publicKey
   }

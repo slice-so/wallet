@@ -36,7 +36,8 @@ describe("connection-owned execution keys", () => {
         publicKey: hosted.publicKey,
         signature: await signSliceWalletSessionKey({
           message,
-          privateKey: imported
+          privateKey: imported,
+          signer: hosted.publicKey
         })
       })
     ).toBe(true)
@@ -70,7 +71,8 @@ describe("connection-owned execution keys", () => {
     })
     const signature = await signSliceWalletSessionKey({
       message: first.message,
-      privateKey: key.privateKey
+      privateKey: key.privateKey,
+      signer: key.publicKey
     })
     expect(
       await verifySliceWalletSessionKeyProof({

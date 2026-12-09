@@ -227,6 +227,7 @@ describe("the revocation the provider sends", () => {
       const callData = keccak256(toHex("the operation's call data"))
       const signature = await signSliceWalletSessionKey({
         privateKey,
+        signer: session.publicKey,
         message: hexToBytes(
           getSliceWalletGrantRevocationProofMessage({
             account,

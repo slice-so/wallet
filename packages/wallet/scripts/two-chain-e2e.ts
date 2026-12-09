@@ -271,7 +271,8 @@ const results = await Promise.all(
             sign: (message) =>
               signSliceWalletSessionKey({
                 message,
-                privateKey: sessionKey.privateKey
+                privateKey: sessionKey.privateKey,
+                signer: sessionKey.publicKey
               }),
             userOperation: request.params.userOperation
           })
@@ -413,7 +414,8 @@ const results = await Promise.all(
             signerSignature: encodeSliceWalletKeyApproval({
               signature: await signSliceWalletSessionKey({
                 message: hexToBytes(weightedMessage),
-                privateKey: sessionKey.privateKey
+                privateKey: sessionKey.privateKey,
+                signer: sessionKey.publicKey
               }),
               signer: session.publicKey
             })

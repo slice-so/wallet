@@ -452,6 +452,7 @@ const authorizeLikeSliceId = async ({
   // The signer frame's `slice-wallet:bridge-sign-grant` (frame/controller.ts).
   const signerProof = await signSliceWalletSessionKey({
     privateKey: frame.keyPair.privateKey,
+    signer: frame.keyPair.publicKey,
     message: stringToBytes(
       formatSliceWalletExecutionGrantMessage({
         appOrigin: shopOrigin,

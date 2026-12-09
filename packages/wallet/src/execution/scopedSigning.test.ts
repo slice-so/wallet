@@ -93,7 +93,11 @@ const operation: SliceWalletUnsignedUserOperation = {
   maxPriorityFeePerGas: 1n
 }
 const sign = (message: Uint8Array) =>
-  signSliceWalletSessionKey({ message, privateKey: key.privateKey })
+  signSliceWalletSessionKey({
+    message,
+    privateKey: key.privateKey,
+    signer: key.publicKey
+  })
 /** The operation's WeightedSigner approval, as the grant's key signs it. */
 const approval = (userOperationHash: Hex) => ({
   binding: keccak256(encodeSliceWalletAppGrantSignerData(session.publicKey)),

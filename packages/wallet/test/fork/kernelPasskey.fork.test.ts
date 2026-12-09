@@ -963,7 +963,8 @@ runForkTests("KernelUUPS v4 Base fork", () => {
           const proposalHash = hashSliceWalletSessionProposal(proposal)
           const signature = await signSliceWalletSessionKey({
             message: hexToBytes(encodeSliceWalletSessionProposal(proposal)),
-            privateKey: sessionKey.privateKey
+            privateKey: sessionKey.privateKey,
+            signer: sessionKey.publicKey
           })
           return {
             proofSignature: signature,
@@ -1154,7 +1155,8 @@ runForkTests("KernelUUPS v4 Base fork", () => {
             sign: (message) =>
               signSliceWalletSessionKey({
                 message,
-                privateKey: sessionKey.privateKey
+                privateKey: sessionKey.privateKey,
+                signer: sessionKey.publicKey
               }),
             userOperation: request.params.userOperation
           })
@@ -1552,7 +1554,8 @@ runForkTests("KernelUUPS v4 Base fork", () => {
         proposalHash: hashSliceWalletSessionProposal(proposal),
         signature: await signSliceWalletSessionKey({
           message: hexToBytes(encodeSliceWalletSessionProposal(proposal)),
-          privateKey: sessionKey.privateKey
+          privateKey: sessionKey.privateKey,
+          signer: sessionKey.publicKey
         })
       }
     }
