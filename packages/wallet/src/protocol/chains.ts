@@ -155,6 +155,9 @@ const canonicalContracts = {
   },
   compositeKeyVerifier: {
     address: "0xDFe90F3f030a9DD289DfdbE4a7431B7b56313E3E"
+  },
+  leanSphincsRehearsalVerifier: {
+    address: "0x02aFF1dC682Bc36f6d2BC6A8Af2D69Fe30d03cF3"
   }
 } as const
 const deployments = [
@@ -282,7 +285,8 @@ const deployments = [
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
       compositeKeyVerifier:
-        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+      leanSphincsRehearsalVerifier: null
     }
   },
   {
@@ -409,7 +413,8 @@ const deployments = [
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
       compositeKeyVerifier:
-        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+      leanSphincsRehearsalVerifier: null
     }
   },
   {
@@ -538,7 +543,8 @@ const deployments = [
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
       compositeKeyVerifier:
-        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+      leanSphincsRehearsalVerifier: null
     }
   },
   {
@@ -666,7 +672,8 @@ const deployments = [
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
       leanSphincsVerifier: null,
       compositeKeyVerifier:
-        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+      leanSphincsRehearsalVerifier: null
     }
   }
 ] as const
@@ -803,6 +810,10 @@ const buildContracts = (
     compositeKeyVerifier: {
       ...canonicalContracts.compositeKeyVerifier,
       runtimeCodeHash: runtimeCodeHashes.compositeKeyVerifier ?? null
+    },
+    leanSphincsRehearsalVerifier: {
+      ...canonicalContracts.leanSphincsRehearsalVerifier,
+      runtimeCodeHash: runtimeCodeHashes.leanSphincsRehearsalVerifier ?? null
     }
   }) satisfies SliceWalletContractDeployments
 

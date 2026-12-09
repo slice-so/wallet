@@ -21,6 +21,7 @@ import {P256KeyVerifier} from "../src/verifiers/P256KeyVerifier.sol";
 import {CompositeKeyVerifier} from "../src/verifiers/CompositeKeyVerifier.sol";
 import {Staker} from "../src/Staker.sol";
 import {SliceStakerDeployment} from "./DeploySliceStaker.s.sol";
+import {OutsideVerifierDeployment} from "./DeployOutsideVerifiers.s.sol";
 import {LeanSphincsVerifier} from "../src/verifiers/LeanSphincsVerifier.sol";
 
 abstract contract SeedHelpers is Script {
@@ -49,8 +50,9 @@ abstract contract SeedHelpers is Script {
 /// Base.
 /// Slice's Staker (the vendored src/Staker.sol) is deployed with Anvil's first
 /// account as its owner, which approves KernelFactory and stakes, as on a
-/// public chain.
-contract SeedKernelScript is SeedHelpers, SliceStakerDeployment {
+/// public chain. Every verifier of deployments/outside-verifiers.json is
+/// deployed from its bytecode there, development-only stand-ins included.
+contract SeedKernelScript is SeedHelpers, SliceStakerDeployment, OutsideVerifierDeployment {
     address private constant ENTRY_POINT_SENDER_CREATOR = 0x0A630a99Df908A81115A3022927Be82f9299987e;
     address private constant MULTICALL3 = 0xcA11bde05977b3631167028862bE2a173976CA11;
     address private constant KERNEL_IMPLEMENTATION = 0xC73f4209424B0c9D0b0BA9e6B8cd82c48818af07;
@@ -146,6 +148,11 @@ contract SeedKernelScript is SeedHelpers, SliceStakerDeployment {
 
         // The weighted-owner modules and their keys' verifiers, at the addresses the deployment command gives them.
         _deployLocalContract("leansphincs.verifier", type(LeanSphincsVerifier).creationCode);
+        string memory outsideVerifiers = vm.readFile(OUTSIDE_VERIFIERS);
+        uint256 outsideVerifierCount = _outsideVerifierCount(outsideVerifiers);
+        for (uint256 i; i < outsideVerifierCount; i++) {
+            _deployOutsideVerifier(outsideVerifiers, i);
+        }
         _deployLocalContract("slice.kernel.weighted-validator.v1", type(WeightedValidator).creationCode);
         _deployLocalContract("slice.kernel.weighted-signer.v1", type(WeightedSigner).creationCode);
         _deployLocalContract("slice.kernel.domain-signature-policy.v1", type(DomainSignaturePolicy).creationCode);

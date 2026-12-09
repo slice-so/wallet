@@ -41,6 +41,11 @@ export type SliceWalletContractDeployments = {
   readonly kernelFactory: SliceWalletContractDeployment
   /** The leanSPHINCS verifier owners sign under, LeanSphincsVerifier. */
   readonly leanSphincsVerifier: SliceWalletContractDeployment
+  /**
+   * The testnet leanSPHINCS verifier again, deployed from bytecode on
+   * development chains alone, where it stands in for the Foundation's.
+   */
+  readonly leanSphincsRehearsalVerifier: SliceWalletContractDeployment
   readonly kernelImmutableEcdsa: SliceWalletContractDeployment
   readonly kernelImplementation: SliceWalletContractDeployment & {
     readonly version: "0.4.0"

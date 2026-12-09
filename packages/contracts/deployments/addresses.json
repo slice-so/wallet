@@ -99,6 +99,9 @@
     },
     "compositeKeyVerifier": {
       "address": "0xDFe90F3f030a9DD289DfdbE4a7431B7b56313E3E"
+    },
+    "leanSphincsRehearsalVerifier": {
+      "address": "0x02aFF1dC682Bc36f6d2BC6A8Af2D69Fe30d03cF3"
     }
   },
   "chains": {
@@ -133,7 +136,8 @@
         "grantSignaturePolicy": "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsVerifier": null,
-        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+        "leanSphincsRehearsalVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 26445924,
@@ -228,7 +232,8 @@
         "grantSignaturePolicy": "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsVerifier": null,
-        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+        "leanSphincsRehearsalVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 159727194,
@@ -323,7 +328,8 @@
         "grantSignaturePolicy": "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsVerifier": null,
-        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+        "leanSphincsRehearsalVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 59314172,
@@ -422,7 +428,8 @@
         "grantSignaturePolicy": "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsVerifier": null,
-        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985"
+        "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
+        "leanSphincsRehearsalVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 525487131,
