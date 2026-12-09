@@ -24,15 +24,14 @@ import {
 import { getCode, readContract } from "viem/actions"
 import { assertSliceWalletAccountIndex } from "./accountIndex"
 import { getSliceWalletChainPolicy } from "./chains"
-import {
-  sliceWalletKernelAddresses,
-  sliceWalletSimulationMulticall
-} from "./constants"
+import { sliceWalletSimulationMulticall } from "./constants"
 import { assertSliceWalletFactoryArgs } from "./factoryValidation"
 import { kernelRootAbi } from "./kernel/abi"
 import { kernelValidationType } from "./kernel/constants"
-import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
-import { predictKernelAddress } from "./kernel/factory"
+import {
+  resolveSliceWalletDeploymentProfile,
+  sliceWalletRootValidators
+} from "./kernel/deploymentProfiles"
 import { getKernelValidatorValidationId } from "./kernel/permissionState"
 import {
   getKernelTypedDataSignHash,
@@ -75,22 +74,23 @@ const assertRootCredentialShape = (
 }
 
 /**
- * The install hash under which `credential` is an owner of `account`'s root
- * on `chainId`, or it throws: what every approval it signs for the account
- * binds. An account without code is held by the owners its factory data
- * installs, which must include the credential and derive the account: its
- * creation, under the creation salt (`assertSliceWalletFactoryArgs` takes
- * no other). A deployed account's is the install hash WeightedValidator
- * keeps, while the credential is an owner whose weight alone reaches the
- * root's threshold: one approval of its own (both of its keys) is the
- * root's.
+ * The root validator and install hash under which `credential` is an owner
+ * of `account`'s root on `chainId`, or it throws: what every approval it
+ * signs for the account binds. An account without code is held by the
+ * owners its factory data installs, which must include the credential and
+ * derive the account: its creation, under the creation salt
+ * (`assertSliceWalletFactoryArgs` takes no other), at the root its
+ * creation's profile installs. A deployed account's is the root Kernel
+ * names and the install hash it keeps, while the credential is an owner
+ * whose weight alone reaches the root's threshold: one approval of its own
+ * (both of its keys) is the root's.
  *
  * With `readIndexedRoot`, Slice's index answers whether the account is
  * deployed and which owners sign for it alone, in one query, while it is current, its negatives
- * included; the chain then answers only the install hash, which the index
- * doesn't hold. Without it, or where it can't answer, the chain is read: the
- * account's code, then the root, the install hash, the threshold and the
- * credential's owner slot in one call.
+ * included; the chain then answers only the root and its install hash,
+ * which the index doesn't hold. Without it, or where it can't answer, the
+ * chain is read: the account's code, then the root, the install hash, the
+ * threshold and the credential's owner slot in one call.
  */
 export const assertSliceWalletRootCredentialControlsAccount = async ({
   account,
@@ -110,7 +110,7 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
   client: BuildSliceWalletPermissionEnableTypedDataParameters["client"]
   credential: SliceWalletRegisteredRootCredential
   readIndexedRoot?: SliceWalletIndexedRootReader
-}): Promise<Hex> => {
+}): Promise<{ installHash: Hex; validator: Address }> => {
   const indexed =
     readIndexedRoot === undefined
       ? null
@@ -126,7 +126,9 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
         "Undeployed wallet root verification requires factory data."
       )
     }
+    // The creation's profile is the one whose creation derives the account.
     const factoryCredential = await assertSliceWalletFactoryArgs({
+      account,
       chainId,
       client,
       factory: accountFactory,
@@ -142,25 +144,12 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
     ) {
       throw new Error("Wallet factory data does not contain the claimed root.")
     }
-    if (
-      !isAddressEqual(
-        predictKernelAddress({
-          factory: accountFactory,
-          implementation: resolveSliceWalletDeployment({
-            chainId,
-            factoryVersion: factoryCredential.factoryVersion
-          }).implementation,
-          nonce: BigInt(accountIndex),
-          packages: factoryCredential.packages
-        }),
-        account
-      )
-    ) {
-      throw new Error(
-        "Wallet factory data does not derive the claimed account."
-      )
+    return {
+      installHash: factoryCredential.rootInstallHash,
+      validator: resolveSliceWalletDeploymentProfile(
+        factoryCredential.factoryVersion
+      ).addresses.rootValidator
     }
-    return factoryCredential.rootInstallHash
   }
 
   assertRootCredentialShape(credential)
@@ -176,19 +165,27 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
     client,
     owners: indexed === null ? [owner] : []
   })
-  if (root.installHash === null || (indexed === null && !owned(root.signers)))
+  if (
+    root.installHash === null ||
+    root.validator === null ||
+    (indexed === null && !owned(root.signers))
+  )
     throw new Error("The claimed credential is not an owner of the wallet.")
-  return root.installHash
+  return { installHash: root.installHash, validator: root.validator }
 }
 
 /**
  * A deployed account's root on `chainId`, in one call (Multicall3's
- * `aggregate3`): Kernel's root validation, WeightedValidator's install hash
- * and which of `owners` (owner ids, `getSliceWalletOwnerId`) hold weight,
- * and which of those sign for the account alone, their weight reaching the
- * threshold. Owners hold the root only while Kernel's root is
- * WeightedValidator: otherwise, where nothing is installed and where the
- * account has no code, the install hash is null and no owner is held. It
+ * `aggregate3`): Kernel's root validation (`validator`, the root the
+ * account holds, whichever released profile installed it), its install
+ * hash and which of `owners` (owner ids, `getSliceWalletOwnerId`) hold
+ * weight, and which of those sign for the account alone, their weight
+ * reaching the threshold. The call reads every released root validator
+ * (`sliceWalletRootValidators`) and keeps the one Kernel names, so an
+ * account is never assumed to hold the current profile's. Owners hold the
+ * root only while Kernel's root is a released WeightedValidator:
+ * otherwise, where nothing is installed and where the account has no code,
+ * the install hash and the validator are null and no owner is held. It
  * throws where any view fails.
  */
 export const readSliceWalletRoot = async ({
@@ -201,84 +198,96 @@ export const readSliceWalletRoot = async ({
   chainId: number
   client: BuildSliceWalletPermissionEnableTypedDataParameters["client"]
   owners: readonly Address[]
-}) => {
-  const { weightedValidator } = sliceWalletKernelAddresses
+}): Promise<{
+  installHash: Hex | null
+  owners: Address[]
+  signers: Address[]
+  validator: Address | null
+}> => {
   // The registry's client names no chain: the manifest names the chain's
   // Multicall3.
   const multicallAddress =
     getSliceWalletChainPolicy(chainId).chain.contracts?.multicall3?.address ??
     sliceWalletSimulationMulticall
-  const [root, installHash, ...reads] = await readContract(client, {
+  const call = (target: Address, callData: Hex) => ({
+    allowFailure: false,
+    callData,
+    target
+  })
+  // Each root's views, in one order: the install hash, the threshold where
+  // owners are asked about (it only matters for them), then each owner.
+  const rootReads = (validator: Address) => [
+    call(
+      validator,
+      encodeFunctionData({
+        abi: weightedValidatorAbi,
+        args: [account],
+        functionName: "installHash"
+      })
+    ),
+    ...(owners.length === 0
+      ? []
+      : [
+          call(
+            validator,
+            encodeFunctionData({
+              abi: weightedValidatorAbi,
+              args: [account],
+              functionName: "weightedStorage"
+            })
+          )
+        ]),
+    ...owners.map((owner) =>
+      call(
+        validator,
+        encodeFunctionData({
+          abi: weightedValidatorAbi,
+          args: [owner, account],
+          functionName: "owners"
+        })
+      )
+    )
+  ]
+  const [root, ...reads] = await readContract(client, {
     abi: multicall3Abi,
     address: multicallAddress,
     args: [
       [
-        {
-          allowFailure: false,
-          callData: encodeFunctionData({
-            abi: kernelRootAbi,
-            functionName: "root"
-          }),
-          target: account
-        },
-        {
-          allowFailure: false,
-          callData: encodeFunctionData({
-            abi: weightedValidatorAbi,
-            args: [account],
-            functionName: "installHash"
-          }),
-          target: weightedValidator
-        },
-        // The threshold only matters for the owners asked about.
-        ...(owners.length === 0
-          ? []
-          : [
-              {
-                allowFailure: false,
-                callData: encodeFunctionData({
-                  abi: weightedValidatorAbi,
-                  args: [account],
-                  functionName: "weightedStorage"
-                }),
-                target: weightedValidator
-              }
-            ]),
-        ...owners.map((owner) => ({
-          allowFailure: false,
-          callData: encodeFunctionData({
-            abi: weightedValidatorAbi,
-            args: [owner, account],
-            functionName: "owners"
-          }),
-          target: weightedValidator
-        }))
+        call(
+          account,
+          encodeFunctionData({ abi: kernelRootAbi, functionName: "root" })
+        ),
+        ...sliceWalletRootValidators.flatMap(rootReads)
       ]
     ],
     functionName: "aggregate3"
   })
-  if (root === undefined || installHash === undefined)
+  const none = { installHash: null, owners: [], signers: [], validator: null }
+  if (root === undefined)
     throw new Error("The chain didn't answer the root's reads.")
   // An account without code answers nothing.
-  if (root.returnData === "0x")
-    return { installHash: null, owners: [], signers: [] }
+  if (root.returnData === "0x") return none
   const kernelRoot = decodeFunctionResult({
     abi: kernelRootAbi,
     data: root.returnData,
     functionName: "root"
-  })
+  }).toLowerCase()
+  const held = sliceWalletRootValidators.findIndex(
+    (validator) => getKernelValidatorValidationId(validator) === kernelRoot
+  )
+  const validator = sliceWalletRootValidators[held]
+  if (validator === undefined) return none
+  const width = rootReads(validator).length
+  const [installHash, ...rest] = reads.slice(held * width, (held + 1) * width)
+  if (installHash === undefined)
+    throw new Error("The chain didn't answer the root's reads.")
   const hash = decodeFunctionResult({
     abi: weightedValidatorAbi,
     data: installHash.returnData,
     functionName: "installHash"
   })
-  if (
-    kernelRoot.toLowerCase() !==
-      getKernelValidatorValidationId(weightedValidator) ||
-    hash === zeroHash
-  )
-    return { installHash: null, owners: [], signers: [] }
-  const [storage, ...slots] = reads
+  if (hash === zeroHash) return none
+  const [storage, ...slots] = owners.length === 0 ? [] : rest
   const threshold =
     storage === undefined
       ? 0
@@ -304,7 +313,8 @@ export const readSliceWalletRoot = async ({
     // theirs is the root's.
     signers: owners.filter(
       (_, index) => threshold > 0 && (weights[index] ?? 0) >= threshold
-    )
+    ),
+    validator
   }
 }
 
@@ -409,7 +419,8 @@ export const verifySliceWalletRootSignature = ({
   idOrigin,
   installHash,
   publicKey,
-  signature
+  signature,
+  validator
 }: {
   account: Address
   chainId: number
@@ -422,10 +433,16 @@ export const verifySliceWalletRootSignature = ({
   publicKey: Hex
   /** The account's own signature, out of any ERC-6492 wrapper. */
   signature: Hex
+  /**
+   * The root validator the approval was signed under: the account's root
+   * (`readSliceWalletRoot`), or its creation's where it has no code.
+   */
+  validator: Address
 }): boolean => {
   try {
     if (
       !isAddress(account) ||
+      !isAddress(validator) ||
       !Number.isSafeInteger(chainId) ||
       chainId <= 0 ||
       !isHexBytes(installHash, 32) ||
@@ -449,7 +466,7 @@ export const verifySliceWalletRootSignature = ({
       hash: getSliceWalletRootMessageApprovalHash({
         hash: getKernelTypedDataSignHash({ account, chainId, ...tail }),
         installHash,
-        validator: sliceWalletKernelAddresses.weightedValidator
+        validator
       }),
       idOrigin,
       publicKey
@@ -624,16 +641,17 @@ export const verifySliceWalletRootAuthorization = async ({
   readIndexedRoot?: SliceWalletIndexedRootReader
   rootCredential: SliceWalletRegisteredRootCredential
 }) => {
-  const installHash = await assertSliceWalletRootCredentialControlsAccount({
-    account,
-    ...(accountFactory === undefined ? {} : { accountFactory }),
-    ...(accountFactoryData === undefined ? {} : { accountFactoryData }),
-    accountIndex,
-    chainId,
-    client,
-    credential: rootCredential,
-    ...(readIndexedRoot === undefined ? {} : { readIndexedRoot })
-  })
+  const { installHash, validator } =
+    await assertSliceWalletRootCredentialControlsAccount({
+      account,
+      ...(accountFactory === undefined ? {} : { accountFactory }),
+      ...(accountFactoryData === undefined ? {} : { accountFactoryData }),
+      accountIndex,
+      chainId,
+      client,
+      credential: rootCredential,
+      ...(readIndexedRoot === undefined ? {} : { readIndexedRoot })
+    })
   return verifySliceWalletRootApproval({
     approval: authorizationSignature,
     hash: getSliceWalletRootApprovalHash({
@@ -641,7 +659,7 @@ export const verifySliceWalletRootAuthorization = async ({
       hash: challenge,
       installHash,
       ...(nonce === undefined ? {} : { nonce }),
-      validator: sliceWalletKernelAddresses.weightedValidator
+      validator
     }),
     idOrigin,
     publicKey: rootCredential.publicKey

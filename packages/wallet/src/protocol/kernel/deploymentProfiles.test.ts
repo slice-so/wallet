@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { withUndeployedSliceFactories } from "../test/undeployedSliceFactories"
 import {
+  getSliceWalletCreationProfiles,
   resolveSliceWalletDeployment,
   resolveSliceWalletDeploymentProfile,
+  resolveSliceWalletRootProfile,
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletDeploymentProfiles,
   sliceWalletKernelV4Ep09R1DeploymentProfileId,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId,
+  sliceWalletRootValidators
 } from "./deploymentProfiles"
 
 describe("Slice Wallet deployment profiles", () => {
@@ -180,5 +183,96 @@ describe("Slice Wallet deployment profiles", () => {
     expect(development.staker).toBe(
       "0x9D5Bf6104639B9B7Ea2a36e244b64C2C2b92a929"
     )
+  })
+})
+
+describe("an account's own profile", () => {
+  const r1 = resolveSliceWalletDeploymentProfile(
+    sliceWalletKernelV4Ep09R1DeploymentProfileId
+  )
+  const rehearsal = resolveSliceWalletDeploymentProfile(
+    sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+  )
+  const ids = (profiles: readonly { id: string }[]) =>
+    profiles.map(({ id }) => id)
+  const stranger = "0x0000000000000000000000000000000000000002"
+
+  test("lists every released root once", () => {
+    expect(sliceWalletRootValidators).toEqual([r1.addresses.rootValidator])
+    expect(Object.isFrozen(sliceWalletRootValidators)).toBe(true)
+  })
+
+  // Profiles that share a root are told apart by what later keys name, so
+  // either answers an account's root and recovery.
+  test("profiles that share a root share its recovery modules", () => {
+    for (const left of sliceWalletDeploymentProfiles)
+      for (const right of sliceWalletDeploymentProfiles)
+        if (left.addresses.rootValidator === right.addresses.rootValidator)
+          for (const module of [
+            "scopedCallPolicy",
+            "timelockPolicy",
+            "weightedSigner"
+          ] as const)
+            expect(left.addresses[module]).toBe(right.addresses[module])
+  })
+
+  test("reads a creation's profiles from its factory and root, the recorded one first", () => {
+    const creation = {
+      factory: r1.addresses.factory,
+      rootValidator: r1.addresses.rootValidator
+    }
+    expect(
+      ids(getSliceWalletCreationProfiles({ chainId: 31337, ...creation }))
+    ).toEqual([r1.id, rehearsal.id])
+    expect(
+      ids(
+        getSliceWalletCreationProfiles({
+          chainId: 31337,
+          factoryVersion: rehearsal.id,
+          ...creation
+        })
+      )
+    ).toEqual([rehearsal.id, r1.id])
+    // A chain that doesn't run the rehearsal answers r1 alone.
+    expect(
+      ids(
+        getSliceWalletCreationProfiles({
+          chainId: 8453,
+          factoryVersion: rehearsal.id,
+          ...creation
+        })
+      )
+    ).toEqual([r1.id])
+    for (const named of [
+      { factory: stranger, rootValidator: r1.addresses.rootValidator },
+      { factory: r1.addresses.factory, rootValidator: stranger }
+    ])
+      expect(
+        getSliceWalletCreationProfiles({ chainId: 31337, ...named })
+      ).toEqual([])
+  })
+
+  test("reads a root's profile from the validator the chain names, the account's own while it is that root's", () => {
+    const rootValidator = r1.addresses.rootValidator
+    expect(
+      resolveSliceWalletRootProfile({ chainId: 31337, rootValidator })?.id
+    ).toBe(r1.id)
+    expect(
+      resolveSliceWalletRootProfile({
+        chainId: 31337,
+        factoryVersion: rehearsal.id,
+        rootValidator
+      })?.id
+    ).toBe(rehearsal.id)
+    expect(
+      resolveSliceWalletRootProfile({
+        chainId: 8453,
+        factoryVersion: rehearsal.id,
+        rootValidator
+      })?.id
+    ).toBe(r1.id)
+    expect(
+      resolveSliceWalletRootProfile({ chainId: 31337, rootValidator: stranger })
+    ).toBeNull()
   })
 })

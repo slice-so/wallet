@@ -292,14 +292,15 @@ export const toSliceWalletPasskeyAssertion = ({
 
 /**
  * A root signer for an owner this code holds (a recovery's, a script's): it
- * reads the root's install hash on the chain, has both keys sign the
- * composite digest of what the root checks
- * (`getSliceWalletOwnerChallenge`) and packs the owner's approval.
- * Where the account has no code, the install hash is its creation's, with
- * this owner as its one owner (pass `rootInstallHash` for any other
- * creation). The account is the request's (the operation's sender, or
- * Kernel's domain for typed data). A Slice ID ceremony needs none: it reads
- * the install hash and wraps Kernel's hash itself.
+ * reads the account's root on the chain (the validator Kernel names and its
+ * install hash), has both keys sign the composite digest of what the root
+ * checks (`getSliceWalletOwnerChallenge`) and packs the owner's approval.
+ * Where the account has no code, the root is its creation's (the root
+ * `factoryVersion`, the creation's profile, installs), with this owner as
+ * its one owner (pass `rootInstallHash` for any other creation). The
+ * account is the request's (the operation's sender, or Kernel's domain for
+ * typed data). A Slice ID ceremony needs none: it reads the root and wraps
+ * Kernel's hash itself.
  */
 export const createSliceWalletLocalRootSigner =
   ({
@@ -308,15 +309,22 @@ export const createSliceWalletLocalRootSigner =
     factoryVersion,
     publicKey,
     rootInstallHash,
+    rootValidator,
     sign
   }: {
     chainId: number
     client: SliceWalletPublicClient
+    /** The account's creation's profile. */
     factoryVersion?: string
     /** The owner's key. */
     publicKey: Hex
     /** The root's install hash, when known: no read then. */
     rootInstallHash?: Hex
+    /**
+     * The validator `rootInstallHash` is held at, where it isn't the
+     * creation's root.
+     */
+    rootValidator?: Address
     sign: SliceWalletOwnerSigner
   }): SliceWalletRootSigner =>
   async (hash, purpose, request) => {
@@ -330,11 +338,16 @@ export const createSliceWalletLocalRootSigner =
     if (account === undefined) {
       throw new Error("The root request does not name its account.")
     }
-    const deployment = resolveSliceWalletDeployment({ chainId, factoryVersion })
+    // The account's own root where it has code, whichever profile installed
+    // it; its creation's where it has none.
+    const creation = resolveSliceWalletDeployment({ chainId, factoryVersion })
+    const root =
+      rootInstallHash === undefined
+        ? await readSliceWalletRoot({ account, chainId, client, owners: [] })
+        : null
     const installHash =
       rootInstallHash ??
-      (await readSliceWalletRoot({ account, chainId, client, owners: [] }))
-        .installHash ??
+      root?.installHash ??
       getSliceWalletRootInstallHash({
         owners: [{ publicKey }],
         salt: sliceWalletRootCreationSalt
@@ -348,7 +361,7 @@ export const createSliceWalletLocalRootSigner =
         ...(request.purpose === "user_operation"
           ? { nonce: request.userOperation.nonce }
           : {}),
-        validator: deployment.rootValidator
+        validator: rootValidator ?? root?.validator ?? creation.rootValidator
       })
     })
     return encodeSliceWalletRootApproval({

@@ -11,6 +11,7 @@ import {
 } from "viem"
 import { anvil, base } from "viem/chains"
 import { readSliceWalletRoot } from "./protocol/authorization"
+import { sliceWalletKernelAddresses } from "./protocol/constants"
 import { resolveSliceWalletDeployment } from "./protocol/kernel"
 import { sliceWalletLeanSphincsSignatureBytes } from "./protocol/leanSphincs"
 import { getSliceWalletOwnerId } from "./protocol/ownerKey"
@@ -131,7 +132,8 @@ describe("Slice wallet root validator state", () => {
         encodeSliceWalletRootInstallData({ owners: [{ publicKey }], salt })
       ),
       owners: [owner],
-      signers: [owner]
+      signers: [owner],
+      validator: sliceWalletKernelAddresses.weightedValidator
     })
     expect(held.requests).toEqual(["eth_call"])
     // Kernel's root another validation, or no code: no owner, no install.
@@ -146,7 +148,12 @@ describe("Slice wallet root validator state", () => {
           client: createRootChain({ account, state }).client,
           owners: [owner]
         })
-      ).toEqual({ installHash: null, owners: [], signers: [] })
+      ).toEqual({
+        installHash: null,
+        owners: [],
+        signers: [],
+        validator: null
+      })
   })
 
   it("names an owner a signer only while its weight alone reaches the threshold", async () => {

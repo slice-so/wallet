@@ -108,6 +108,102 @@ export const resolveSliceWalletDeploymentProfile = (
 export const resolveSliceWalletDeploymentProfileId = (selector?: string) =>
   resolveSliceWalletDeploymentProfile(selector).id
 
+const isDevelopmentChain = (chainId: number) =>
+  sliceWalletDevelopmentChainIds.includes(
+    chainId as (typeof sliceWalletDevelopmentChainIds)[number]
+  )
+
+/** Whether `chainId` runs `profile`: its EntryPoint and Kernel are the chain's. */
+const isProvisioned = (
+  profile: SliceWalletDeploymentProfile,
+  chainId: number
+) => {
+  const { contracts } = getSliceWalletChainPolicy(chainId)
+  return (
+    contracts[profile.contractKeys.entryPoint].version ===
+      profile.entryPointVersion &&
+    contracts[profile.contractKeys.implementation].version ===
+      profile.kernelVersion &&
+    (profile.developmentOnly !== true || isDevelopmentChain(chainId))
+  )
+}
+
+/**
+ * Every root validator a released profile installs, each once, oldest
+ * first: the roots an account may hold, whichever profile created it.
+ */
+export const sliceWalletRootValidators: readonly Address[] = Object.freeze([
+  ...new Map(
+    sliceWalletDeploymentProfiles.map(({ addresses: { rootValidator } }) => [
+      rootValidator.toLowerCase(),
+      rootValidator
+    ])
+  ).values()
+])
+
+/**
+ * The released profiles `chainId` runs that `matches`, the one recorded for
+ * the account (`factoryVersion`) first, then oldest first.
+ */
+const profilesFor = (
+  chainId: number,
+  factoryVersion: string | undefined,
+  matches: (profile: SliceWalletDeploymentProfile) => boolean
+) =>
+  sliceWalletDeploymentProfiles
+    .filter((profile) => isProvisioned(profile, chainId) && matches(profile))
+    .sort(
+      (left, right) =>
+        Number(right.id === factoryVersion) - Number(left.id === factoryVersion)
+    )
+
+/**
+ * The profiles an account's creation may be under: those `chainId` runs
+ * whose factory and root validator the creation names. Several may create
+ * alike (they differ only in what later keys and accounts name): the one
+ * recorded for the account (`factoryVersion`) first, then oldest first.
+ * Which of them derives the account's address is the caller's to check.
+ */
+export const getSliceWalletCreationProfiles = ({
+  chainId,
+  factory,
+  factoryVersion,
+  rootValidator
+}: {
+  chainId: number
+  factory: Address
+  factoryVersion?: string
+  rootValidator: Address
+}) =>
+  profilesFor(
+    chainId,
+    factoryVersion,
+    ({ addresses }) =>
+      isAddressEqual(addresses.factory, factory) &&
+      isAddressEqual(addresses.rootValidator, rootValidator)
+  )
+
+/**
+ * The profile of the root an account holds on `chainId`, by the root
+ * validator the chain names (Kernel's `root()`), or its creation's where it
+ * has no code: the account's own profile (`factoryVersion`) while it is
+ * that root's, else the oldest released one `chainId` runs. Profiles that
+ * share a root share its recovery modules, so either answers the root's
+ * owners and recovery alike. Null for a root no released profile installs.
+ */
+export const resolveSliceWalletRootProfile = ({
+  chainId,
+  factoryVersion,
+  rootValidator
+}: {
+  chainId: number
+  factoryVersion?: string
+  rootValidator: Address
+}): SliceWalletDeploymentProfile | null =>
+  profilesFor(chainId, factoryVersion, ({ addresses }) =>
+    isAddressEqual(addresses.rootValidator, rootValidator)
+  )[0] ?? null
+
 export const resolveSliceWalletDeployment = ({
   chainId,
   factoryVersion
@@ -120,16 +216,9 @@ export const resolveSliceWalletDeployment = ({
   const entryPoint = manifest.contracts[profile.contractKeys.entryPoint]
   const erc6492BootstrapFactory =
     manifest.contracts[profile.contractKeys.erc6492BootstrapFactory]
-  const implementation = manifest.contracts[profile.contractKeys.implementation]
   const staker = manifest.contracts[profile.contractKeys.staker]
-  const development = sliceWalletDevelopmentChainIds.includes(
-    chainId as (typeof sliceWalletDevelopmentChainIds)[number]
-  )
-  if (
-    entryPoint.version !== profile.entryPointVersion ||
-    implementation.version !== profile.kernelVersion ||
-    (profile.developmentOnly === true && !development)
-  ) {
+  const development = isDevelopmentChain(chainId)
+  if (!isProvisioned(profile, chainId)) {
     throw new SliceWalletDeploymentProfileError(
       `Slice Wallet deployment profile ${profile.id} is not provisioned on chain ${chainId}.`
     )

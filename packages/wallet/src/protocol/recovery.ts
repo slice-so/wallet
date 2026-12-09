@@ -101,7 +101,7 @@ export const createRecoveryCallPolicy = ({
 } = {}): SliceKernelPolicy => {
   const deployment = resolveSliceWalletDeployment({ chainId, factoryVersion })
   return {
-    address: deployment.manifest.contracts.scopedCallPolicy.address,
+    address: deployment.profile.addresses.scopedCallPolicy,
     data: encodeAbiParameters(
       [recoveryCallPolicyParameter],
       [
@@ -112,7 +112,7 @@ export const createRecoveryCallPolicy = ({
             selector: toFunctionSelector(
               "createProposal(bytes32,bytes,uint256)"
             ),
-            target: deployment.manifest.contracts.timelockPolicy.address,
+            target: deployment.profile.addresses.timelockPolicy,
             valueLimit: 0n
           },
           {
@@ -487,7 +487,7 @@ export const createRecoveryPermission = ({
 }): SliceKernelPermissionData => {
   assertRecoveryGeneration(generation)
   const deployment = resolveSliceWalletDeployment({ chainId, factoryVersion })
-  const signerModule = deployment.manifest.contracts.weightedSigner.address
+  const signerModule = deployment.profile.addresses.weightedSigner
   const policies = [
     createRecoveryCallPolicy({
       chainId,
@@ -495,7 +495,7 @@ export const createRecoveryPermission = ({
     }),
     toSliceTimelockPolicy({
       ...recoveryTimelock,
-      policyAddress: deployment.manifest.contracts.timelockPolicy.address
+      policyAddress: deployment.profile.addresses.timelockPolicy
     })
   ]
   const signerData = encodeSliceWalletRecoveryGuardians(
@@ -591,7 +591,7 @@ export const assertRecoveryPermissionInitConfig = async ({
     signer === undefined ||
     !isAddressEqual(
       signer.module,
-      deployment.manifest.contracts.weightedSigner.address
+      deployment.profile.addresses.weightedSigner
     ) ||
     size(signer.moduleData) <= 32
   ) {

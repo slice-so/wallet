@@ -241,6 +241,7 @@ const createFixture = async () => {
       idOrigin,
       publicKey: credential.publicKey,
       signature,
+      validator: sliceWalletKernelAddresses.weightedValidator,
       ...given
     })
   return {
@@ -281,7 +282,8 @@ describe("a root's typed-data signature, checked with no chain", () => {
         hash: hashTypedData(grant),
         idOrigin,
         publicKey,
-        signature: grantSignature
+        signature: grantSignature,
+        validator: sliceWalletKernelAddresses.weightedValidator
       })
     ).toBe(true)
     // Explicit mode: the types sorted by name, then the contents' name.
@@ -417,7 +419,8 @@ describe("a root's typed-data signature, checked with no chain", () => {
         idOrigin,
         // An owner's key: a passkey's, then a leanSPHINCS key.
         publicKey: `0x04${"11".repeat(64)}${"22".repeat(32)}`,
-        signature: pinned
+        signature: pinned,
+        validator: sliceWalletKernelAddresses.weightedValidator
       })
     ).toBe(false)
   })
@@ -434,7 +437,8 @@ describe("a root's typed-data signature, checked with no chain", () => {
         installHash,
         hash: hashTypedData(permit),
         idOrigin,
-        publicKey
+        publicKey,
+        validator: sliceWalletKernelAddresses.weightedValidator
       }
       const wrapped = await undeployed.signTypedData(permit)
       expect(wrapped.endsWith("6492".repeat(16))).toBe(true)
@@ -470,10 +474,14 @@ describe("a root's typed-data signature, checked with no chain", () => {
     }
   })
 
-  test("refuses another key, account, chain, digest, origin or install hash", async () => {
+  test("refuses another key, account, chain, digest, origin, root or install hash", async () => {
     const { account, createAccount, otherKey, permit, publicKey, verify } =
       await createFixture()
     expect(verify({ publicKey: otherKey.publicKey })).toBe(false)
+    // Approved under one root, it is no approval under another validator.
+    expect(
+      verify({ validator: "0x2222222222222222222222222222222222222222" })
+    ).toBe(false)
     // The same owner under another salt is another install.
     expect(
       verify({

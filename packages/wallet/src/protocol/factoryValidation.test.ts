@@ -15,7 +15,14 @@ import {
   assertSliceWalletFactoryArgs,
   getSliceWalletUserOperationFactoryArgs
 } from "./factoryValidation"
-import { decodeKernelStakerFactoryArgs } from "./kernel/factory"
+import {
+  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+} from "./kernel/deploymentProfiles"
+import {
+  decodeKernelStakerFactoryArgs,
+  predictKernelAddress
+} from "./kernel/factory"
 import { getSliceWalletOwnerId } from "./ownerKey"
 import {
   buildRecoveryPermissionInitConfig,
@@ -113,6 +120,52 @@ describe("Slice Wallet counterfactual factory validation", () => {
       })
       expect(result.initConfig).toEqual([...recovery.initConfig])
     }
+  })
+
+  test("reads the creation's own profile, never assuming the current one", async () => {
+    const factoryData = createFactoryData({ accountIndex: 2 })
+    const account = predictKernelAddress({
+      factory: sliceWalletKernelAddresses.factory,
+      implementation: sliceWalletKernelAddresses.implementation,
+      nonce: 2n,
+      packages: [rootInstall, ...recovery.initConfig]
+    })
+    const read = (given: { account?: Address; factoryVersion?: string }) =>
+      assertSliceWalletFactoryArgs({
+        client,
+        factory: sliceWalletKernelAddresses.factory,
+        factoryData,
+        ...given
+      })
+    // r1 and the rehearsal create alike on the local chain: the one recorded
+    // for the account is taken, and r1, the oldest, where none is.
+    expect((await read({})).factoryVersion).toBe(
+      sliceWalletKernelV4Ep09R1DeploymentProfileId
+    )
+    expect(
+      (
+        await read({
+          account,
+          factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+        })
+      ).factoryVersion
+    ).toBe(sliceWalletKernelV4Ep09RehearsalDeploymentProfileId)
+    // Base runs no rehearsal: the creation is r1's there.
+    expect(
+      (
+        await assertSliceWalletFactoryArgs({
+          account,
+          chainId: 8453,
+          client,
+          factory: sliceWalletKernelAddresses.factory,
+          factoryData,
+          factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+        })
+      ).factoryVersion
+    ).toBe(sliceWalletKernelV4Ep09R1DeploymentProfileId)
+    await expect(
+      read({ account: "0x1111111111111111111111111111111111111111" })
+    ).rejects.toThrow("does not derive the claimed account")
   })
 
   test("accepts a root-only account created without recovery", async () => {
