@@ -13,8 +13,9 @@
  *   the canary account has no code;
  * - `root`: a root operation of the account, where it has code;
  * - `checkout`: a checkout key's first payment, in enable mode: the root's
- *   approval of the key's install, and the key's estimation signature (with
- *   the account's deployment where it has no code).
+ *   approval of the key's install, and the key's stub, whose leanSPHINCS
+ *   session key no account installs (with the account's deployment where it
+ *   has no code).
  * Account changes and recovery stops go through Slice's relayer, which
  * bounds them itself (`sliceWalletRelayLimits`).
  *
@@ -34,7 +35,6 @@
 
 import { parseArgs } from "node:util"
 import { getProductsModuleAddress } from "@slicekit/abi/deployments"
-import { P256, PublicKey } from "ox"
 import {
   type Address,
   createPublicClient,
@@ -56,7 +56,6 @@ import {
 } from "viem/account-abstraction"
 import { getAlchemyRpcUrl } from "../../../scripts/lib/alchemyRpc"
 import { createSliceWalletKernelAccount } from "../src/account"
-import { cosignedSessionDummySignature } from "../src/permissionSigners"
 import {
   getSliceWalletChainManifest,
   sliceWalletDevelopmentChainIds,
@@ -75,9 +74,12 @@ import {
 } from "../src/protocol/kernel/permission"
 import { buildKernelInstallTypedData } from "../src/protocol/kernel/typedData"
 import { encodeSliceWalletOwnerKey } from "../src/protocol/ownerKey"
-import { getSliceWalletP256SignerId } from "../src/protocol/p256Server"
 import { encodeSliceWalletCheckoutPermissionInstallCall } from "../src/protocol/permission"
 import { getWalletPermissionId } from "../src/protocol/policy"
+import {
+  generateSliceWalletSessionKey,
+  getSliceWalletCosignedSessionStubSignature
+} from "../src/protocol/sessionKey"
 import { getSliceWalletRelayOperationSize } from "../src/relay/batch"
 import { sliceWalletRelayLimits } from "../src/relay/limits"
 import {
@@ -100,7 +102,7 @@ installSanitizedScriptFailureHandlers()
 const recipient = "0x0000000000000000000000000000000000008128" satisfies Address
 /**
  * Stands in for Slice's co-signer in the checkout key's install: the key's
- * estimation signature is refused before its co-signature is read.
+ * stub is refused before its co-signature is read.
  */
 const coSignerStandIn =
   "0x000000000000000000000000000000000000c051" satisfies Address
@@ -320,11 +322,7 @@ const checkChain = async (chainId: number) => {
   }
 
   // A checkout key's first payment: Slice Products' approval of a token.
-  const sessionKey = P256.randomPrivateKey()
-  const publicKey = PublicKey.toHex(
-    P256.getPublicKey({ privateKey: sessionKey })
-  )
-  const signerId = getSliceWalletP256SignerId(publicKey)
+  const { publicKey, signerId } = await generateSliceWalletSessionKey()
   const expiresAt = Math.floor(Date.now() / 1000) + 3600
   const policy = createSliceCheckoutPolicyDescriptor({
     account: account.address,
@@ -408,7 +406,7 @@ const checkChain = async (chainId: number) => {
       packages,
       userOperationSignature: encodeKernelPermissionSignature({
         policySignatures: packages.slice(0, -1).map(() => "0x"),
-        signerSignature: cosignedSessionDummySignature
+        signerSignature: getSliceWalletCosignedSessionStubSignature()
       })
     }),
     verificationGasLimit: sliceWalletRelayLimits.operation.verificationGasLimit
