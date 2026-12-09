@@ -21,7 +21,8 @@ export { assertSliceWalletPreparedCheckout } from "./checkoutValidation"
 export { createSliceWalletCosignedSigner } from "./cosignedSigning"
 export {
   classifySliceWalletCredentialRow,
-  classifySliceWalletCredentialRows
+  classifySliceWalletCredentialRows,
+  readSliceWalletKernelRoots
 } from "./credentialClassification"
 export { assertSliceWalletExecutionSafety } from "./executionSafety"
 export { encodeKernelCalls } from "./kernel/execution"

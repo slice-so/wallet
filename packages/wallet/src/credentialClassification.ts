@@ -1,7 +1,9 @@
 import { weightedValidatorAbi } from "@slicekit/abi/wallet"
 import {
+  type Address,
   ContractFunctionExecutionError,
   ContractFunctionZeroDataError,
+  type Hex,
   isAddressEqual
 } from "viem"
 import { getChainId, multicall } from "viem/actions"
@@ -72,6 +74,37 @@ const answeredNothing = (error: Error) =>
   error instanceof ContractFunctionExecutionError &&
   error.functionName === "root" &&
   error.cause instanceof ContractFunctionZeroDataError
+
+/**
+ * The validation each of `accounts`' Kernel names as its root (`root()`), in
+ * lowercase, read in one multicall through `client`, in their order: `false`
+ * where the address has no code, null where the chain didn't answer for it.
+ * It throws where the multicall itself fails.
+ */
+export const readSliceWalletKernelRoots = async ({
+  accounts,
+  client
+}: {
+  accounts: readonly Address[]
+  client: SliceWalletPublicClient
+}): Promise<(Hex | false | null)[]> => {
+  if (accounts.length === 0) return []
+  const results = await getAction(
+    client,
+    multicall,
+    "multicall"
+  )({
+    allowFailure: true,
+    contracts: accounts.map(
+      (address) =>
+        ({ abi: kernelRootAbi, address, functionName: "root" }) as const
+    )
+  })
+  return results.map((result) => {
+    if (result.status === "success") return result.result.toLowerCase() as Hex
+    return answeredNothing(result.error) ? false : null
+  })
+}
 
 /**
  * Each row's status on a chain (`classifySliceWalletCredentialRow`), read

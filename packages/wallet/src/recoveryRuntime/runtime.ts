@@ -36,7 +36,7 @@ import {
 import {
   getKernelEntryPointNonce,
   resolveSliceWalletDeployment,
-  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletCurrentDeploymentProfileId,
   splitKernelNonce
 } from "../protocol/kernel"
 import {
@@ -93,7 +93,11 @@ import type {
   SliceWalletReplayableOperation,
   SliceWalletReplayableUserOperation
 } from "../types/rotation"
-import { connectSliceWalletRecoveryChain } from "./chain"
+import {
+  connectSliceWalletRecoveryChain,
+  pickSliceWalletRecoveryRootProfile,
+  readSliceWalletRecoveryRoots
+} from "./chain"
 import {
   readSliceWalletRecoveryCompletion,
   recordSliceWalletRecoveryCompletion,
@@ -350,7 +354,8 @@ export const createSliceWalletRecoveryRuntime = async ({
 }: CreateSliceWalletRecoveryRuntimeParameters): Promise<SliceWalletRecoveryRuntime> => {
   let account: Address
   let accountIndex: number
-  let factoryVersion: string
+  /** The profile the account's creation names; null where it isn't known. */
+  let creationProfile: string | null
   /** The requester's guardian id: it signs last. */
   let guardianAddress: Address
   /**
@@ -413,11 +418,11 @@ export const createSliceWalletRecoveryRuntime = async ({
       // The account's own number isn't known: only registering the new
       // passkey with Slice ID reads it, and the registry tells it then.
       accountIndex = 0
-      factoryVersion = sliceWalletKernelV4Ep09R1DeploymentProfileId
+      creationProfile = null
       origin = null
     } else {
       accountIndex = assertSliceWalletAccountIndex(source.creation.accountIndex)
-      factoryVersion = resolveSliceWalletDeployment({
+      creationProfile = resolveSliceWalletDeployment({
         chainId: authorizations.chainId,
         factoryVersion: source.creation.factoryVersion
       }).profile.id
@@ -469,7 +474,7 @@ export const createSliceWalletRecoveryRuntime = async ({
       recoveryGuardians: code.recoveryGuardians
     })
     account = resolved.account
-    factoryVersion = resolved.factoryVersion
+    creationProfile = resolved.factoryVersion
     recoveryGuardians = code.recoveryGuardians
     origin = { credential, initConfig: resolved.initConfig }
   }
@@ -512,6 +517,15 @@ export const createSliceWalletRecoveryRuntime = async ({
       walletChainId
     ])
   ]
+  // Without its creation, the account recovers only where it is deployed,
+  // under the profile of the root it holds there. Where no chain shows one,
+  // nothing runs, and the current profile only names what would.
+  const factoryVersion =
+    creationProfile ??
+    pickSliceWalletRecoveryRootProfile(
+      await readSliceWalletRecoveryRoots({ account, chainIds, connect })
+    ) ??
+    sliceWalletCurrentDeploymentProfileId
 
   // What the account's creation installs for these guardians: the first
   // generation of their recovery permission, the same bytes on every chain,

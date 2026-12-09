@@ -3209,11 +3209,16 @@ describe("recovery by a wallet, from the account's address alone", () => {
     // registration is told so, and resolves it.
     const register = mock<SliceWalletRecoveryRegistration>(async () => {})
     await runtime.completeInPlace(register)
+    // Its profile is the root's the chain names: its creation isn't known.
     expect(register.mock.calls[0]?.[0]).toMatchObject({
       account,
       accountIndex: null,
-      chainId: mainnet.id
+      chainId: mainnet.id,
+      factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId
     })
+    expect(runtime.factoryVersion).toBe(
+      sliceWalletKernelV4Ep09R1DeploymentProfileId
+    )
     expect(readSession(storage)).toMatchObject({
       accounts: [{ account, phase: "verified" }],
       guardianAddress: wallet.address,
@@ -3222,6 +3227,39 @@ describe("recovery by a wallet, from the account's address alone", () => {
     expect(readSession(storage)?.credentialIdHash).toBeUndefined()
     for (const { methods } of chains)
       expect(methods).not.toContain("eth_getLogs")
+  })
+
+  it("waits for a chain that doesn't answer when no other shows the account's root", async () => {
+    const aloneGuardians = createSliceWalletRecoveryGuardians({
+      keys: [{ address: wallet.address, kind: "wallet" }],
+      threshold: 1
+    })
+    const account = await predictSliceWalletKernelAccountAddress({
+      chainId: base.id,
+      credential,
+      recoveryGuardians: aloneGuardians
+    })
+    const chains = await createChains({
+      account,
+      creationGuardians: aloneGuardians
+    })
+    const [ethereum] = chains
+    // Base answers that it has no code; Ethereum, which may hold the
+    // account and its root, doesn't answer.
+    ethereum.faults.unreachable = true
+    await expect(
+      createSliceWalletRecoveryRuntime({
+        ...runtimeOptions(chains),
+        source: {
+          account,
+          allowedChainIds: [base.id],
+          kind: "wallet",
+          payer: privateKeyToAccount(payerKey),
+          provider: createWalletProvider().provider,
+          signerAddress: wallet.address
+        }
+      })
+    ).rejects.toThrow("The network could not be reached to read the account.")
   })
 
   it("sets the account up before journaling, so a later visit resumes from the address alone", async () => {

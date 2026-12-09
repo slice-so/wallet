@@ -1,12 +1,30 @@
 import { describe, expect, test } from "bun:test"
-import { custom } from "viem"
+import {
+  type Address,
+  concat,
+  custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  type Hex,
+  isAddressEqual,
+  multicall3Abi
+} from "viem"
 import { privateKeyToAccount } from "viem/accounts"
-import { base } from "viem/chains"
-import { sliceWalletCurrentDeploymentProfileId } from "../protocol/kernel/deploymentProfiles"
+import { base, mainnet } from "viem/chains"
+import { kernelRootAbi } from "../protocol/kernel/abi"
+import {
+  sliceWalletCurrentDeploymentProfileId,
+  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletRootValidators
+} from "../protocol/kernel/deploymentProfiles"
 import { getSliceWalletOwnerId } from "../protocol/ownerKey"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
 import { createRootChain } from "../test/rootChain"
-import { connectSliceWalletRecoveryChain } from "./chain"
+import {
+  connectSliceWalletRecoveryChain,
+  pickSliceWalletRecoveryRootProfile,
+  readSliceWalletRecoveryRoots
+} from "./chain"
 
 const account = "0x1000000000000000000000000000000000000001" as const
 /** The owner's key: a passkey's, then a leanSPHINCS key. */
@@ -46,5 +64,109 @@ describe("a recovery's read of a chain's root", () => {
     const fresh = chainOf(false)
     expect(await fresh.chain.readRoot([owner])).toBeNull()
     expect(fresh.held.requests).toEqual(["eth_call"])
+  })
+})
+
+describe("the profile a recovery without the account's creation runs under", () => {
+  type Held = "none" | "released" | "foreign" | "down"
+  /** Each chain's answer to the account's `root()`, recording each request. */
+  const chainsOf = (held: Readonly<Record<number, Held>>) => {
+    const requests: [number, string][] = []
+    const answer = (target: Address, callData: Hex, state: Held): Hex => {
+      if (
+        !isAddressEqual(target, account) ||
+        decodeFunctionData({ abi: kernelRootAbi, data: callData })
+          .functionName !== "root"
+      )
+        throw new Error("Unexpected call.")
+      // An address without code returns nothing, successfully.
+      if (state === "none") return "0x"
+      return encodeFunctionResult({
+        abi: kernelRootAbi,
+        functionName: "root",
+        result:
+          state === "foreign"
+            ? `0x01${"ab".repeat(20)}`
+            : concat(["0x01", sliceWalletRootValidators[0] as Address])
+      })
+    }
+    const connect = (chainId: number) => ({
+      batchFetch: async () => [],
+      chain: chainId === mainnet.id ? mainnet : base,
+      transport: custom({
+        async request({ method, params }) {
+          requests.push([chainId, method])
+          const state = held[chainId] ?? "down"
+          if (state === "down") throw new Error("The RPC is down.")
+          if (method !== "eth_call")
+            throw new Error(`Unexpected RPC request: ${method}`)
+          const [{ data }] = params as [{ data: Hex }]
+          const { args } = decodeFunctionData({ abi: multicall3Abi, data })
+          return encodeFunctionResult({
+            abi: multicall3Abi,
+            functionName: "aggregate3",
+            result: (
+              args[0] as readonly { callData: Hex; target: Address }[]
+            ).map(({ callData, target }) => ({
+              returnData: answer(target, callData, state),
+              success: true
+            }))
+          })
+        }
+      })
+    })
+    return { connect, requests }
+  }
+  const read = (held: Readonly<Record<number, Held>>) => {
+    const chains = chainsOf(held)
+    const roots = readSliceWalletRecoveryRoots({
+      account,
+      chainIds: [mainnet.id, base.id],
+      connect: chains.connect
+    })
+    return {
+      profile: roots.then(pickSliceWalletRecoveryRootProfile),
+      requests: chains.requests,
+      roots
+    }
+  }
+
+  test("is the released profile of the root a chain names, in one call on each chain", async () => {
+    const found = read({ [mainnet.id]: "none", [base.id]: "released" })
+    expect(await found.roots).toEqual([
+      { deployed: false, profile: null },
+      { deployed: true, profile: sliceWalletKernelV4Ep09R1DeploymentProfileId }
+    ])
+    expect(await found.profile).toBe(
+      sliceWalletKernelV4Ep09R1DeploymentProfileId
+    )
+    expect(found.requests.toSorted(([left], [right]) => left - right)).toEqual([
+      [mainnet.id, "eth_call"],
+      [base.id, "eth_call"]
+    ])
+    // A chain that doesn't answer is passed over where another shows it.
+    expect(
+      await read({ [mainnet.id]: "down", [base.id]: "released" }).profile
+    ).toBe(sliceWalletKernelV4Ep09R1DeploymentProfileId)
+  })
+
+  test("is none where every chain answers and none holds a released root", async () => {
+    const found = read({ [mainnet.id]: "none", [base.id]: "foreign" })
+    expect(await found.roots).toEqual([
+      { deployed: false, profile: null },
+      { deployed: true, profile: null }
+    ])
+    expect(await found.profile).toBeNull()
+  })
+
+  test("waits for a chain that didn't answer where no other shows the account", async () => {
+    const found = read({ [mainnet.id]: "down", [base.id]: "none" })
+    expect(await found.roots).toEqual([
+      null,
+      { deployed: false, profile: null }
+    ])
+    await expect(found.profile).rejects.toThrow(
+      "The network could not be reached to read the account."
+    )
   })
 })

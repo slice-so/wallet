@@ -7,8 +7,14 @@ import {
   type LocalAccount,
   parseGwei
 } from "viem"
+import { readSliceWalletKernelRoots } from "../credentialClassification"
 import { readSliceWalletRoot } from "../protocol/authorization"
-import { resolveSliceWalletDeployment } from "../protocol/kernel"
+import {
+  getKernelValidatorValidationId,
+  resolveSliceWalletDeployment,
+  resolveSliceWalletRootProfile,
+  sliceWalletRootValidators
+} from "../protocol/kernel"
 import {
   sliceWalletRecoveryOperationGas,
   submitRecoveryHandleOps
@@ -30,6 +36,70 @@ const handleOpsGas =
   sliceWalletRecoveryOperationGas.verificationGasLimit +
   sliceWalletRecoveryOperationGas.preVerificationGas +
   2_900_000n
+
+/**
+ * What each of `chainIds` holds of `account`'s root, for a recovery that
+ * doesn't know its creation: whether it has code, and the released profile
+ * whose root Kernel names there (`resolveSliceWalletRootProfile`; null for
+ * a root no released profile installs), or null where the chain didn't
+ * answer. One request on each chain, all at once.
+ */
+export const readSliceWalletRecoveryRoots = ({
+  account,
+  chainIds,
+  connect
+}: {
+  account: Address
+  chainIds: readonly number[]
+  connect: CreateSliceWalletRecoveryRuntimeParameters["connect"]
+}) =>
+  Promise.all(
+    chainIds.map(async (chainId) => {
+      const read = async () => {
+        const network = connect(chainId)
+        return readSliceWalletKernelRoots({
+          accounts: [account],
+          client: createPublicClient({
+            chain: network.chain,
+            transport: network.transport
+          })
+        })
+      }
+      const [root = null] = await read().catch(() => [null])
+      if (root === null) return null
+      if (root === false) return { deployed: false, profile: null }
+      const rootValidator = sliceWalletRootValidators.find(
+        (candidate) => getKernelValidatorValidationId(candidate) === root
+      )
+      return {
+        deployed: true,
+        profile:
+          rootValidator === undefined
+            ? null
+            : (resolveSliceWalletRootProfile({ chainId, rootValidator })?.id ??
+              null)
+      }
+    })
+  )
+
+/**
+ * The profile a recovery without the account's creation runs under: the
+ * account then recovers only where it is deployed, under the root it holds
+ * there, so the first chain's in `roots` whose root a released profile
+ * installs answers; profiles that share a root share its recovery modules.
+ * Null where every chain answered and none shows one (the account has no
+ * code, or a root no released profile installs): recovery runs nowhere
+ * then. It throws where none shows one and a chain didn't answer, which may
+ * hold the account.
+ */
+export const pickSliceWalletRecoveryRootProfile = (
+  roots: Awaited<ReturnType<typeof readSliceWalletRecoveryRoots>>
+) => {
+  for (const root of roots) if (root?.profile) return root.profile
+  if (roots.includes(null))
+    throw new Error("The network could not be reached to read the account.")
+  return null
+}
 
 /**
  * One chain a recovery rotates the root on: its reads, and the payer that

@@ -16,7 +16,7 @@ import {
 } from "../protocol/index"
 import {
   resolveSliceWalletDeployment,
-  sliceWalletKernelV4Ep09R1DeploymentProfileId
+  sliceWalletCurrentDeploymentProfileId
 } from "../protocol/kernel"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
 import { getSliceWalletAccountCreation } from "../rotation/creation"
@@ -27,6 +27,7 @@ import type {
   SliceWalletRecoveryUnlock
 } from "../types/recoveryRuntime"
 import { enumerateSliceWalletRecoveryCodeAccounts } from "./accounts"
+import { readSliceWalletRecoveryRoots } from "./chain"
 import { readSliceWalletRecoveryContext } from "./context"
 import { createSliceWalletRecoveryNotice } from "./flow"
 import { createSliceWalletRecoveryRuntime } from "./runtime"
@@ -177,10 +178,23 @@ export const unlockSliceWalletRecoveryWallet = async ({
   signerAddress: Address
 }): Promise<SliceWalletRecoveryUnlock | null> => {
   const account = getAddress(typed)
+  // Without its creation, the account opens where it is deployed, under the
+  // root it holds there, and that one read of each chain says where it has
+  // code; a chain it missed tells nothing either way.
+  const roots =
+    creation === undefined
+      ? await readSliceWalletRecoveryRoots({
+          account,
+          chainIds: allowedChainIds,
+          connect: runtime.connect
+        })
+      : null
   const factoryVersion = resolveSliceWalletDeployment({
     chainId: runtime.authorizations.chainId,
     factoryVersion:
-      creation?.factoryVersion ?? sliceWalletKernelV4Ep09R1DeploymentProfileId
+      creation?.factoryVersion ??
+      (roots?.find((root) => root?.profile)?.profile ||
+        sliceWalletCurrentDeploymentProfileId)
   }).profile.id
   /** Whether the account's creation installs `guardians`; null when unknown. */
   const createdWith = async (guardians: SliceWalletRecoveryGuardians) => {
@@ -218,7 +232,7 @@ export const unlockSliceWalletRecoveryWallet = async ({
       return null
     }
   }
-  const chains = allowedChainIds.map((chainId) => {
+  const chains = allowedChainIds.map((chainId, index) => {
     const network = runtime.connect(chainId)
     const publicClient = createPublicClient({
       chain: network.chain,
@@ -229,10 +243,13 @@ export const unlockSliceWalletRecoveryWallet = async ({
       chainId,
       // Read once for every candidate; a chain that doesn't answer is
       // skipped, and tells nothing either way.
-      deployed: publicClient.getCode({ address: account }).then(
-        (code) => code !== undefined && code !== "0x",
-        () => null
-      ),
+      deployed:
+        roots === null
+          ? publicClient.getCode({ address: account }).then(
+              (code) => code !== undefined && code !== "0x",
+              () => null
+            )
+          : Promise.resolve(roots[index]?.deployed ?? null),
       publicClient,
       signerModule: resolveSliceWalletDeployment({ chainId, factoryVersion })
         .manifest.contracts.weightedSigner.address
