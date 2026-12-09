@@ -22,6 +22,7 @@ import {
 } from "viem"
 import { createBundlerClient, entryPoint09Abi } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
+import { withSliceWalletSessionKeyGas } from "../src/execution/utils/sessionKeyGas"
 import { getSliceWalletExecutionSafetyEnvelope } from "../src/executionSafety"
 import { createSliceWalletPermissionAccount } from "../src/permissionAccount"
 import { createSliceWalletUserOperationFees } from "../src/protocol/execution/utils/userOperationFees"
@@ -311,7 +312,9 @@ const results = await Promise.all(
       account: permissionAccount,
       chain,
       client: publicClient,
-      transport: http(bundlerUrl),
+      // The SDK's bundlers' transport: its estimate covers the grant key's
+      // leanSPHINCS check, which the stub signature stops before.
+      transport: withSliceWalletSessionKeyGas(http(bundlerUrl)),
       // The SDK's fees, as its account bundler asks them, with the tip held
       // to the chain's cap: the signer frame refuses an operation outside the
       // chain's safety envelope, and a local copy of a production chain tips
