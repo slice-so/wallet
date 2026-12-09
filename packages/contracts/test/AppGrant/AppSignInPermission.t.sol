@@ -33,14 +33,14 @@ interface ISignInKernel {
     function validationInfo(bytes21 validationId) external view returns (ValidationInfo memory);
 }
 
-/// @dev An app's sign-in permission as `@slicekit/wallet` makes it (`getSliceWalletGrantPermission`): a
+/// @dev An app's sign-in permission as `@slicekit/wallet` makes it (`getSliceWalletSignInPermission`): a
 ///      permission of a Slice ID account beside its passkey root, GrantSignaturePolicy with the app's audiences
 ///      and scopes, its session length, request window and redelegations and the permission's expiry, and
 ///      WeightedSigner with the app's leanSPHINCS key alone, its id the first four bytes of the keccak of their
 ///      install data. The root approves its exact install at the install nonce keyed by its id, and the app's
 ///      grants carry that approval as their ERC-6492 preparation (`Erc6492BootstrapFactory.deployAndCall`, the
 ///      account's creation, then Kernel's `installModule`) until the permission is installed, plainly once it is
-///      (`createSliceWalletGrantPermissionSigner`).
+///      (`createSliceWalletSignInPermissionSigner`).
 contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
     address private constant LEAN = LeanSphincs.VERIFIER;
     bytes32 private constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
