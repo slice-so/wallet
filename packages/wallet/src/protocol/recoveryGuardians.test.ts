@@ -21,6 +21,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import {
   getSliceWalletOwnerId,
+  getSliceWalletOwnerVerifiers,
   getSliceWalletSignerId,
   sliceWalletOwnerVerifiers
 } from "./ownerKey"
@@ -115,10 +116,10 @@ const finalize = async (guardian: typeof alice) =>
  * under the leanSPHINCS verifier, and its packed approval of any typed
  * data, the key signing its hash.
  */
-const recoveryCode = (secret: string) => {
+const recoveryCode = (secret: string, verifier?: Address) => {
   const seed = getTestLeanSphincsSeed(secret)
   const leanSphincsKey = getTestLeanSphincsSigner().publicKey(seed)
-  const signer = encodeSliceWalletSessionSigner(toHex(leanSphincsKey))
+  const signer = encodeSliceWalletSessionSigner(toHex(leanSphincsKey), verifier)
   return {
     approve: async (typedData: Parameters<typeof hashTypedData>[0]) =>
       encodeSliceWalletKeyApproval({
@@ -134,7 +135,8 @@ const recoveryCode = (secret: string) => {
     id: getSliceWalletSignerId(signer),
     key: {
       kind: "recovery-code" as const,
-      leanSphincs: toHex(leanSphincsKey)
+      leanSphincs: toHex(leanSphincsKey),
+      ...(verifier === undefined ? {} : { verifier })
     },
     signer
   }
@@ -683,6 +685,34 @@ describe("recovery guardians", () => {
         typedData: approval()
       })
     ).toBeNull()
+  })
+
+  it("reads an approval under a released profile's verifier as its guardian's", async () => {
+    const rehearsal = getSliceWalletOwnerVerifiers(
+      "slice-kernel-v4-ep09-rehearsal"
+    )
+    const code = recoveryCode("moved code", rehearsal.leanSphincs)
+    expect(code.id).toBe(getSliceWalletRecoveryGuardianId(code.key))
+    // The same key under the current verifier is another guardian.
+    expect(code.id).not.toBe(
+      getSliceWalletRecoveryGuardianId({
+        kind: "recovery-code",
+        leanSphincs: code.key.leanSphincs
+      })
+    )
+    expect(
+      await recoverSliceWalletRecoveryApprovalSigner({
+        approval: await code.approve(approval()),
+        typedData: approval()
+      })
+    ).toBe(code.id)
+    // No released profile holds a leanSPHINCS verifier at this address.
+    expect(() =>
+      encodeSliceWalletSessionSigner(
+        code.key.leanSphincs,
+        "0x5555555555555555555555555555555555555555"
+      )
+    ).toThrow()
   })
 
   it("lets a code weighted at k recover alone, and k others without it", async () => {

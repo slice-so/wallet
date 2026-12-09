@@ -250,7 +250,7 @@ export const parseSliceWalletRecoveryGuardians = (
 
 /**
  * A guardian's id in WeightedSigner: a recovery code's leanSPHINCS key's, as
- * an ERC-7913 signer under the leanSPHINCS verifier
+ * an ERC-7913 signer under its leanSPHINCS verifier
  * (`encodeSliceWalletSessionSigner`), a passkey's as an owner's
  * (`getSliceWalletOwnerId`), or a wallet's address.
  */
@@ -259,7 +259,9 @@ export const getSliceWalletRecoveryGuardianId = (
 ): Address => {
   if (key.kind === "wallet") return getAddress(key.address)
   if (key.kind === "passkey") return getSliceWalletOwnerId(key.publicKey)
-  return getSliceWalletSignerId(encodeSliceWalletSessionSigner(key.leanSphincs))
+  return getSliceWalletSignerId(
+    encodeSliceWalletSessionSigner(key.leanSphincs, key.verifier)
+  )
 }
 
 /**

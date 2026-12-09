@@ -15,7 +15,7 @@ import {
 import { kernelDummyEcdsaSignature } from "./kernel/constants"
 import {
   getSliceWalletLeanSphincsProfile,
-  sliceWalletLeanSphincsKeyBytes,
+  requireSliceWalletLeanSphincsProfile,
   sliceWalletLeanSphincsVerifiers,
   verifySliceWalletLeanSphincs
 } from "./leanSphincs"
@@ -60,16 +60,20 @@ export const sliceWalletSessionSignaturePattern = new RegExp(
   `^0x(?:${hexOfLengths(profiles.map(({ signatureBytes }) => signatureBytes))})$`
 )
 
-/** A session key's signer from its leanSPHINCS key, under the current deployment's verifier; lowercase. */
-export const encodeSliceWalletSessionSigner = (publicKey: Hex) => {
-  if (size(publicKey) !== sliceWalletLeanSphincsKeyBytes)
-    throw new Error(
-      `A leanSPHINCS key is ${sliceWalletLeanSphincsKeyBytes} bytes.`
-    )
-  return concat([
-    sliceWalletOwnerVerifiers.leanSphincs,
-    publicKey
-  ]).toLowerCase() as Hex
+/**
+ * A leanSPHINCS key's signer under `verifier` (the current deployment's by
+ * default; a recovery code's names its own), lowercase. It throws for a
+ * verifier Slice knows no leanSPHINCS verifier at, or a key of another size
+ * than its.
+ */
+export const encodeSliceWalletSessionSigner = (
+  publicKey: Hex,
+  verifier: Address = sliceWalletOwnerVerifiers.leanSphincs
+) => {
+  const { keyBytes } = requireSliceWalletLeanSphincsProfile(verifier)
+  if (size(publicKey) !== keyBytes)
+    throw new Error(`A leanSPHINCS key is ${keyBytes} bytes.`)
+  return concat([getAddress(verifier), publicKey]).toLowerCase() as Hex
 }
 
 /**

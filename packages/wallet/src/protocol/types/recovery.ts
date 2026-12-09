@@ -44,12 +44,13 @@ export type SliceWalletRecoveryGuardians = {
 /**
  * A guardian Slice ID sets up, by its keys, each one guardian
  * (`getSliceWalletRecoveryGuardianId`): a recovery code (its leanSPHINCS
- * public key, signing alone under the leanSPHINCS verifier), a passkey (its
- * 97-byte key, the passkey's then the leanSPHINCS key from its PRF, both
- * signing as an owner's do), or a wallet (its address).
+ * public key, signing alone under its leanSPHINCS verifier, the current
+ * deployment's unless `verifier` names another), a passkey (its owner's key,
+ * the passkey's and the leanSPHINCS key from its PRF, both signing as an
+ * owner's do, under the verifiers the key names), or a wallet (its address).
  */
 export type SliceWalletRecoveryGuardianKey =
-  | { kind: "recovery-code"; leanSphincs: Hex }
+  | { kind: "recovery-code"; leanSphincs: Hex; verifier?: Address }
   | { kind: "passkey"; publicKey: Hex }
   | { address: Address; kind: "wallet" }
 

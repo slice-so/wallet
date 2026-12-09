@@ -14,8 +14,9 @@ import {
 import { readContract } from "viem/actions"
 import { getAction } from "viem/utils"
 import { verifySliceWalletCompositeSignature } from "./compositeKey"
+import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
 import { verifySliceWalletLeanSphincs } from "./leanSphincs"
-import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
+import { getSliceWalletSignerId } from "./ownerKey"
 import {
   normalizeSliceWalletRecoveryGuardians,
   sliceWalletRecoveryGuardianLimit
@@ -118,11 +119,14 @@ export const getSliceWalletRecoveryFinalizationTypedData = ({
  * or null, checked as WeightedSigner and its verifiers check it:
  * - a wallet's, in the form the signer's `ecrecover` reads (`v` of 27 or
  *   28);
- * - a composite key's (a passkey's), under the composite key verifier,
- *   each of its members as that verifier checks it
+ * - a composite key's (a passkey's), under a released profile's composite
+ *   key verifier, each of its members as that verifier checks it
  *   (`verifySliceWalletCompositeSignature`);
- * - a leanSPHINCS key's (a recovery code's), under the leanSPHINCS verifier;
- * - a passkey's, under the P-256 verifier.
+ * - a leanSPHINCS key's (a recovery code's), under a released profile's
+ *   leanSPHINCS verifier;
+ * - a passkey's, under a released profile's P-256 verifier.
+ * A guardian made under an earlier profile's verifiers keeps answering
+ * until a recovery-method change moves its key.
  * A passkey signs at `idOrigin` with user verification: without `idOrigin`
  * an approval a passkey signs can't be checked and comes from no one. A key
  * under any other verifier comes from no one here.
@@ -157,18 +161,25 @@ export const recoverSliceWalletRecoveryApprovalSigner = async ({
     const key = slice(signer, 20)
     const hash = hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
     const origin = idOrigin === undefined ? {} : { idOrigin }
-    const verified = isAddressEqual(
-      verifier,
-      sliceWalletOwnerVerifiers.composite
+    const verified = isSliceWalletProfileContract(
+      "compositeKeyVerifier",
+      verifier
     )
-      ? verifySliceWalletCompositeSignature({ hash, ...origin, key, signature })
-      : isAddressEqual(verifier, sliceWalletOwnerVerifiers.leanSphincs)
+      ? verifySliceWalletCompositeSignature({
+          hash,
+          ...origin,
+          key,
+          signature,
+          verifier
+        })
+      : isSliceWalletProfileContract("leanSphincsVerifier", verifier)
         ? verifySliceWalletLeanSphincs({
             message: hash,
             publicKey: key,
-            signature
+            signature,
+            verifier
           })
-        : isAddressEqual(verifier, sliceWalletOwnerVerifiers.passkey) &&
+        : isSliceWalletProfileContract("p256KeyVerifier", verifier) &&
           idOrigin !== undefined &&
           verifySliceWalletP256KeyApproval({
             approval,
