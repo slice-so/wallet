@@ -228,10 +228,7 @@ const isAcceptedKernelInstall = (install: {
  * - the account target's version key: any sequence above 0. A chain that
  *   missed targets takes the latest in one step;
  * - a target's own key: exactly 1, the one value that says the chain holds
- *   that target;
- * - a sign-in permission's key: any sequence above 0, and only where
- *   `grants`: it voids the root's approval of a permission not yet
- *   installed, which its grants' ERC-6492 wrapper carries.
+ *   that target.
  *
  * No other key. Kernel's floor (`setValidNonceFrom`) is another function,
  * and is never admitted: it would end every unused approval at once.
@@ -252,8 +249,6 @@ const isAcceptedInstallNonceSetting = ({
       return sequence > 0n
     case "target":
       return sequence === 1n
-    case "signInPermission":
-      return grants && sequence > 0n
     default:
       return false
   }

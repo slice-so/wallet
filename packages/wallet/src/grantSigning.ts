@@ -32,7 +32,6 @@ import {
   readSliceWalletSessionSigner,
   signSliceWalletSessionKey
 } from "./protocol/sessionKey"
-import type { SliceKernelPermissionData } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
 import {
   encodeSliceWalletKeyApproval,
@@ -49,8 +48,7 @@ import type {
  * A permission that signs ERC-8395 grants as its account, and nothing else:
  * GrantSignaturePolicy with the audiences and scopes its grants may hold,
  * its limits and its expiry, and WeightedSigner with one leanSPHINCS key. A
- * service account's root is one (`serviceAccount.ts`), an app's sign-in
- * permission beside a Slice ID account's root another (`signInPermission.ts`).
+ * service account's root is one (`serviceAccount.ts`).
  */
 
 /** GrantSignaturePolicy's install data: (uint48 validUntil, GrantLimits). */
@@ -184,24 +182,21 @@ export const encodeSliceWalletGrantPermission = ({
   ])
   const signerData = encodeSliceWalletAppGrantSignerData(signer)
   const id = slice(keccak256(concat([policyData, signerData])), 0, 4)
-  const kernel: SliceKernelPermissionData = {
-    id,
-    policies: [
-      {
-        address: addresses.grantSignaturePolicy,
-        data: policyData,
-        kind: "grant-signature"
-      }
-    ],
-    signer: { address: addresses.weightedSigner, data: signerData }
-  }
   return {
     /** WeightedSigner's configuration hash, which every approval binds. */
     configurationHash: keccak256(signerData),
     id,
-    installs: getKernelPermissionInstalls(kernel),
-    /** The permission as Kernel's state reads and uninstalls take it. */
-    kernel
+    installs: getKernelPermissionInstalls({
+      id,
+      policies: [
+        {
+          address: addresses.grantSignaturePolicy,
+          data: policyData,
+          kind: "grant-signature"
+        }
+      ],
+      signer: { address: addresses.weightedSigner, data: signerData }
+    })
   }
 }
 

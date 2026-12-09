@@ -79,7 +79,7 @@ const creationContracts = [
  * Whether KernelFactory creates `account` from these packages at this index,
  * under a released profile's factory and implementation.
  */
-export const createsSliceWalletAccount = (
+const createsAccount = (
   account: Address,
   { index, packages }: AccountCreation
 ) =>
@@ -102,7 +102,7 @@ const readCreation = (account: Address, call: Hex) => {
   )
     return null
   const creation = { index: args[1], packages: args[0] }
-  return createsSliceWalletAccount(account, creation) ? creation : null
+  return createsAccount(account, creation) ? creation : null
 }
 
 /**
@@ -127,28 +127,6 @@ const readOnlyCreation = (
   return slice(call, 0, 4) !== deployAndCallSelector
     ? readCreation(account, call)
     : null
-}
-
-/**
- * An ERC-6492 wrapper's target, preparation and signature, each in its one
- * encoding, or null for a signature without the suffix or a wrapper inside
- * a wrapper (Kernel would open it too). It throws for bytes that don't
- * decode.
- */
-export const readSliceWalletErc6492Wrapper = (signature: Hex) => {
-  if (!endsWithErc6492Suffix(signature)) return null
-  const wrapper = slice(signature, 0, size(signature) - 32)
-  const [target, preparation, inner] = decodeAbiParameters(
-    erc6492AbiParameters,
-    wrapper
-  )
-  if (
-    encodeAbiParameters(erc6492AbiParameters, [target, preparation, inner]) !==
-      wrapper ||
-    endsWithErc6492Suffix(inner)
-  )
-    return null
-  return { preparation, signature: inner, target }
 }
 
 /** Whether a Kernel ERC-1271 signature asks for the account's root. */
@@ -205,14 +183,23 @@ export const readSliceWalletAccountSignature = ({
       return isRootSignature(given)
         ? { creation: null, signature: given }
         : null
-    const wrapper = readSliceWalletErc6492Wrapper(given)
-    if (wrapper === null || !isRootSignature(wrapper.signature)) return null
-    const creation = readOnlyCreation(
-      account,
-      wrapper.target,
-      wrapper.preparation
+    const wrapper = slice(given, 0, size(given) - 32)
+    const [target, preparation, inner] = decodeAbiParameters(
+      erc6492AbiParameters,
+      wrapper
     )
-    return creation === null ? null : { creation, signature: wrapper.signature }
+    if (
+      encodeAbiParameters(erc6492AbiParameters, [
+        target,
+        preparation,
+        inner
+      ]) !== wrapper ||
+      endsWithErc6492Suffix(inner) ||
+      !isRootSignature(inner)
+    )
+      return null
+    const creation = readOnlyCreation(account, target, preparation)
+    return creation === null ? null : { creation, signature: inner }
   } catch {
     // Bytes that decode as none of the above name no passkey.
     return null
@@ -239,30 +226,16 @@ export const readSliceWalletRootSignaturePasskeys = (signature: Hex): Hex[] => {
     : [signature, tail.signature]) {
     if (size(candidate) < 2 || slice(candidate, 0, 1) !== rootSignatureType)
       continue
-    for (const passkey of readSliceWalletRootApprovalPasskeys(
-      slice(candidate, 1)
-    ))
-      keys.add(passkey)
-  }
-  return [...keys]
-}
-
-/**
- * The passkeys the root's approvals name (the bytes after a root
- * signature's type, or the approval Kernel's `installModule` takes), as
- * `readSliceWalletRootSignaturePasskeys` reads them. Empty for anything else.
- */
-export const readSliceWalletRootApprovalPasskeys = (approvals: Hex): Hex[] => {
-  let split: Hex[]
-  try {
-    split = splitSliceWalletWeightedApprovals(approvals)
-  } catch {
-    return []
-  }
-  const keys = new Set<Hex>()
-  for (const approval of split) {
-    const passkey = readApprovalPasskey(approval)
-    if (passkey !== null) keys.add(passkey.toLowerCase() as Hex)
+    let approvals: Hex[]
+    try {
+      approvals = splitSliceWalletWeightedApprovals(slice(candidate, 1))
+    } catch {
+      continue
+    }
+    for (const approval of approvals) {
+      const passkey = readApprovalPasskey(approval)
+      if (passkey !== null) keys.add(passkey.toLowerCase() as Hex)
+    }
   }
   return [...keys]
 }
