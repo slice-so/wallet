@@ -68,11 +68,14 @@ export const getKernelPermissionInstallState = async ({
   account,
   blockNumber,
   client,
+  nonceKey = 0n,
   permission
 }: {
   account: Address
   blockNumber?: bigint
   client: SliceKernelClient
+  /** The install-nonce key the root approves the permission at: 0 by default. */
+  nonceKey?: bigint
   permission: SliceKernelPermissionData
 }) => {
   const code = await getAction(
@@ -84,7 +87,7 @@ export const getKernelPermissionInstallState = async ({
     ...(blockNumber === undefined ? {} : { blockNumber })
   })
   if (code === undefined || code === "0x") {
-    return { installNonce: 0n, installed: false }
+    return { installNonce: nonceKey << 64n, installed: false }
   }
 
   const packages = getKernelPermissionInstalls(permission)
@@ -92,7 +95,7 @@ export const getKernelPermissionInstallState = async ({
     {
       abi: kernelAccountAbi,
       address: account,
-      args: [0n],
+      args: [nonceKey],
       functionName: "nonce"
     },
     ...packages.map((install) => ({

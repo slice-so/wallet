@@ -24,6 +24,7 @@ import { base } from "viem/chains"
 import {
   buildSliceWalletAccountTargetMarkerCalls,
   getSliceWalletAccountTargetKey,
+  getSliceWalletSignInPermissionNonceKey,
   sliceWalletAccountTargetVersionKey
 } from "../../accountTargetMarkers"
 import { sliceWalletKernelAddresses } from "../../constants"
@@ -637,7 +638,7 @@ describe("classifySliceSmartAccountCall", () => {
     }
   })
 
-  it("admits setNonce on exactly three kinds of key, each at the sequences it has a use for", () => {
+  it("admits setNonce on exactly four kinds of key, each at the sequences it has a use for", () => {
     const accepted = (key: bigint, sequence: bigint) =>
       classify({ data: setNonce(key, sequence), root: true, target: sender })
     // Key 0, app grants: any sequence above 0.
@@ -654,8 +655,23 @@ describe("classifySliceSmartAccountCall", () => {
     expect(accepted(targetKey, 1n)).toBe("account")
     for (const sequence of [0n, 2n, 2n ** 64n - 1n])
       expect(accepted(targetKey, sequence)).toBe("unknown")
+    // A sign-in permission's key: any sequence above 0, voiding the root's
+    // approval before its install.
+    const signInKey = getSliceWalletSignInPermissionNonceKey("0xa1b2c3d4")
+    expect(accepted(signInKey, 1n)).toBe("account")
+    expect(accepted(signInKey, 7n)).toBe("account")
+    expect(accepted(signInKey, 0n)).toBe("unknown")
+    // Not in a change replayed on every chain, as key 0 isn't.
+    expect(
+      isAcceptedSliceRotationCall(
+        { data: setNonce(signInKey, 1n), target: sender, value: 0n },
+        { chainId: base.id, sender }
+      )
+    ).toBe(false)
     // No other key, at any sequence.
     for (const key of [
+      // A sign-in permission's key with anything before its id.
+      signInKey | (1n << 32n),
       1n,
       0xffffn,
       // A version key with anything after its first byte.

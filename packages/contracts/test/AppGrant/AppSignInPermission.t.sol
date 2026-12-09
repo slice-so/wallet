@@ -200,16 +200,37 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         _deploy();
         Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
         bytes memory wrapped = _wrapped(app, grant);
+        KernelInstall[] memory permission = _permission(app);
+        uint256 installNonce = _installNonce(app);
+        bytes memory approval = _rootApproval(installNonce, permission);
         // Burning the nonces app grants' approvals take leaves it standing.
         vm.prank(account);
         ISignInKernel(account).setNonce(0, 1);
         (bool valid,) = _erc6492(grant.hash, wrapped);
         assertTrue(valid, "an approval at its own key");
+        // The revocation `buildSliceWalletSignInPermissionRevocationCalls` writes: the key's next sequence.
         uint192 key = _nonceKey(app);
         vm.prank(account);
         ISignInKernel(account).setNonce(key, 1);
         (valid,) = _erc6492(grant.hash, wrapped);
-        assertFalse(valid, "its key burned");
+        assertFalse(valid, "its grants' ERC-6492 install no longer runs");
+        // Handed in directly, the approval installs nothing, and the key's bare signature signs nothing.
+        vm.expectRevert();
+        ISignInKernel(account).installModule(false, installNonce, permission, approval);
+        assertFalse(_installed(app), "never installed");
+        assertFalse(_accepts(grant.hash, _signature(app, grant)), "its bare signature");
+    }
+
+    function test_burningItsInstallNonceEndsItUndeployed() public {
+        Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
+        bytes memory wrapped = _wrapped(app, grant);
+        // The account's first operation, which deploys it, burns the key.
+        _deploy();
+        uint192 key = _nonceKey(app);
+        vm.prank(account);
+        ISignInKernel(account).setNonce(key, 1);
+        (bool valid,) = _erc6492(grant.hash, wrapped);
+        assertFalse(valid, "the wrapper's creation is a no-op, and its install fails");
     }
 
     // ==================== The permission ====================
@@ -242,10 +263,10 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         return bytes4(keccak256(bytes.concat(_policyData(), _signerConfig(key))));
     }
 
-    /// @dev The install nonce key an approval of the permission takes: `[1B 0x04][19B zero][4B id]`, apart from
+    /// @dev The install nonce key an approval of the permission takes: `[1B 0x05][19B zero][4B id]`, apart from
     ///      key 0, where app grants' approvals count, and from the account target's markers (0x02 and 0x03).
     function _nonceKey(LeanSphincsTestSigner key) private view returns (uint192) {
-        return uint192(0x04) << 184 | uint192(uint32(_permissionId(key)));
+        return uint192(0x05) << 184 | uint192(uint32(_permissionId(key)));
     }
 
     function _installNonce(LeanSphincsTestSigner key) private view returns (uint256) {

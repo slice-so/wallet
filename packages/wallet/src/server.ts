@@ -196,6 +196,7 @@ export {
 } from "./serviceAccount"
 export {
   buildSliceWalletSignInPermissionInstallTypedData,
+  buildSliceWalletSignInPermissionRevocationCalls,
   createSliceWalletSignInPermissionSigner,
   getSliceWalletSignInPermission,
   getSliceWalletSignInPermissionPreparation,

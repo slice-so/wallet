@@ -32,6 +32,7 @@ import {
   readSliceWalletSessionSigner,
   signSliceWalletSessionKey
 } from "./protocol/sessionKey"
+import type { SliceKernelPermissionData } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
 import {
   encodeSliceWalletKeyApproval,
@@ -183,21 +184,24 @@ export const encodeSliceWalletGrantPermission = ({
   ])
   const signerData = encodeSliceWalletAppGrantSignerData(signer)
   const id = slice(keccak256(concat([policyData, signerData])), 0, 4)
+  const kernel: SliceKernelPermissionData = {
+    id,
+    policies: [
+      {
+        address: addresses.grantSignaturePolicy,
+        data: policyData,
+        kind: "grant-signature"
+      }
+    ],
+    signer: { address: addresses.weightedSigner, data: signerData }
+  }
   return {
     /** WeightedSigner's configuration hash, which every approval binds. */
     configurationHash: keccak256(signerData),
     id,
-    installs: getKernelPermissionInstalls({
-      id,
-      policies: [
-        {
-          address: addresses.grantSignaturePolicy,
-          data: policyData,
-          kind: "grant-signature"
-        }
-      ],
-      signer: { address: addresses.weightedSigner, data: signerData }
-    })
+    installs: getKernelPermissionInstalls(kernel),
+    /** The permission as Kernel's state reads and uninstalls take it. */
+    kernel
   }
 }
 

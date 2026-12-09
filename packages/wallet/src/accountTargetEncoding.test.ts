@@ -27,6 +27,7 @@ import {
 import {
   buildSliceWalletAccountTargetMarkerCalls,
   getSliceWalletAccountTargetKey,
+  getSliceWalletSignInPermissionNonceKey,
   readSliceWalletAccountTargetMarkers,
   readSliceWalletInstallNonceKey,
   sliceWalletAccountTargetVersionKey
@@ -574,6 +575,23 @@ describe("a target's markers", () => {
       1n << 192n
     ])
       expect(readSliceWalletInstallNonceKey(key)).toBeNull()
+  })
+
+  test("reads a sign-in permission's key: 0x05, 19 zero bytes and its id", () => {
+    const key = getSliceWalletSignInPermissionNonceKey("0xa1b2c3d4")
+    expect(key).toBe((5n << 184n) | 0xa1b2c3d4n)
+    expect(readSliceWalletInstallNonceKey(key)).toEqual({
+      kind: "signInPermission"
+    })
+    expect(
+      readSliceWalletInstallNonceKey(
+        getSliceWalletSignInPermissionNonceKey("0x00000000")
+      )
+    ).toEqual({ kind: "signInPermission" })
+    // Anything between its first byte and its id.
+    for (const stray of [1n << 32n, 1n << 183n, 0xffn << 100n])
+      expect(readSliceWalletInstallNonceKey(key | stray)).toBeNull()
+    expect(() => getSliceWalletSignInPermissionNonceKey("0xa1b2c3")).toThrow()
   })
 
   const change = {

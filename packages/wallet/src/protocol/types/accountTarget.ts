@@ -110,9 +110,11 @@ export type SliceWalletAccountTargetMarkerCalls = {
 
 /**
  * What an install-nonce key is for, by its first byte: app grants (key 0),
- * the target's version or a target's marker.
+ * the target's version, a target's marker or a sign-in permission's
+ * approval.
  */
 export type SliceWalletInstallNonceKeyKind =
   | { kind: "grants" }
   | { kind: "targetVersion" }
   | { kind: "target" }
+  | { kind: "signInPermission" }

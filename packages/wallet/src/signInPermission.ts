@@ -8,6 +8,7 @@ import {
   type Hex,
   isAddressEqual,
   isHex,
+  maxUint64,
   serializeErc6492Signature,
   slice,
   type TypedDataDefinition
@@ -29,11 +30,15 @@ import { getSliceWalletSignInPermissionNonceKey } from "./protocol/accountTarget
 import { sliceWalletKernelAddresses } from "./protocol/constants"
 import {
   kernelApprovedInstallAbi,
-  kernelFactoryAbi
+  kernelFactoryAbi,
+  kernelValidationManagementAbi
 } from "./protocol/kernel/abi"
 import { resolveSliceWalletDeployment } from "./protocol/kernel/deploymentProfiles"
+import { encodeKernelPermissionUninstallCalls } from "./protocol/kernel/permission"
+import { getKernelPermissionInstallState } from "./protocol/kernel/permissionState"
 import { buildKernelInstallTypedData } from "./protocol/kernel/typedData"
 import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
+import type { SliceKernelClient } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
 import type {
   SliceWalletGrantAudienceScopes,
@@ -56,7 +61,8 @@ import type {
  * grants carry the approval in an ERC-6492 wrapper: Slice's bootstrap
  * factory creates the account where it has no code, then hands Kernel's
  * `installModule` the approval, which anyone may. Once it is installed they
- * are bare, and uninstalling it voids every grant it signed.
+ * are bare, and uninstalling it voids every grant it signed
+ * (`buildSliceWalletSignInPermissionRevocationCalls`).
  */
 
 /**
@@ -110,6 +116,45 @@ export const buildSliceWalletSignInPermissionInstallTypedData = ({
     nonce: permission.installNonce,
     packages: permission.installs
   })
+
+/**
+ * The account's calls that end a sign-in permission on the chain its grants
+ * name, from one code read and one multicall: where it is installed, its
+ * uninstall, which voids every grant it signed and retires its id;
+ * otherwise its install nonce key's next sequence, which voids the root's
+ * approval, so its grants' ERC-6492 install never runs. An account without
+ * code there takes the call in the operation that deploys it.
+ */
+export const buildSliceWalletSignInPermissionRevocationCalls = async ({
+  account,
+  client,
+  permission
+}: {
+  account: Address
+  client: SliceKernelClient
+  permission: ReturnType<typeof getSliceWalletSignInPermission>
+}): Promise<{ data: Hex; to: Address; value: bigint }[]> => {
+  const nonceKey = getSliceWalletSignInPermissionNonceKey(permission.id)
+  const state = await getKernelPermissionInstallState({
+    account,
+    client,
+    nonceKey,
+    permission: permission.kernel
+  })
+  if (state.installed)
+    return encodeKernelPermissionUninstallCalls(account, permission.kernel)
+  return [
+    {
+      data: encodeFunctionData({
+        abi: kernelValidationManagementAbi,
+        args: [nonceKey, (state.installNonce & maxUint64) + 1n],
+        functionName: "setNonce"
+      }),
+      to: account,
+      value: 0n
+    }
+  ]
+}
 
 const encodeInstall = (
   permission: ReturnType<typeof getSliceWalletSignInPermission>,

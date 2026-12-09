@@ -20,10 +20,15 @@ import {
   zeroHash
 } from "viem"
 import { anvil } from "viem/chains"
+import {
+  getSliceWalletSignInPermissionNonceKey,
+  readSliceWalletInstallNonceKey
+} from "./protocol/accountTargetMarkers"
 import { sliceWalletKernelAddresses } from "./protocol/constants"
 import {
   kernelApprovedInstallAbi,
-  kernelFactoryAbi
+  kernelFactoryAbi,
+  kernelValidationManagementAbi
 } from "./protocol/kernel/abi"
 import { kernelModuleType } from "./protocol/kernel/constants"
 import { resolveSliceWalletDeploymentProfile } from "./protocol/kernel/deploymentProfiles"
@@ -36,11 +41,13 @@ import {
   verifySliceWalletSessionSignature
 } from "./protocol/sessionKey"
 import { testOwnerKey } from "./protocol/test/testOwnerKey"
+import type { SliceKernelClient } from "./protocol/types/kernel"
 import { readSliceWalletKeyApproval } from "./protocol/weightedApproval"
 import { getSliceWalletAccountCreation } from "./rotation/creation"
 import { createSliceWalletServiceAccount } from "./serviceAccount"
 import {
   buildSliceWalletSignInPermissionInstallTypedData,
+  buildSliceWalletSignInPermissionRevocationCalls,
   createSliceWalletSignInPermissionSigner,
   getSliceWalletSignInPermission,
   getSliceWalletSignInPermissionPreparation,
@@ -228,9 +235,9 @@ describe("an app's sign-in permission", () => {
       slice(keccak256(concat([policyData, signerData])), 0, 4)
     )
     expect(permission.configurationHash).toBe(keccak256(signerData))
-    // `0x04`, 19 zero bytes and the id, at sequence 0.
+    // `0x05`, 19 zero bytes and the id, at sequence 0.
     expect(permission.installNonce).toBe(
-      BigInt(concat(["0x04", pad("0x", { size: 19 }), permission.id])) << 64n
+      BigInt(concat(["0x05", pad("0x", { size: 19 }), permission.id])) << 64n
     )
     // Another expiry is another permission.
     expect(
@@ -364,6 +371,141 @@ describe("an app's sign-in permission", () => {
         types: { Mail: [{ name: "contents", type: "string" }] }
       })
     ).rejects.toThrow("only ERC-8395 grants")
+  })
+})
+
+describe("revoking a sign-in permission", () => {
+  /** The account's state: its code, the key's nonce and the modules. */
+  const accountState = ({
+    code = "0x01",
+    nonce,
+    installed
+  }: {
+    code?: Hex
+    nonce: bigint
+    installed: boolean
+  }) => {
+    const asked: unknown[][] = []
+    const client = {
+      getCode: async () => code,
+      multicall: async ({
+        contracts
+      }: {
+        contracts: readonly { args: unknown[] }[]
+      }) => {
+        asked.push(contracts.map(({ args }) => args))
+        return [nonce, ...contracts.slice(1).map(() => installed)]
+      }
+    } as unknown as SliceKernelClient
+    return { asked, client }
+  }
+  const sequenceOf = (permission: { installNonce: bigint }) =>
+    permission.installNonce >> 64n
+
+  test("burns its install nonce key while it isn't installed, voiding the root's approval", async () => {
+    const { signer } = await signerFor()
+    const { permission } = signer
+    const key = sequenceOf(permission)
+    const { asked, client } = accountState({
+      installed: false,
+      nonce: permission.installNonce
+    })
+    const calls = await buildSliceWalletSignInPermissionRevocationCalls({
+      account,
+      client,
+      permission
+    })
+    // One read of the key's nonce and the permission's modules.
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.[0]).toEqual([key])
+    expect(calls).toEqual([
+      {
+        data: encodeFunctionData({
+          abi: kernelValidationManagementAbi,
+          args: [key, 1n],
+          functionName: "setNonce"
+        }),
+        to: account,
+        value: 0n
+      }
+    ])
+    // Past a sequence already burned, the next one.
+    const burned = await buildSliceWalletSignInPermissionRevocationCalls({
+      account,
+      client: accountState({
+        installed: false,
+        nonce: permission.installNonce + 4n
+      }).client,
+      permission
+    })
+    expect(
+      decodeFunctionData({
+        abi: kernelValidationManagementAbi,
+        data: burned[0]?.data ?? "0x"
+      }).args
+    ).toEqual([key, 5n])
+    // An account without code takes the first one in its deployment.
+    const undeployed = await buildSliceWalletSignInPermissionRevocationCalls({
+      account,
+      client: accountState({
+        code: "0x",
+        installed: false,
+        nonce: 0n
+      }).client,
+      permission
+    })
+    expect(undeployed).toEqual(calls)
+  })
+
+  test("uninstalls it once installed: its policy, then its signer", async () => {
+    const { signer } = await signerFor()
+    const calls = await buildSliceWalletSignInPermissionRevocationCalls({
+      account,
+      client: accountState({
+        installed: true,
+        nonce: signer.permission.installNonce + 1n
+      }).client,
+      permission: signer.permission
+    })
+    const [policy, signerInstall] = signer.permission.installs
+    expect(
+      calls.map(({ data }) =>
+        decodeFunctionData({ abi: kernelValidationManagementAbi, data })
+      )
+    ).toEqual(
+      [policy, signerInstall].map((install) => ({
+        args: [
+          install?.moduleType,
+          install?.module,
+          encodeAbiParameters(
+            [{ type: "bytes" }, { type: "bytes" }],
+            [install?.moduleData ?? "0x", install?.internalData ?? "0x"]
+          )
+        ],
+        functionName: "uninstallModule"
+      }))
+    )
+    expect(calls.every(({ to, value }) => to === account && value === 0n)).toBe(
+      true
+    )
+  })
+
+  test("is what Slice's sponsorship admits as the account's own administration", async () => {
+    const { signer } = await signerFor()
+    const [burn] = await buildSliceWalletSignInPermissionRevocationCalls({
+      account,
+      client: accountState({
+        installed: false,
+        nonce: signer.permission.installNonce
+      }).client,
+      permission: signer.permission
+    })
+    expect(burn).toBeDefined()
+    expect(
+      readSliceWalletInstallNonceKey(
+        getSliceWalletSignInPermissionNonceKey(signer.permission.id)
+      )
+    ).toEqual({ kind: "signInPermission" })
   })
 })
 
