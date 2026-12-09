@@ -211,6 +211,83 @@ export const resolveSliceWalletRootProfile = ({
     isAddressEqual(addresses.rootValidator, rootValidator)
   )[0] ?? null
 
+/** What an account holds of its profile: its root validator and modules. */
+const accountContracts = [
+  "grantSignaturePolicy",
+  "parentExecutor",
+  "rootValidator",
+  "scopedCallPolicy",
+  "timelockPolicy",
+  "weightedSigner"
+] as const
+
+/** The verifiers the keys a profile makes name. */
+const keyVerifiers = [
+  "compositeKeyVerifier",
+  "leanSphincsVerifier",
+  "p256KeyVerifier"
+] as const
+
+/**
+ * Whether `chainId` runs `profile`'s verifiers: a development chain runs
+ * them all, another once its manifest records each one's runtime.
+ */
+const runsVerifiers = (
+  profile: SliceWalletDeploymentProfile,
+  chainId: number
+) => {
+  if (isDevelopmentChain(chainId)) return true
+  const contracts = Object.values(getSliceWalletChainPolicy(chainId).contracts)
+  return keyVerifiers.every((verifier) =>
+    contracts.some(
+      ({ address, runtimeCodeHash }) =>
+        address !== null &&
+        runtimeCodeHash !== null &&
+        isAddressEqual(address, profile.addresses[verifier])
+    )
+  )
+}
+
+/**
+ * The released profiles `chainId` runs whose keys an account of
+ * `factoryVersion` (its own profile) takes, oldest first: those installing
+ * its root validator and modules, its own among them. They differ at most
+ * in the verifiers their keys name.
+ */
+export const getSliceWalletKeyProfiles = ({
+  chainId,
+  factoryVersion
+}: {
+  chainId: number
+  factoryVersion: string
+}) => {
+  const account = resolveSliceWalletDeploymentProfile(factoryVersion)
+  return profilesFor(chainId, undefined, ({ addresses }) =>
+    accountContracts.every((contract) =>
+      isAddressEqual(addresses[contract], account.addresses[contract])
+    )
+  )
+}
+
+/**
+ * The profile an account's new keys are made under on `chainId`: an added
+ * passkey, a recovered owner, a key move's target, a guardian or a session
+ * key. The newest of `getSliceWalletKeyProfiles` whose verifiers the chain
+ * runs, for the account's own profile (`factoryVersion`: its creation's, or
+ * its root's, `resolveSliceWalletRootProfile`); the account's own where
+ * none does. A key made before keeps the verifier it names.
+ */
+export const resolveSliceWalletKeyProfile = ({
+  chainId,
+  factoryVersion
+}: {
+  chainId: number
+  factoryVersion: string
+}): SliceWalletDeploymentProfile =>
+  getSliceWalletKeyProfiles({ chainId, factoryVersion })
+    .filter((profile) => runsVerifiers(profile, chainId))
+    .at(-1) ?? resolveSliceWalletDeploymentProfile(factoryVersion)
+
 export const resolveSliceWalletDeployment = ({
   chainId,
   factoryVersion

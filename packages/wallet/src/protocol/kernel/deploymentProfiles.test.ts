@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
+import * as chains from "../chains"
 import { withUndeployedSliceFactories } from "../test/undeployedSliceFactories"
 import {
   getSliceWalletChainProfiles,
   getSliceWalletCreationProfiles,
+  getSliceWalletKeyProfiles,
   resolveSliceWalletDeployment,
   resolveSliceWalletDeploymentProfile,
+  resolveSliceWalletKeyProfile,
   resolveSliceWalletRootProfile,
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletDeploymentProfiles,
@@ -283,5 +286,58 @@ describe("an account's own profile", () => {
     expect(
       resolveSliceWalletRootProfile({ chainId: 31337, rootValidator: stranger })
     ).toBeNull()
+  })
+
+  test("lists the profiles whose keys an account takes: those of its root and modules the chain runs, oldest first", () => {
+    for (const factoryVersion of [r1.id, rehearsal.id])
+      expect(
+        ids(getSliceWalletKeyProfiles({ chainId: 31337, factoryVersion }))
+      ).toEqual([r1.id, rehearsal.id])
+    expect(
+      ids(getSliceWalletKeyProfiles({ chainId: 8453, factoryVersion: r1.id }))
+    ).toEqual([r1.id])
+  })
+
+  test("makes an account's new keys under the newest of them whose verifiers the chain runs", () => {
+    // Locally the rehearsal stands in for the Foundation's verifier, so an
+    // r1 account's new keys name it.
+    for (const factoryVersion of [r1.id, rehearsal.id])
+      expect(
+        resolveSliceWalletKeyProfile({ chainId: 31337, factoryVersion }).id
+      ).toBe(rehearsal.id)
+    // A production chain answers r1 until another profile is released
+    // there: it runs no other, whether or not it records r1's leanSPHINCS
+    // verifier (held back there).
+    for (const chainId of [1, 10, 8453, 42161])
+      expect(
+        resolveSliceWalletKeyProfile({ chainId, factoryVersion: r1.id }).id
+      ).toBe(r1.id)
+    const lookup = chains.getSliceWalletChainPolicy
+    const recorded = lookup(8453)
+    const policy = spyOn(
+      chains,
+      "getSliceWalletChainPolicy"
+    ).mockImplementation((chainId: number) =>
+      chainId === 8453
+        ? {
+            ...recorded,
+            contracts: {
+              ...recorded.contracts,
+              leanSphincsVerifier: {
+                ...recorded.contracts.leanSphincsVerifier,
+                runtimeCodeHash: `0x${"11".repeat(32)}`
+              }
+            }
+          }
+        : lookup(chainId)
+    )
+    try {
+      expect(
+        resolveSliceWalletKeyProfile({ chainId: 8453, factoryVersion: r1.id })
+          .id
+      ).toBe(r1.id)
+    } finally {
+      policy.mockRestore()
+    }
   })
 })
