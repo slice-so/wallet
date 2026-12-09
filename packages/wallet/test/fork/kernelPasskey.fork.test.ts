@@ -966,12 +966,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
             privateKey: sessionKey.privateKey,
             signer: sessionKey.publicKey
           })
-          return {
-            proofSignature: signature,
-            proposalHash,
-            signature,
-            userOperationHash
-          }
+          return { proposalHash, signature, userOperationHash }
         }
         throw new Error("Unexpected signer-frame request in fork test.")
       }

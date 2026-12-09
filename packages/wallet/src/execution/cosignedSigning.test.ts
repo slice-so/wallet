@@ -5,7 +5,6 @@ import { type Address, encodeFunctionData, zeroAddress } from "viem"
 import { getUserOperationHash } from "viem/account-abstraction"
 import { createSliceWalletCosignedSigner } from "../cosignedSigning"
 import { encodeKernelCalls } from "../kernel/execution"
-import { generateSliceWalletP256KeyPair } from "../p256"
 import {
   createNativeTransferCallRule,
   createSliceCheckoutPolicyDescriptor,
@@ -365,8 +364,8 @@ describe("shared browser and hosted store-management signer", () => {
       validUntil: now + 600,
       version: 1
     } as const
-    // An app's grant keeps a P-256 key, which signs as a passkey does.
-    const appKey = await generateSliceWalletP256KeyPair()
+    // An app's grant keeps a leanSPHINCS key of its own.
+    const appKey = await generateSliceWalletSessionKey()
     const generic: SliceWalletFrameSession = {
       account,
       chainId: 8453,
@@ -374,11 +373,11 @@ describe("shared browser and hosted store-management signer", () => {
       grantKind: "generic",
       permissionId: getWalletPermissionId(genericPolicy, appKey.signerId),
       policy: genericPolicy,
-      publicKey: appKey.publicKeyHex,
+      publicKey: appKey.publicKey,
       signerId: appKey.signerId
     }
     const genericSigner = createSliceWalletCosignedSigner({
-      privateKey: key.privateKey,
+      privateKey: appKey.privateKey,
       session: generic,
       now: () => now
     })
