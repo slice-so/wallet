@@ -1,6 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import { bytesToHex, type Hex, hexToBytes } from "viem"
-import { verifySliceWalletLeanSphincs } from "./leanSphincs"
+import {
+  type Address,
+  bytesToHex,
+  getAddress,
+  type Hex,
+  hexToBytes
+} from "viem"
+import {
+  resolveSliceWalletDeploymentProfile,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+} from "./kernel/deploymentProfiles"
+import {
+  sliceWalletLeanSphincsCurrentVerifier,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincs"
 import {
   createSliceWalletLeanSphincsSigner,
   deriveSliceWalletLeanSphincsSeed,
@@ -96,5 +109,37 @@ describe("leanVM's leanSPHINCS signer", () => {
     await expect(
       deriveSliceWalletLeanSphincsSeed(new Uint8Array(32).fill(1), unknown)
     ).rejects.toThrow("No leanSPHINCS verifier Slice knows")
+  })
+
+  test("gives the same secret another key under another verifier, which signs for it alone", async () => {
+    const output = new Uint8Array(32).fill(1)
+    const next = getAddress(
+      resolveSliceWalletDeploymentProfile(
+        sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+      ).addresses.leanSphincsVerifier
+    )
+    expect(next).not.toBe(sliceWalletLeanSphincsCurrentVerifier)
+    const seed = await deriveSliceWalletLeanSphincsSeed(output, next)
+    expect(seed).not.toEqual(await deriveSliceWalletLeanSphincsSeed(output))
+    const nextSigner = await createSliceWalletLeanSphincsSigner(
+      await Bun.file(
+        new URL("../../lean-sphincs/signer.wasm", import.meta.url)
+      ).arrayBuffer(),
+      next
+    )
+    const publicKey = nextSigner.publicKey(seed)
+    const message = new Uint8Array(32).fill(7)
+    const signature = bytesToHex(nextSigner.sign({ message, publicKey, seed }))
+    const verifies = (verifier: Address) =>
+      verifySliceWalletLeanSphincs({
+        message: bytesToHex(message),
+        publicKey: bytesToHex(publicKey),
+        signature,
+        verifier
+      })
+    // The stand-in is the testnet verifier again: its signatures check under
+    // both, and only the key names which.
+    expect(verifies(next)).toBe(true)
+    expect(verifies(sliceWalletLeanSphincsCurrentVerifier)).toBe(true)
   })
 })

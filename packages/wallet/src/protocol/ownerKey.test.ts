@@ -4,7 +4,10 @@ import {
   encodeSliceWalletCompositeKey,
   getSliceWalletCompositeKeyId
 } from "./compositeKey"
-import { sliceWalletKernelV4Ep09R1DeploymentProfileId } from "./kernel/deploymentProfiles"
+import {
+  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+} from "./kernel/deploymentProfiles"
 import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerCompositeKey,
@@ -67,6 +70,39 @@ describe("an owner's key", () => {
     })
     expect(readSliceWalletOwnerSigner(salted)).toBe(salted)
     expect(getSliceWalletOwnerId(salted)).not.toBe(getSliceWalletOwnerId(plain))
+  })
+
+  test("under a later profile's leanSPHINCS verifier is its signer, naming that verifier", () => {
+    const next = getSliceWalletOwnerVerifiers(
+      sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+    )
+    expect(next).toEqual({ ...r1, leanSphincs: next.leanSphincs })
+    expect(next.leanSphincs).not.toBe(r1.leanSphincs)
+    const moved = encodeSliceWalletOwnerKey({
+      leanSphincs,
+      passkey,
+      verifiers: next
+    })
+    expect(moved).toBe(getSliceWalletOwnerSigner(moved))
+    expect(sliceWalletOwnerKeyPattern.test(moved)).toBe(true)
+    expect(readSliceWalletOwnerKey(moved)).toEqual({
+      leanSphincs,
+      passkey,
+      salt: "0x",
+      verifiers: next
+    })
+    expect(getSliceWalletOwnerCompositeKey(moved)).toBe(
+      encodeSliceWalletCompositeKey({
+        members: [
+          concat([r1.passkey, slice(passkey, 1)]),
+          concat([next.leanSphincs, leanSphincs])
+        ],
+        threshold: 2
+      })
+    )
+    expect(getSliceWalletOwnerId(moved)).not.toBe(
+      getSliceWalletOwnerId(encodeSliceWalletOwnerKey({ leanSphincs, passkey }))
+    )
   })
 
   test("has one form: r1's unsalted key is never written as its signer", () => {

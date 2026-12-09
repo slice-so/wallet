@@ -5,7 +5,8 @@ import {
   resolveSliceWalletDeploymentProfile,
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletDeploymentProfiles,
-  sliceWalletKernelV4Ep09R1DeploymentProfileId
+  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
 } from "./deploymentProfiles"
 
 describe("Slice Wallet deployment profiles", () => {
@@ -65,17 +66,52 @@ describe("Slice Wallet deployment profiles", () => {
   })
 
   // Every account of a released profile depends on its addresses: none may
-  // change, and code that acts for an existing account must read its root,
-  // verifiers and recovery modules from its own profile before a second
-  // profile with other addresses is added (plans/slice-id/
-  // plan_P1_slice-id-post-quantum.md, "Accounts outlive deployments").
-  test("keeps one set of addresses until accounts resolve their own", () => {
+  // change, and code that acts for an existing account must read its root
+  // and recovery modules from its own profile before a profile with others
+  // is added (plans/slice-id/plan_P1_slice-id-post-quantum.md, "Accounts
+  // outlive deployments"). Verifiers may differ: an owner's key names its own.
+  test("changes only the verifiers new owners name until accounts resolve their own", () => {
     const sets = new Set(
-      sliceWalletDeploymentProfiles.map(({ addresses }) =>
-        JSON.stringify(addresses)
+      sliceWalletDeploymentProfiles.map(
+        ({
+          addresses: {
+            compositeKeyVerifier: _composite,
+            leanSphincsVerifier: _leanSphincs,
+            p256KeyVerifier: _passkey,
+            ...rest
+          }
+        }) => JSON.stringify(rest)
       )
     )
     expect(sets.size).toBe(1)
+  })
+
+  test("resolves the stand-in for the Foundation's leanSPHINCS verifier on development chains alone", () => {
+    const profile = resolveSliceWalletDeploymentProfile(
+      sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+    )
+    const r1 = resolveSliceWalletDeploymentProfile(
+      sliceWalletKernelV4Ep09R1DeploymentProfileId
+    )
+    expect(profile.addresses).toEqual({
+      ...r1.addresses,
+      leanSphincsVerifier: resolveSliceWalletDeployment({ chainId: 31337 })
+        .manifest.contracts.leanSphincsRehearsalVerifier.address
+    })
+    expect(profile.addresses.leanSphincsVerifier).not.toBe(
+      r1.addresses.leanSphincsVerifier
+    )
+    const development = resolveSliceWalletDeployment({
+      chainId: 31337,
+      factoryVersion: profile.id
+    })
+    expect(development.profile.id).toBe(profile.id)
+    expect(development.factory).toBe(r1.addresses.factory)
+    expect(development.rootValidator).toBe(r1.addresses.rootValidator)
+    for (const chainId of [1, 10, 8453, 42161])
+      expect(() =>
+        resolveSliceWalletDeployment({ chainId, factoryVersion: profile.id })
+      ).toThrow("is not provisioned on chain")
   })
 
   test("freezes r1 and resolves its chain facts through the manifest", () => {

@@ -11,7 +11,8 @@ import {
 import {
   resolveSliceWalletDeploymentProfile,
   sliceWalletCurrentDeploymentProfileId,
-  sliceWalletKernelV4Ep09R1DeploymentProfileId
+  sliceWalletKernelV4Ep09R1DeploymentProfileId,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
 } from "./kernel/deploymentProfiles"
 import type { SliceWalletLeanSphincsProfile } from "./types/leanSphincs"
 
@@ -206,14 +207,25 @@ const testnetProfile = Object.freeze({
  * The leanSPHINCS verifiers Slice knows, by address. Each key names its
  * verifier, and keys under different verifiers coexist.
  */
-const profiles: ReadonlyMap<Address, SliceWalletLeanSphincsProfile> = new Map([
+const verifierOf = (profileId: string) =>
+  getAddress(
+    resolveSliceWalletDeploymentProfile(profileId).addresses.leanSphincsVerifier
+  )
+const profiles: ReadonlyMap<Address, SliceWalletLeanSphincsProfile> = new Map<
+  Address,
+  SliceWalletLeanSphincsProfile
+>([
+  [verifierOf(sliceWalletKernelV4Ep09R1DeploymentProfileId), testnetProfile],
+  // The testnet verifier again, standing in for the Foundation's on
+  // development chains: the same keys and signatures, and seeds of its own,
+  // so a key moved to it is a new key.
   [
-    getAddress(
-      resolveSliceWalletDeploymentProfile(
-        sliceWalletKernelV4Ep09R1DeploymentProfileId
-      ).addresses.leanSphincsVerifier
-    ),
-    testnetProfile
+    verifierOf(sliceWalletKernelV4Ep09RehearsalDeploymentProfileId),
+    Object.freeze({
+      ...testnetProfile,
+      seedLabel:
+        "Slice ID leanSPHINCS rehearsal: keccak-256, h 8+8+10, k 24, a 10, w 4"
+    })
   ]
 ])
 

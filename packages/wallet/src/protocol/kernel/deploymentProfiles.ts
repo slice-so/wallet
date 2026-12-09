@@ -49,8 +49,28 @@ const kernelV4Ep09R1Profile = Object.freeze({
     "0xaaa52c8cc8a0e3fd27ce756cc6b4e70c51423e9b597b11f32d3e49f8b1fc890d"
 } as const satisfies SliceWalletDeploymentProfile)
 
+export const sliceWalletKernelV4Ep09RehearsalDeploymentProfileId =
+  "slice-kernel-v4-ep09-rehearsal" as const satisfies SliceWalletDeploymentProfileId
+
+/**
+ * r1 with the leanSPHINCS verifier that stands in for the Foundation's
+ * (`leanSphincsRehearsalVerifier`, the testnet verifier deployed again from
+ * its bytecode): what adopting the Foundation's verifier changes, and
+ * nothing else. Only development chains, where it is deployed, resolve it.
+ */
+const kernelV4Ep09RehearsalProfile = Object.freeze({
+  ...kernelV4Ep09R1Profile,
+  addresses: Object.freeze({
+    ...kernelV4Ep09R1Profile.addresses,
+    leanSphincsVerifier: "0x02aFF1dC682Bc36f6d2BC6A8Af2D69Fe30d03cF3"
+  }),
+  developmentOnly: true,
+  id: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+} as const satisfies SliceWalletDeploymentProfile)
+
 export const sliceWalletDeploymentProfiles = Object.freeze([
-  kernelV4Ep09R1Profile
+  kernelV4Ep09R1Profile,
+  kernelV4Ep09RehearsalProfile
 ] as const satisfies readonly SliceWalletDeploymentProfile[])
 
 export class SliceWalletDeploymentProfileError extends Error {}
@@ -102,9 +122,13 @@ export const resolveSliceWalletDeployment = ({
     manifest.contracts[profile.contractKeys.erc6492BootstrapFactory]
   const implementation = manifest.contracts[profile.contractKeys.implementation]
   const staker = manifest.contracts[profile.contractKeys.staker]
+  const development = sliceWalletDevelopmentChainIds.includes(
+    chainId as (typeof sliceWalletDevelopmentChainIds)[number]
+  )
   if (
     entryPoint.version !== profile.entryPointVersion ||
-    implementation.version !== profile.kernelVersion
+    implementation.version !== profile.kernelVersion ||
+    (profile.developmentOnly === true && !development)
   ) {
     throw new SliceWalletDeploymentProfileError(
       `Slice Wallet deployment profile ${profile.id} is not provisioned on chain ${chainId}.`
@@ -113,10 +137,7 @@ export const resolveSliceWalletDeployment = ({
   // A recorded address is not a deployment: outside development chains, a
   // contract counts only once the chain's runtime code was observed.
   const deployed = (contract: { runtimeCodeHash: string | null }) =>
-    contract.runtimeCodeHash !== null ||
-    sliceWalletDevelopmentChainIds.includes(
-      chainId as (typeof sliceWalletDevelopmentChainIds)[number]
-    )
+    contract.runtimeCodeHash !== null || development
   const entryPointContract: SliceWalletEntryPoint = {
     abi: entryPoint09Abi,
     address: entryPoint.address,
