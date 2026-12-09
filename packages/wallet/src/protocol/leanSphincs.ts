@@ -266,11 +266,10 @@ export const sliceWalletLeanSphincsCurrentVerifier = getAddress(
   resolveSliceWalletDeploymentProfile(sliceWalletCurrentDeploymentProfileId)
     .addresses.leanSphincsVerifier
 )
-const deploymentVerifier = sliceWalletLeanSphincsCurrentVerifier
 
 /** The current deployment's leanSPHINCS verifier's profile. */
 export const sliceWalletLeanSphincsProfile =
-  requireSliceWalletLeanSphincsProfile(deploymentVerifier)
+  requireSliceWalletLeanSphincsProfile(sliceWalletLeanSphincsCurrentVerifier)
 
 /** A key's bytes under the current deployment's leanSPHINCS verifier. */
 export const sliceWalletLeanSphincsKeyBytes =
@@ -289,7 +288,7 @@ export const verifySliceWalletLeanSphincs = ({
   message,
   publicKey,
   signature,
-  verifier = deploymentVerifier
+  verifier = sliceWalletLeanSphincsCurrentVerifier
 }: {
   message: Hex
   publicKey: Hex
