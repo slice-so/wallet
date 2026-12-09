@@ -21,7 +21,7 @@ const appPermissionRootAuthorizationDomain = keccak256(
   stringToHex("Slice Wallet App Permission Root Authorization v1")
 )
 const appPermissionRegistrationDomain = keccak256(
-  stringToHex("Slice Wallet App Permission P256 Registration v1")
+  stringToHex("Slice Wallet App Permission Key Registration v1")
 )
 const appPermissionIdentityAbi = [
   { name: "domain", type: "bytes32" },
