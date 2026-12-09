@@ -1,3 +1,4 @@
+import { type Address, isAddress, isAddressEqual } from "viem"
 import { entryPoint09Abi } from "viem/account-abstraction"
 import {
   getSliceWalletChainPolicy,
@@ -53,6 +54,20 @@ export const sliceWalletDeploymentProfiles = Object.freeze([
 ] as const satisfies readonly SliceWalletDeploymentProfile[])
 
 export class SliceWalletDeploymentProfileError extends Error {}
+
+/**
+ * Whether `address` is `contract` in some released profile: a verifier a key
+ * made under any of them may name, or a module an account of any of them
+ * may hold.
+ */
+export const isSliceWalletProfileContract = (
+  contract: keyof SliceWalletDeploymentProfile["addresses"],
+  address: Address
+) =>
+  isAddress(address, { strict: false }) &&
+  sliceWalletDeploymentProfiles.some((profile) =>
+    isAddressEqual(profile.addresses[contract], address)
+  )
 
 export const resolveSliceWalletDeploymentProfile = (
   selector?: string,

@@ -19,7 +19,7 @@ import {
   createSliceWalletRecoveryGuardians,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
-  getSliceWalletCompositeKeyDigest,
+  getSliceWalletOwnerChallenge,
   getSliceWalletOwnerId,
   getSliceWalletRecoveryApprovalTypedData,
   getSliceWalletRecoveryConfigurationHash,
@@ -1561,7 +1561,8 @@ export const createSliceWalletRecoveryRuntime = async ({
     }
   ) => {
     const publicKey = recoveredRoot.credentialPublicKey
-    const challenge = getSliceWalletCompositeKeyDigest({
+    const challenge = getSliceWalletOwnerChallenge({
+      publicKey,
       hash: getSliceWalletRootApprovalHash({
         chainId: authorizationChain.chainId,
         hash,

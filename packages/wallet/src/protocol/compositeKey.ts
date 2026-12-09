@@ -3,6 +3,7 @@ import {
   type Address,
   bytesToHex,
   concat,
+  getAddress,
   type Hex,
   hashTypedData,
   hexToBigInt,
@@ -14,6 +15,7 @@ import {
   size,
   slice
 } from "viem"
+import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
 import {
   getSliceWalletLeanSphincsProfile,
   verifySliceWalletLeanSphincs
@@ -124,39 +126,51 @@ export const readSliceWalletCompositeKey = (key: Hex) => {
 }
 
 /**
- * A composite key's ERC-7913 signer, in lowercase hex: the current
- * deployment's CompositeKeyVerifier, then the key. It throws for a
- * malformed key (`readSliceWalletCompositeKey`).
+ * A composite key's ERC-7913 signer, in lowercase hex: `verifier` (the
+ * current deployment's CompositeKeyVerifier by default), then the key. It
+ * throws for a malformed key (`readSliceWalletCompositeKey`).
  */
-export const getSliceWalletCompositeKeySigner = (key: Hex): Hex => {
+export const getSliceWalletCompositeKeySigner = (
+  key: Hex,
+  verifier: Address = sliceWalletOwnerVerifiers.composite
+): Hex => {
   readSliceWalletCompositeKey(key)
-  return concat([sliceWalletOwnerVerifiers.composite, key]).toLowerCase() as Hex
+  return concat([verifier, key]).toLowerCase() as Hex
 }
 
-/** A composite key's id in the weighted modules (`getSliceWalletSignerId` of its signer). */
-export const getSliceWalletCompositeKeyId = (key: Hex): Address =>
-  getSliceWalletSignerId(getSliceWalletCompositeKeySigner(key))
+/**
+ * A composite key's id in the weighted modules (`getSliceWalletSignerId` of
+ * its signer under `verifier`).
+ */
+export const getSliceWalletCompositeKeyId = (
+  key: Hex,
+  verifier?: Address
+): Address =>
+  getSliceWalletSignerId(getSliceWalletCompositeKeySigner(key, verifier))
 
 /**
  * What a composite key's members sign for its signature of the 32-byte
  * `hash`, as EIP-712 typed data a wallet can sign:
  * `CompositeKeyApproval(bytes32 hash)` under the domain
- * `CompositeKeyVerifier`, version `1`, the current deployment's
- * CompositeKeyVerifier and no chain id (the hash binds what its checker
- * needs). It names no key: the same members' approval counts under every
- * composite key that holds them. It throws for a hash of another length.
+ * `CompositeKeyVerifier`, version `1`, the key's CompositeKeyVerifier
+ * (`verifier`, the current deployment's by default) and no chain id (the
+ * hash binds what its checker needs). It names no key: the same members'
+ * approval counts under every composite key of that verifier that holds
+ * them. It throws for a hash of another length.
  */
 export const getSliceWalletCompositeKeyTypedData = ({
-  hash
+  hash,
+  verifier = sliceWalletOwnerVerifiers.composite
 }: {
   hash: Hex
+  verifier?: Address
 }) => {
   if (!isBytes(hash) || size(hash) !== 32)
     throw new Error("A composite key signs a 32-byte hash.")
   return {
     domain: {
       name: "CompositeKeyVerifier",
-      verifyingContract: sliceWalletOwnerVerifiers.composite,
+      verifyingContract: getAddress(verifier),
       version: "1"
     },
     message: { hash },
@@ -166,11 +180,13 @@ export const getSliceWalletCompositeKeyTypedData = ({
 }
 
 /**
- * The digest a composite key's members sign for its signature of `hash`:
- * the EIP-712 hash of `getSliceWalletCompositeKeyTypedData`.
+ * The digest a composite key's members sign for its signature of `hash`
+ * under `verifier`: the EIP-712 hash of `getSliceWalletCompositeKeyTypedData`.
  */
-export const getSliceWalletCompositeKeyDigest = (input: { hash: Hex }) =>
-  hashTypedData(getSliceWalletCompositeKeyTypedData(input))
+export const getSliceWalletCompositeKeyDigest = (input: {
+  hash: Hex
+  verifier?: Address
+}) => hashTypedData(getSliceWalletCompositeKeyTypedData(input))
 
 /**
  * A composite signature from its members' signatures, in ascending index
@@ -263,8 +279,8 @@ const verifiesMember = ({
     const signer = recoverSecp256k1(digest, signature)
     return signer !== null && isAddressEqual(signer, member)
   }
-  const verifier = slice(member, 0, addressBytes)
-  if (isAddressEqual(verifier, sliceWalletOwnerVerifiers.passkey))
+  const verifier = getAddress(slice(member, 0, addressBytes))
+  if (isSliceWalletProfileContract("p256KeyVerifier", verifier))
     return (
       idOrigin !== undefined &&
       verifySliceWalletP256KeyApproval({
@@ -280,45 +296,49 @@ const verifiesMember = ({
       signature,
       verifier
     })
-  if (isAddressEqual(verifier, sliceWalletOwnerVerifiers.composite))
+  if (isSliceWalletProfileContract("compositeKeyVerifier", verifier))
     return verifySliceWalletCompositeSignature({
       hash: digest,
       ...(idOrigin === undefined ? {} : { idOrigin }),
       key: slice(member, addressBytes),
-      signature
+      signature,
+      verifier
     })
   return false
 }
 
 /**
- * Whether `signature` is `key`'s composite signature of `hash`, as
+ * Whether `signature` is `key`'s composite signature of `hash` under
+ * `verifier` (the current deployment's CompositeKeyVerifier by default), as
  * CompositeKeyVerifier checks it, with no chain read: exactly its threshold
- * of members, each signing the composite digest of `hash`
+ * of members, each signing the composite digest of `hash` under `verifier`
  * (`getSliceWalletCompositeKeyDigest`). An address must be what its
- * signature recovers; a key under the current deployment's P256KeyVerifier
+ * signature recovers; a key under a released profile's P256KeyVerifier
  * signs as a passkey made at `idOrigin` with user verification (without
  * `idOrigin` it can't be checked, and fails); one under a leanSPHINCS
- * verifier Slice knows is a leanSPHINCS key of its size; one under its
- * CompositeKeyVerifier is checked as this one is. A member under any other
- * verifier fails, and so does anything malformed.
+ * verifier Slice knows is a leanSPHINCS key of its size; one under a
+ * released profile's CompositeKeyVerifier is checked as this one is. A
+ * member under any other verifier fails, and so does anything malformed.
  */
 export const verifySliceWalletCompositeSignature = ({
   hash,
   idOrigin,
   key,
-  signature
+  signature,
+  verifier = sliceWalletOwnerVerifiers.composite
 }: {
   hash: Hex
   /** Slice ID's origin, where passkeys sign. */
   idOrigin?: string
   key: Hex
   signature: Hex
+  verifier?: Address
 }): boolean => {
   try {
     const { members, threshold } = readSliceWalletCompositeKey(key)
     const entries = readSliceWalletCompositeSignature(signature)
     if (entries.length !== threshold) return false
-    const digest = getSliceWalletCompositeKeyDigest({ hash })
+    const digest = getSliceWalletCompositeKeyDigest({ hash, verifier })
     return entries.every(({ index, signature: signed }) => {
       const member = members[index]
       return (

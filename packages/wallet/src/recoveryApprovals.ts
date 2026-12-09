@@ -11,7 +11,7 @@ import {
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletRootApproval,
   encodeSliceWalletSecp256k1Approval,
-  getSliceWalletCompositeKeyDigest,
+  getSliceWalletOwnerChallenge,
   getSliceWalletOwnerId,
   getSliceWalletRecoveryGuardianId,
   getSliceWalletRecoveryGuardianWeight,
@@ -192,7 +192,8 @@ export const signSliceWalletRecoveryPasskeyTypedData = async ({
         typeof getSliceWalletRecoveryFinalizationTypedDatas
       >["creation"]
 }) => {
-  const challenge = getSliceWalletCompositeKeyDigest({
+  const challenge = getSliceWalletOwnerChallenge({
+    publicKey,
     hash: hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
   })
   return encodeSliceWalletRootApproval({

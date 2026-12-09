@@ -1,4 +1,27 @@
-import type { Hex } from "viem"
+import type { Address, Hex } from "viem"
+
+/**
+ * The verifiers an owner's ERC-7913 signer names: its composite key's
+ * (CompositeKeyVerifier), its passkey's (P256KeyVerifier) and its
+ * leanSPHINCS key's. Each is one of a released deployment profile's.
+ */
+export type SliceWalletOwnerVerifiers = {
+  composite: Address
+  leanSphincs: Address
+  passkey: Address
+}
+
+/**
+ * An owner's key read (`readSliceWalletOwnerKey`): its passkey's
+ * uncompressed P-256 key, its leanSPHINCS key, the salt its composite key
+ * ends with (`0x` for none), and the verifiers it names.
+ */
+export type SliceWalletOwnerKeyParts = {
+  leanSphincs: Hex
+  passkey: Hex
+  salt: Hex
+  verifiers: SliceWalletOwnerVerifiers
+}
 
 /**
  * A composite key's parts (`encodeSliceWalletCompositeKey`): `threshold` of

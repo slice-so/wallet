@@ -20,23 +20,22 @@ import {
 } from "viem"
 import {
   encodeSliceWalletCompositeSignature,
-  getSliceWalletCompositeKeySigner,
-  readSliceWalletCompositeKey,
+  getSliceWalletCompositeKeyDigest,
   readSliceWalletCompositeSignature,
   verifySliceWalletCompositeSignature
 } from "./compositeKey"
+import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
 import {
   decodeKernelNonce,
   isKernelReplayableValidationMode
 } from "./kernel/nonce"
-import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import {
-  encodeSliceWalletOwnerKey,
   getSliceWalletOwnerCompositeKey,
   getSliceWalletOwnerId,
+  getSliceWalletOwnerSigner,
   getSliceWalletSignerId,
   readSliceWalletOwnerKey,
-  sliceWalletOwnerVerifiers
+  readSliceWalletOwnerSigner
 } from "./ownerKey"
 import {
   isSliceWalletP256LowSSignature,
@@ -412,8 +411,9 @@ export const decodeSliceWalletPasskeyApproval = (approval: Hex) => {
 }
 
 /**
- * Whether `approval` is a passkey's approval, under the P-256 verifier owners
- * and guardians sign under, of `challenge`, made at `idOrigin` with user
+ * Whether `approval` is a passkey's approval, under a P-256 verifier owners
+ * and guardians sign under (a released profile's), of `challenge`, made at
+ * `idOrigin` with user
  * verification: what the verifier checks on chain, and the origin it can't.
  * The key is the one the approval names; it reads no chain.
  */
@@ -429,7 +429,7 @@ export const verifySliceWalletP256KeyApproval = ({
   try {
     const parts = decodeSliceWalletPasskeyApproval(approval)
     if (
-      !isAddressEqual(parts.verifier, sliceWalletOwnerVerifiers.passkey) ||
+      !isSliceWalletProfileContract("p256KeyVerifier", parts.verifier) ||
       !isSliceWalletP256LowSSignature(parts.r, parts.s)
     )
       return false
@@ -458,11 +458,11 @@ export const verifySliceWalletP256KeyApproval = ({
 }
 
 /**
- * An owner's approval (kind 1): its composite key's signer
- * (`getSliceWalletOwnerCompositeKey`) and its composite signature, its
- * passkey's assertion (`encodeSliceWalletPasskeySignature`), then its
- * leanSPHINCS key's signature, both of `challenge`, the composite digest of
- * the root's hash (`getSliceWalletCompositeKeyDigest`).
+ * An owner's approval (kind 1): its signer (`getSliceWalletOwnerSigner`)
+ * and its composite signature, its passkey's assertion
+ * (`encodeSliceWalletPasskeySignature`), then its leanSPHINCS key's
+ * signature, both of `challenge`, the composite digest of the root's hash
+ * under the owner's CompositeKeyVerifier (`getSliceWalletOwnerChallenge`).
  */
 export const encodeSliceWalletRootApproval = ({
   assertion,
@@ -497,9 +497,25 @@ export const encodeSliceWalletRootApproval = ({
         ? []
         : [{ index: 1, signature: leanSphincsSignature }])
     ]),
-    signer: getSliceWalletCompositeKeySigner(
-      getSliceWalletOwnerCompositeKey(publicKey)
-    )
+    signer: getSliceWalletOwnerSigner(publicKey)
+  })
+
+/**
+ * What an owner's keys sign for its approval of the root's `hash`
+ * (`getSliceWalletRootApprovalHash`): the composite digest of `hash` under
+ * the CompositeKeyVerifier the owner's key names.
+ */
+export const getSliceWalletOwnerChallenge = ({
+  hash,
+  publicKey
+}: {
+  hash: Hex
+  /** The owner's key. */
+  publicKey: Hex
+}) =>
+  getSliceWalletCompositeKeyDigest({
+    hash,
+    verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
   })
 
 /**
@@ -507,34 +523,25 @@ export const encodeSliceWalletRootApproval = ({
  * owner's key, its passkey's signature's parts
  * (`decodeSliceWalletPasskeySignature`) and its leanSPHINCS key's
  * signature. It checks no signature, and throws for anything but an owner's
- * approval under the current deployment's verifiers.
+ * approval under verifiers a released profile names.
  */
 export const decodeSliceWalletRootApproval = (approval: Hex) => {
   const { signature, signer } = readSliceWalletKeyApproval(approval)
-  if (
-    !isAddressEqual(slice(signer, 0, 20), sliceWalletOwnerVerifiers.composite)
-  )
-    throw new Error("Not an owner's approval.")
-  const key = slice(signer, 20)
-  const [passkey, leanSphincs] = readSliceWalletCompositeKey(key).members
-  if (passkey === undefined) throw new Error("Not an owner's approval.")
-  const publicKey = encodeSliceWalletOwnerKey({
-    // leanSPHINCS pending: a passkey alone is a key whose leanSPHINCS half is zero.
-    leanSphincs:
-      leanSphincs === undefined
-        ? toHex(0n, { size: sliceWalletLeanSphincsKeyBytes })
-        : slice(leanSphincs, 20),
-    passkey: concat(["0x04", slice(passkey, 20)])
-  })
-  // The key the owner's would be: its verifiers, threshold and no salt.
-  if (getSliceWalletOwnerCompositeKey(publicKey) !== key.toLowerCase())
-    throw new Error("Not an owner's approval.")
+  const publicKey = (() => {
+    try {
+      return readSliceWalletOwnerSigner(signer)
+    } catch {
+      throw new Error("Not an owner's approval.")
+    }
+  })()
+  const passkeyAlone =
+    hexToBigInt(readSliceWalletOwnerKey(publicKey).leanSphincs) === 0n
   const [passkeySignature, leanSphincsSignature, ...rest] =
     readSliceWalletCompositeSignature(signature)
   if (
     passkeySignature?.index !== 0 ||
     // leanSPHINCS pending: a passkey alone has no leanSPHINCS signature.
-    (leanSphincs === undefined
+    (passkeyAlone
       ? leanSphincsSignature !== undefined
       : leanSphincsSignature?.index !== 1) ||
     rest.length !== 0
@@ -569,10 +576,15 @@ export const verifySliceWalletRootApproval = ({
 }) => {
   try {
     const { signature, signer } = readSliceWalletKeyApproval(approval)
-    const key = getSliceWalletOwnerCompositeKey(publicKey)
     return (
-      signer.toLowerCase() === getSliceWalletCompositeKeySigner(key) &&
-      verifySliceWalletCompositeSignature({ hash, idOrigin, key, signature })
+      signer.toLowerCase() === getSliceWalletOwnerSigner(publicKey) &&
+      verifySliceWalletCompositeSignature({
+        hash,
+        idOrigin,
+        key: getSliceWalletOwnerCompositeKey(publicKey),
+        signature,
+        verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
+      })
     )
   } catch {
     return false
