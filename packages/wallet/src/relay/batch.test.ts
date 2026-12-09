@@ -283,6 +283,7 @@ const queued = (
   given: Partial<SliceWalletRelayQueued> = {}
 ): SliceWalletRelayQueued => ({
   account: accountOf(index),
+  bytes: 1_000,
   gas: 800_000n,
   hash: toHex(index, { size: 32 }),
   ready: true,
@@ -351,6 +352,47 @@ describe("the next batch", () => {
       ...heavy.slice(0, 4).map(({ hash }) => hash),
       queued(9).hash
     ])
+  })
+
+  test("holds at most 94,000 bytes of handleOps: two operations at the relay's byte limits", () => {
+    // The most call data and signature the relay admits in an operation.
+    const largestOf = (index: number) =>
+      operationOf(index, {
+        callData: toHex(index, {
+          size: sliceWalletRelayLimits.operation.callData
+        }),
+        signature: toHex(index, {
+          size: sliceWalletRelayLimits.operation.signature
+        })
+      })
+    const bytes = getSliceWalletRelayOperationSize(largestOf(1))
+    expect(bytes).toBe(41_408)
+    // What the cut counts is the batch's call data: two fit 94,000, three
+    // don't.
+    const encoded = (count: number) =>
+      size(
+        encodeSliceWalletHandleOps({
+          beneficiary,
+          userOperations: Array.from({ length: count }, (_, index) =>
+            largestOf(index + 1)
+          )
+        })
+      )
+    expect(encoded(2)).toBe(100 + 2 * bytes)
+    expect(encoded(2)).toBeLessThanOrEqual(sliceWalletRelayLimits.batchBytes)
+    expect(encoded(3)).toBeGreaterThan(sliceWalletRelayLimits.batchBytes)
+    const heavy = Array.from({ length: 3 }, (_, index) =>
+      queued(index, { bytes })
+    )
+    // A third would pass 94,000 and waits; a lighter one after it still
+    // fits.
+    expect(cut([...heavy, queued(9, { bytes: 10_000 })])).toEqual([
+      ...heavy.slice(0, 2).map(({ hash }) => hash),
+      queued(9).hash
+    ])
+    expect(cut([...heavy.slice(0, 2), queued(9, { bytes: 11_085 })])).toEqual(
+      heavy.slice(0, 2).map(({ hash }) => hash)
+    )
   })
 
   test("costs at most the chain's ceiling at the relayer's price", () => {

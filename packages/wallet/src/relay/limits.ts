@@ -32,6 +32,15 @@ export const sliceWalletRelayLimits = {
    * Ethereum's block, and of every rollup's.
    */
   batchGas: 8_000_000n,
+  /**
+   * Bytes of one batch's `handleOps` call data at most: its operations'
+   * (`getSliceWalletRelayOperationSize`) and the call's own 100. Under the
+   * largest transaction every wallet chain takes, with room for the
+   * transaction's other fields: Arbitrum's sequencer takes up to 95,000
+   * bytes by default (`max-tx-data-size`), Ethereum's and OP Stack nodes'
+   * pools 128 KiB. Two operations at `operation`'s byte limits fit.
+   */
+  batchBytes: 94_000,
   /** The chains one request names. */
   chains: 8,
   /**

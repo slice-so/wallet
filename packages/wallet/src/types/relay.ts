@@ -258,6 +258,8 @@ export type SliceWalletRelayBatchRefusal =
  */
 export type SliceWalletRelayQueued = {
   account: Address
+  /** Its bytes in a batch's `handleOps` (`getSliceWalletRelayOperationSize`). */
+  bytes: number
   /**
    * Whether a batch already carried it and was mined (or lost its nonce)
    * without it: such an operation goes alone, so a batch that reverts on

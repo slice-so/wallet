@@ -26,6 +26,12 @@ import { sliceWalletRelayLimits } from "./limits"
 const padded = (bytes: number) => Math.ceil(bytes / 32) * 32
 
 /**
+ * A `handleOps` call's bytes besides its operations': its selector, its
+ * operations' offset, its beneficiary and how many operations it carries.
+ */
+const handleOpsHeadBytes = 4 + 3 * 32
+
+/**
  * An operation's bytes in a `handleOps` call: its offset in the array, its
  * nine head words, the length words of its four byte fields and its init
  * code (factory and its data), call data, paymaster fields and signature,
@@ -244,8 +250,8 @@ export const readSliceWalletHandleOpsFailure = (data: Hex) => {
  * - operations that pay the relayer back, or ones that don't, never both:
  *   the first ready operation says which, and only a batch of the first
  *   is checked for worth;
- * - at most `batchOperations` and `batchGas`, and its gas at `maxFeePerGas`
- *   within the chain's `maxNativeCostWei`.
+ * - at most `batchOperations`, `batchGas` and `batchBytes`, and its gas at
+ *   `maxFeePerGas` within the chain's `maxNativeCostWei`.
  *
  * An operation that doesn't fit waits for the next batch, and so do those
  * of its account behind it; one that fits no batch alone is never cut, and
@@ -273,16 +279,19 @@ export const cutSliceWalletRelayBatch = ({
   const waiting = new Set<string>()
   const batch: Hex[] = []
   let gas = 0n
+  let bytes = handleOpsHeadBytes
   for (const operation of queue) {
     if (batch.length >= sliceWalletRelayLimits.batchOperations) break
     const account = operation.account.toLowerCase()
     if (waiting.has(account)) continue
     const next = gas + operation.gas
+    const nextBytes = bytes + operation.bytes
     if (
       !operation.ready ||
       (alone ? operation !== first : operation.carried === true) ||
       operation.repaid !== first.repaid ||
       next > sliceWalletRelayLimits.batchGas ||
+      nextBytes > sliceWalletRelayLimits.batchBytes ||
       next * maxFeePerGas > ceiling
     ) {
       waiting.add(account)
@@ -290,6 +299,7 @@ export const cutSliceWalletRelayBatch = ({
     }
     batch.push(operation.hash)
     gas = next
+    bytes = nextBytes
   }
   return batch
 }

@@ -76,6 +76,7 @@ import {
   cutSliceWalletRelayBatch,
   getSliceWalletRelayOperationBatchGas,
   getSliceWalletRelayOperationHash,
+  getSliceWalletRelayOperationSize,
   readSliceWalletUserOperationEvents
 } from "../src/relay/batch"
 import { dryRunSliceWalletRelayBatch } from "../src/relay/dryRun"
@@ -584,6 +585,9 @@ const relay = async (
       ? [
           {
             account,
+            bytes: getSliceWalletRelayOperationSize(
+              step.operation.userOperation
+            ),
             gas: getSliceWalletRelayOperationBatchGas(
               step.operation.userOperation
             ),
