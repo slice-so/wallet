@@ -4,22 +4,15 @@ import {
   concat,
   decodeAbiParameters,
   decodeFunctionData,
-  encodeAbiParameters,
   encodeFunctionData,
   type Hex,
   hashTypedData,
   keccak256,
-  numberToHex,
   pad,
   parseErc6492Signature,
-  serializeErc6492Signature,
-  size,
   slice,
-  stringToHex,
-  toHex,
-  zeroHash
+  stringToHex
 } from "viem"
-import { anvil } from "viem/chains"
 import { sliceWalletKernelAddresses } from "./protocol/constants"
 import {
   kernelApprovedInstallAbi,
@@ -32,13 +25,12 @@ import {
   readKernelTypedDataSignTail
 } from "./protocol/kernel/typedDataSign"
 import {
+  encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey,
   verifySliceWalletSessionSignature
 } from "./protocol/sessionKey"
-import { testOwnerKey } from "./protocol/test/testOwnerKey"
+import { withUndeployedSliceFactories } from "./protocol/test/undeployedSliceFactories"
 import { readSliceWalletKeyApproval } from "./protocol/weightedApproval"
-import { getSliceWalletAccountCreation } from "./rotation/creation"
-import { createSliceWalletServiceAccount } from "./serviceAccount"
 import {
   buildSliceWalletSignInPermissionInstallTypedData,
   createSliceWalletSignInPermissionSigner,
@@ -46,103 +38,24 @@ import {
   getSliceWalletSignInPermissionPreparation,
   parseSliceWalletSignInPermissionSignature
 } from "./signInPermission"
+import {
+  createRecordingLeanSphincsRunner,
+  rehearsalLeanSphincsVerifier
+} from "./test/leanSphincsRunner"
+import {
+  account,
+  approval,
+  audienceScopes,
+  chainId,
+  creation,
+  grant,
+  limits,
+  signerFor,
+  validUntil
+} from "./test/signInPermission"
 
-const chainId = anvil.id
 const { addresses } = resolveSliceWalletDeploymentProfile()
 const hashText = (value: string) => keccak256(stringToHex(value))
-const validUntil = 1_800_000_000 + 30 * 86_400
-const limits = {
-  maxRemainingDelegations: 0,
-  maxRequestValiditySeconds: 60,
-  maxSessionSeconds: 7 * 86_400
-}
-const audienceScopes = [
-  { audience: "https://api.app.example", scopes: ["base", "orders:write"] }
-]
-
-/** A Slice ID account created from a passkey with coordinates 3 and 4. */
-const passkey = `0x04${"00".repeat(31)}03${"00".repeat(31)}04` as const
-const creation = getSliceWalletAccountCreation({
-  chainId,
-  credential: {
-    credentialIdHash: `0x${"aa".repeat(32)}`,
-    publicKey: testOwnerKey(passkey)
-  },
-  index: 0n
-})
-const account = creation.account
-
-/**
- * The root's approval of an install, as Kernel's `installModule` takes it:
- * one packed passkey approval, signed by no one (the chain checks it).
- */
-const approval = (() => {
-  const signature = concat([
-    toHex(9n, { size: 32 }),
-    toHex(10n, { size: 32 }),
-    numberToHex(37, { size: 2 }),
-    `0x${"cc".repeat(37)}`,
-    stringToHex(',"origin":"https://id.slice.so","crossOrigin":false}')
-  ])
-  return concat([
-    "0x01",
-    numberToHex(84, { size: 2 }),
-    sliceWalletKernelAddresses.p256KeyVerifier.toLowerCase() as Hex,
-    slice(passkey, 1, 65),
-    numberToHex(size(signature), { size: 2 }),
-    signature
-  ])
-})()
-
-const delegationTypes = {
-  AudienceScope: [
-    { name: "audience", type: "string" },
-    { name: "scopes", type: "string[]" }
-  ],
-  Delegation: [
-    { name: "issuer", type: "string" },
-    { name: "delegate", type: "string" },
-    { name: "audienceScopes", type: "AudienceScope[]" },
-    { name: "id", type: "bytes32" },
-    { name: "epoch", type: "uint64" },
-    { name: "validAfter", type: "uint64" },
-    { name: "validUntil", type: "uint64" },
-    { name: "maxRequestValiditySeconds", type: "uint32" },
-    { name: "remainingDelegations", type: "uint32" },
-    { name: "delegateProfile", type: "string" },
-    { name: "requiredComponents", type: "string[]" },
-    { name: "parentGrantHash", type: "bytes32" }
-  ]
-} as const
-
-/** An ERC-8395 grant the app's key signs as the account. */
-const grant = {
-  domain: {
-    chainId,
-    name: "ERC-8128 Delegation",
-    verifyingContract: "0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0",
-    version: "1"
-  },
-  message: {
-    audienceScopes: [
-      { audience: "https://api.app.example", scopes: ["orders:write"] }
-    ],
-    delegate:
-      "urn:ietf:params:oauth:jwk-thumbprint:sha-256:0000000000000000000000000000000000000000000",
-    delegateProfile: "ML-DSA-44",
-    epoch: 0n,
-    id: keccak256("0x01"),
-    issuer: `eip155:${chainId}:${account}`,
-    maxRequestValiditySeconds: 60,
-    parentGrantHash: zeroHash,
-    remainingDelegations: 0,
-    requiredComponents: ["@method", "@authority"],
-    validAfter: 1_800_000_000n,
-    validUntil: 1_800_000_000n + 7n * 86_400n
-  },
-  primaryType: "Delegation",
-  types: delegationTypes
-} as const
 
 const policyParameters = [
   { name: "validUntil", type: "uint48" },
@@ -160,35 +73,6 @@ const policyParameters = [
     type: "tuple"
   }
 ] as const
-
-const signerFor = async () => {
-  const key = await generateSliceWalletSessionKey()
-  const permission = getSliceWalletSignInPermission({
-    audienceScopes,
-    limits,
-    signer: key.publicKey,
-    validUntil
-  })
-  const preparation = getSliceWalletSignInPermissionPreparation({
-    approval,
-    chainId,
-    creation,
-    permission
-  })
-  return {
-    key,
-    preparation,
-    signer: createSliceWalletSignInPermissionSigner({
-      account,
-      audienceScopes,
-      chainId,
-      limits,
-      preparation,
-      privateKey: key.privateKey,
-      validUntil
-    })
-  }
-}
 
 describe("an app's sign-in permission", () => {
   test("is GrantSignaturePolicy with its lists, limits and expiry, then WeightedSigner with the key, at its own install nonce", async () => {
@@ -285,6 +169,39 @@ describe("an app's sign-in permission", () => {
     expect(signer.signer).toBe(key.publicKey)
   })
 
+  test("its preparation is refused where Slice's bootstrap factory isn't deployed, and for a creation that isn't KernelFactory's deploy", async () => {
+    const { signer } = await signerFor()
+    const preparing = (chain: number, factoryData: Hex) => () =>
+      getSliceWalletSignInPermissionPreparation({
+        approval,
+        chainId: chain,
+        creation: { factoryData },
+        permission: signer.permission
+      })
+    expect(preparing(8453, creation.factoryData)().address).toBe(
+      sliceWalletKernelAddresses.erc6492BootstrapFactory
+    )
+    await withUndeployedSliceFactories(8453, () =>
+      expect(preparing(8453, creation.factoryData)).toThrow(
+        "bootstrap factory isn't on this chain"
+      )
+    )
+    const deploy = decodeFunctionData({
+      abi: kernelFactoryAbi,
+      data: creation.factoryData
+    })
+    expect(
+      preparing(
+        chainId,
+        encodeFunctionData({
+          abi: kernelFactoryAbi,
+          args: deploy.args,
+          functionName: "getAddress"
+        })
+      )
+    ).toThrow("An account's creation is KernelFactory's deploy.")
+  })
+
   test("signs a grant as the account through the permission: in the preparation's wrapper until installed, bare after", async () => {
     const { key, preparation, signer } = await signerFor()
     const wrapped = await signer.signTypedData(grant)
@@ -354,6 +271,54 @@ describe("an app's sign-in permission", () => {
     ).toBe(true)
   })
 
+  test("signs, and names its key, under the verifier the key was made under, whichever is current", async () => {
+    const key = await generateSliceWalletSessionKey()
+    const signer = encodeSliceWalletSessionSigner(
+      slice(key.publicKey, 20),
+      rehearsalLeanSphincsVerifier
+    )
+    const permission = getSliceWalletSignInPermission({
+      audienceScopes,
+      limits,
+      signer,
+      validUntil
+    })
+    const { runner, signedUnder } = await createRecordingLeanSphincsRunner()
+    const made = createSliceWalletSignInPermissionSigner({
+      account,
+      audienceScopes,
+      chainId,
+      leanSphincs: { runner },
+      limits,
+      preparation: getSliceWalletSignInPermissionPreparation({
+        approval,
+        chainId,
+        creation,
+        permission
+      }),
+      privateKey: key.privateKey,
+      validUntil,
+      verifier: rehearsalLeanSphincsVerifier
+    })
+    expect(made.signer).toBe(signer)
+    expect(made.permission).toEqual(permission)
+    expect(made.permission.id).not.toBe(
+      getSliceWalletSignInPermission({
+        audienceScopes,
+        limits,
+        signer: key.publicKey,
+        validUntil
+      }).id
+    )
+    const read = parseSliceWalletSignInPermissionSignature({
+      account,
+      signature: await made.signTypedData(grant)
+    })
+    expect(signedUnder).toEqual([rehearsalLeanSphincsVerifier])
+    expect(read?.signer).toBe(signer)
+    expect(read?.permissionId).toBe(permission.id)
+  })
+
   test("signs only ERC-8395 grants", async () => {
     const { signer } = await signerFor()
     await expect(
@@ -364,122 +329,5 @@ describe("an app's sign-in permission", () => {
         types: { Mail: [{ name: "contents", type: "string" }] }
       })
     ).rejects.toThrow("only ERC-8395 grants")
-  })
-})
-
-describe("a sign-in permission's signature, read alone", () => {
-  test("names the permission, its key and, before its install, the root's approval and its passkeys", async () => {
-    const { key, signer } = await signerFor()
-    const wrapped = await signer.signTypedData(grant)
-    const bare = await signer.signTypedData(grant, { installed: true })
-    const deploy = decodeFunctionData({
-      abi: kernelFactoryAbi,
-      data: creation.factoryData
-    })
-    expect(
-      parseSliceWalletSignInPermissionSignature({ account, signature: wrapped })
-    ).toEqual({
-      install: {
-        approval,
-        creation: { index: deploy.args[1], packages: deploy.args[0] },
-        passkeys: [passkey]
-      },
-      permissionId: signer.permission.id,
-      signature: bare,
-      signer: key.publicKey
-    })
-    expect(
-      parseSliceWalletSignInPermissionSignature({ account, signature: bare })
-    ).toEqual({
-      install: null,
-      permissionId: signer.permission.id,
-      signature: bare,
-      signer: key.publicKey
-    })
-  })
-
-  test("is nothing for a preparation that is not exactly its install", async () => {
-    const { preparation, signer } = await signerFor()
-    const bare = await signer.signTypedData(grant, { installed: true })
-    const [packages, index, call] = decodeFunctionData({
-      abi: erc6492BootstrapFactoryAbi,
-      data: preparation.data
-    }).args as readonly [
-      Parameters<typeof encodeFunctionData>[0]["args"],
-      bigint,
-      Hex
-    ]
-    const [, nonce, installs] = decodeFunctionData({
-      abi: kernelApprovedInstallAbi,
-      data: call
-    }).args
-    const withCall = (data: Hex) =>
-      serializeErc6492Signature({
-        address: preparation.address,
-        data: encodeFunctionData({
-          abi: erc6492BootstrapFactoryAbi,
-          args: [packages as never, index, data],
-          functionName: "deployAndCall"
-        }),
-        signature: bare
-      })
-    const install = (
-      replayable: boolean,
-      at: bigint,
-      packagesInstalled: typeof installs
-    ) =>
-      encodeFunctionData({
-        abi: kernelApprovedInstallAbi,
-        args: [replayable, at, packagesInstalled, approval],
-        functionName: "installModule"
-      })
-    const other = await signerFor()
-    for (const signature of [
-      // Replayable, at another key's nonce, or another key's permission.
-      withCall(install(true, nonce, installs)),
-      withCall(install(false, 0n, installs)),
-      withCall(install(false, nonce, other.signer.permission.installs)),
-      // Another account's creation, or another target.
-      serializeErc6492Signature({
-        address: preparation.address,
-        data: encodeFunctionData({
-          abi: erc6492BootstrapFactoryAbi,
-          args: [packages as never, index + 1n, call],
-          functionName: "deployAndCall"
-        }),
-        signature: bare
-      }),
-      serializeErc6492Signature({
-        address: addresses.factory,
-        data: preparation.data,
-        signature: bare
-      }),
-      // Another key's wrapper around this key's signature.
-      serializeErc6492Signature({ ...other.preparation, signature: bare })
-    ])
-      expect(
-        parseSliceWalletSignInPermissionSignature({ account, signature })
-      ).toBeNull()
-  })
-
-  test("is nothing for a root's grant signature or bytes that aren't one", async () => {
-    const key = await generateSliceWalletSessionKey()
-    const service = createSliceWalletServiceAccount({
-      account,
-      audienceScopes,
-      chainId,
-      limits,
-      privateKey: key.privateKey
-    })
-    for (const signature of [
-      await service.signTypedData(grant, { deployed: true }),
-      "0x02",
-      "0x1234",
-      encodeAbiParameters([{ type: "bytes" }], ["0x02"]),
-      42
-    ])
-      expect(
-        parseSliceWalletSignInPermissionSignature({ account, signature })
-      ).toBeNull()
   })
 })

@@ -211,9 +211,10 @@ export const getSliceWalletSignInPermissionPreparation = ({
 /**
  * A sign-in permission's key, signing ERC-8395 grants as `account`: the
  * permission's signature, in the preparation's ERC-6492 wrapper until
- * `installed` says the permission is installed on the grants' chain. The
- * chain refuses a grant outside the permission's lists and limits, or one
- * that outlives it.
+ * `installed` says the permission is installed on the grants' chain. Its
+ * signer, and so the permission, is under the verifier the key was made
+ * under. The chain refuses a grant outside the permission's lists and
+ * limits, or one that outlives it.
  */
 export const createSliceWalletSignInPermissionSigner = ({
   account,
@@ -223,7 +224,8 @@ export const createSliceWalletSignInPermissionSigner = ({
   limits,
   preparation,
   privateKey,
-  validUntil
+  validUntil,
+  verifier
 }: {
   account: Address
   audienceScopes: SliceWalletGrantAudienceScopes
@@ -235,9 +237,12 @@ export const createSliceWalletSignInPermissionSigner = ({
   /** The leanSPHINCS private key: its seed, then its key. */
   privateKey: Uint8Array
   validUntil: number
+  /** The leanSPHINCS verifier the key was made under. */
+  verifier: Address
 }) => {
   const signer = encodeSliceWalletSessionSigner(
-    bytesToHex(privateKey.subarray(32))
+    bytesToHex(privateKey.subarray(32)),
+    verifier
   )
   const permission = getSliceWalletSignInPermission({
     audienceScopes,

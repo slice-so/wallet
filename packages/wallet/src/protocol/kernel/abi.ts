@@ -142,6 +142,25 @@ export const kernelAccountAbi = [
   kernelValidationManagementAbi[2]
 ] as const
 
+/**
+ * Kernel v4's `setRoot` with packages (c960b42): installs them as the root,
+ * replacing it where `replace` says so, and hands the old root `data` to
+ * uninstall.
+ */
+export const kernelSetRootAbi = [
+  {
+    inputs: [
+      kernelInstallAbiParameter,
+      { name: "replace", type: "bool" },
+      { name: "data", type: "bytes" }
+    ],
+    name: "setRoot",
+    outputs: [],
+    stateMutability: "payable",
+    type: "function"
+  }
+] as const
+
 /** Kernel v4's root validation (c960b42 `ValidationManager.root()`). */
 export const kernelRootAbi = [
   {

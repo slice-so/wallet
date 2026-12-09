@@ -12,7 +12,6 @@ import {
   maxUint48,
   numberToHex,
   pad,
-  parseAbi,
   slice,
   stringToHex,
   type TypedDataDefinition,
@@ -28,6 +27,7 @@ import {
 } from "./grantSigning"
 import { serializeKernelErc6492Signature } from "./kernel/erc6492Bootstrap"
 import { readSliceWalletAccountSignature } from "./protocol/accountSignature"
+import { kernelSetRootAbi } from "./protocol/kernel/abi"
 import {
   kernelModuleType,
   kernelSingleExecutionMode
@@ -86,10 +86,6 @@ const parentLinkParameters = [
 const permissionRootUninstallParameters = [
   { name: "uninstallData", type: "bytes[]" }
 ] as const
-
-const kernelSetRootAbi = parseAbi([
-  "function setRoot((uint256 moduleType, address module, bytes moduleData, bytes internalData)[] packages, bool replace, bytes data)"
-])
 
 /**
  * The grant root a key's grants are signed under, for an app's audiences
@@ -166,9 +162,11 @@ export const getSliceWalletServiceAccount = ({
  * The account a service account key signs as, and its signature of an
  * ERC-8395 grant as the account's root: GrantSignaturePolicy's slot of the
  * grant and the key's WeightedSigner approval of Kernel's `TypedDataSign`
- * hash. The account is its creation's, under `parent`, or `account` once
- * its parent replaced its key, which deployed it. A creation's grants are
- * wrapped in ERC-6492 with it until `deployed` says the account has code.
+ * hash. The key's signer is under the verifier it was made under, which
+ * the key records, and so is the account's address. The account is its
+ * creation's, under `parent`, or `account` once its parent replaced its
+ * key, which deployed it. A creation's grants are wrapped in ERC-6492 with
+ * it until `deployed` says the account has code.
  */
 export const createSliceWalletServiceAccount = ({
   audienceScopes,
@@ -176,6 +174,7 @@ export const createSliceWalletServiceAccount = ({
   leanSphincs,
   limits,
   privateKey,
+  verifier,
   ...location
 }: {
   audienceScopes: SliceWalletGrantAudienceScopes
@@ -185,9 +184,12 @@ export const createSliceWalletServiceAccount = ({
   limits: SliceWalletGrantLimits
   /** The leanSPHINCS private key: its seed, then its key. */
   privateKey: Uint8Array
+  /** The leanSPHINCS verifier the key was made under. */
+  verifier: Address
 } & ({ parent: Address } | { account: Address })) => {
   const signer = encodeSliceWalletSessionSigner(
-    bytesToHex(privateKey.subarray(32))
+    bytesToHex(privateKey.subarray(32)),
+    verifier
   )
   const root = getSliceWalletGrantRoot({ audienceScopes, limits, signer })
   const creation =
