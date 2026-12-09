@@ -100,6 +100,18 @@ const sameVerifiers = (
   isAddressEqual(left.passkey, right.passkey)
 
 /**
+ * Whether an owner's key names `verifiers` (a profile's,
+ * `getSliceWalletOwnerVerifiers`): false for one a later profile replaces,
+ * whose passkey keeps signing under its own until its key moves (an
+ * account change of `kind: "key"`). It throws for anything but an owner's
+ * key.
+ */
+export const isSliceWalletOwnerKeyUnder = (
+  publicKey: Hex,
+  verifiers: SliceWalletOwnerVerifiers
+) => sameVerifiers(readSliceWalletOwnerKey(publicKey).verifiers, verifiers)
+
+/**
  * Checks an owner's parts: a passkey's uncompressed key, a leanSPHINCS key
  * of its verifier's size, a salt of 0 or 32 bytes, and verifiers some
  * released profile names. It throws for anything else.

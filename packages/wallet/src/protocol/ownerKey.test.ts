@@ -14,6 +14,7 @@ import {
   getSliceWalletOwnerId,
   getSliceWalletOwnerSigner,
   getSliceWalletOwnerVerifiers,
+  isSliceWalletOwnerKeyUnder,
   readSliceWalletOwnerKey,
   readSliceWalletOwnerSigner,
   sliceWalletOwnerKeyPattern,
@@ -103,6 +104,15 @@ describe("an owner's key", () => {
     expect(getSliceWalletOwnerId(moved)).not.toBe(
       getSliceWalletOwnerId(encodeSliceWalletOwnerKey({ leanSphincs, passkey }))
     )
+    // Under the verifiers it names, and no longer under r1's.
+    expect(isSliceWalletOwnerKeyUnder(moved, next)).toBe(true)
+    expect(isSliceWalletOwnerKeyUnder(moved, r1)).toBe(false)
+    expect(
+      isSliceWalletOwnerKeyUnder(
+        encodeSliceWalletOwnerKey({ leanSphincs, passkey }),
+        r1
+      )
+    ).toBe(true)
   })
 
   test("has one form: r1's unsalted key is never written as its signer", () => {
