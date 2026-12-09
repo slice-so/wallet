@@ -1,4 +1,4 @@
-import type { Address } from "viem"
+import { type Address, type Hex, hexToBytes, size } from "viem"
 import {
   requireSliceWalletLeanSphincsProfile,
   sliceWalletLeanSphincsCurrentVerifier
@@ -11,14 +11,29 @@ import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
  * signer and the label its seeds are derived under
  * (`SliceWalletLeanSphincsProfile`): a key signs with its own verifier's.
  * Each owner's leanSPHINCS key comes from its passkey's PRF output, asked
- * for with `sliceWalletLeanSphincsPrfInput`, the same on every device: it is
- * derived when it signs, and never stored.
+ * for with the input its key names (`getSliceWalletOwnerPrfInput`), the
+ * same on every device: it is derived when it signs, and never stored.
  */
 
-/** The PRF input every owner's passkey is asked for, the same on every device. */
+/** The PRF input an owner's passkey is asked for where its key carries no salt. */
 export const sliceWalletLeanSphincsPrfInput = new TextEncoder().encode(
   "Slice ID leanSPHINCS v1"
 )
+
+/**
+ * The PRF input an owner's passkey is asked for, from its key's salt
+ * (`readSliceWalletOwnerKey`): the salt itself where the key carries one,
+ * 32 random bytes that give the same passkey a leanSPHINCS key unrelated to
+ * any other it holds; `sliceWalletLeanSphincsPrfInput` where it carries none.
+ * It throws for a salt of another length.
+ */
+export const getSliceWalletOwnerPrfInput = (
+  salt: Hex
+): Uint8Array<ArrayBuffer> => {
+  if (salt === "0x") return sliceWalletLeanSphincsPrfInput
+  if (size(salt) !== 32) throw new Error("An owner's salt is 32 bytes.")
+  return new Uint8Array(hexToBytes(salt))
+}
 
 /**
  * The PRF input a recovery guardian's passkey is asked for: another input

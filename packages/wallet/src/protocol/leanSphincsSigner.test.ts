@@ -17,6 +17,7 @@ import {
 import {
   createSliceWalletLeanSphincsSigner,
   deriveSliceWalletLeanSphincsSeed,
+  getSliceWalletOwnerPrfInput,
   sliceWalletLeanSphincsPrfInput,
   sliceWalletRecoveryGuardianPrfInput
 } from "./leanSphincsSigner"
@@ -141,5 +142,16 @@ describe("leanVM's leanSPHINCS signer", () => {
     // both, and only the key names which.
     expect(verifies(next)).toBe(true)
     expect(verifies(sliceWalletLeanSphincsCurrentVerifier)).toBe(true)
+  })
+
+  test("asks an owner's passkey for its key's salt where it carries one, and the owners' input where it carries none", () => {
+    const salt = `0x${"5a".repeat(32)}` as const
+    expect(bytesToHex(getSliceWalletOwnerPrfInput(salt))).toBe(salt)
+    expect(getSliceWalletOwnerPrfInput("0x")).toBe(
+      sliceWalletLeanSphincsPrfInput
+    )
+    expect(() => getSliceWalletOwnerPrfInput("0x01")).toThrow(
+      "An owner's salt is 32 bytes."
+    )
   })
 })
