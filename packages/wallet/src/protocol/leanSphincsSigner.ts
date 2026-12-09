@@ -16,8 +16,8 @@ import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
  */
 
 /** The PRF input an owner's passkey is asked for where its key carries no salt. */
-export const sliceWalletLeanSphincsPrfInput = new TextEncoder().encode(
-  "Slice ID leanSPHINCS v1"
+export const sliceWalletLeanSphincsPrfInput = new Uint8Array(
+  new TextEncoder().encode("Slice ID leanSPHINCS v1")
 )
 
 /**
