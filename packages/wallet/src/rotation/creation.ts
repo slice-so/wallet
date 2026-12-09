@@ -81,7 +81,8 @@ export class SliceWalletAccountCreationError extends Error {
 /**
  * Refuses a creation unless it is exactly KernelFactory's `deploy` on this
  * chain, for a Slice account whose root is Slice's root validator
- * (WeightedValidator), and derives the account it names. A creation read
+ * (WeightedValidator), and derives the account it names under one of the
+ * released profiles provisioned there, whichever made it. A creation read
  * from storage, a link or a registry answer is not trusted: whoever sends
  * this call signs it with their own key.
  */
@@ -109,10 +110,10 @@ export const assertSliceWalletAccountCreation = ({
       return []
     }
   })
-  const deployment = deployments.find((candidate) =>
+  const candidates = deployments.filter((candidate) =>
     isAddressEqual(candidate.factory, creation.factory)
   )
-  if (deployment === undefined) {
+  if (candidates.length === 0) {
     throw new SliceWalletAccountCreationError(
       `The creation does not call Slice's KernelFactory on chain ${chainId}.`
     )
@@ -145,19 +146,28 @@ export const assertSliceWalletAccountCreation = ({
     root === undefined ||
     root.moduleType !== kernelModuleType.validator ||
     root.internalData !== "0x" ||
-    !isAddressEqual(root.module, deployment.rootValidator)
+    !candidates.some(({ rootValidator }) =>
+      isAddressEqual(root.module, rootValidator)
+    )
   ) {
     throw new SliceWalletAccountCreationError(
       "The creation's root is not Slice's root validator."
     )
   }
-  const derived = predictKernelAddress({
-    factory: deployment.factory,
-    implementation: deployment.implementation,
-    nonce: index,
-    packages
-  })
-  if (!isAddressEqual(derived, account)) {
+  const derives = candidates.some(
+    (deployment) =>
+      isAddressEqual(root.module, deployment.rootValidator) &&
+      isAddressEqual(
+        predictKernelAddress({
+          factory: deployment.factory,
+          implementation: deployment.implementation,
+          nonce: index,
+          packages
+        }),
+        account
+      )
+  )
+  if (!derives) {
     throw new SliceWalletAccountCreationError(
       "The creation does not derive the account."
     )

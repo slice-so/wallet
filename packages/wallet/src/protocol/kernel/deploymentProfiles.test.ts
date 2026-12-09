@@ -195,7 +195,7 @@ describe("an account's own profile", () => {
   )
   const ids = (profiles: readonly { id: string }[]) =>
     profiles.map(({ id }) => id)
-  const stranger = "0x0000000000000000000000000000000000000002"
+  const stranger = "0x0000000000000000000000000000000000000002" as const
 
   test("lists every released root once", () => {
     expect(sliceWalletRootValidators).toEqual([r1.addresses.rootValidator])
