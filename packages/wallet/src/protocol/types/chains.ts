@@ -27,6 +27,15 @@ export type SliceWalletStakerDeployment = {
 export type SliceWalletLoggingContractDeployment =
   SliceWalletContractDeployment & {
     readonly deploymentBlock: number | null
+    /**
+     * The addresses it had in earlier releases on this chain, each with the
+     * block it was deployed at: accounts that installed one keep logging
+     * from it, and the indexer follows every one.
+     */
+    readonly superseded: readonly {
+      readonly address: Address
+      readonly deploymentBlock: number
+    }[]
   }
 
 export type SliceWalletContractDeployments = {

@@ -376,6 +376,9 @@ describe("Slice Wallet chain manifest", () => {
             : expect.any(Number)
         })
       )
+      // No release has replaced a logging module's address there yet.
+      for (const name of loggingModules)
+        expect(contracts[name].superseded).toEqual([])
     }
     // Anvil's are read from its genesis.
     const { contracts } = getSliceWalletChainManifest(anvil.id)
@@ -388,7 +391,8 @@ describe("Slice Wallet chain manifest", () => {
       address: "0xe0a3Da23878746eD230A9189674690baA75aBfd7",
       deploymentBlock: 0,
       runtimeCodeHash:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c"
+        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+      superseded: []
     })
     expect(contracts.weightedValidator.runtimeCodeHash).toBeNull()
   })

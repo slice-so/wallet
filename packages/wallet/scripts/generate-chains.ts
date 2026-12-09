@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { sliceAnvilChain } from "@slicekit/abi/deployments"
 import { arbitrum, base, mainnet, optimism } from "viem/chains"
-import deployments from "../../contracts/deployments/addresses.json"
+import deployments from "../../contracts/wallet/deployments/addresses.json"
 import policy from "../config/chains.policy.json"
 import {
   hasCompleteSliceWalletAdmissionEvidence,
@@ -135,6 +135,41 @@ const entries = chainIds.map((chainId) => {
       return [name, block]
     })
   ) as Record<IndexedWalletContractName, number | null>
+  // The addresses each logging module had in earlier releases there, with
+  // their deployment blocks, kept by deploy-wallet-contracts.sh when an
+  // address changes: accounts that installed one keep logging from it.
+  const superseded = (
+    deployment as {
+      supersededDeployments?: Partial<
+        Record<string, readonly { address: string; deploymentBlock: number }[]>
+      >
+    }
+  ).supersededDeployments
+  if (
+    superseded !== undefined &&
+    Object.keys(superseded).some((name) => !isIndexedWalletContractName(name))
+  ) {
+    throw new Error(
+      `Wallet chain ${chainId} may keep earlier addresses of the logging modules alone.`
+    )
+  }
+  const supersededDeployments = Object.fromEntries(
+    indexedWalletContractNames.map((name) => {
+      const earlier = superseded?.[name] ?? []
+      for (const { address, deploymentBlock } of earlier)
+        if (
+          !/^0x[0-9a-fA-F]{40}$/.test(address) ||
+          !(Number.isSafeInteger(deploymentBlock) && deploymentBlock >= 0)
+        )
+          throw new Error(
+            `Wallet chain ${chainId} must keep each earlier ${name} with its address and deployment block.`
+          )
+      return [name, earlier]
+    })
+  ) as Record<
+    IndexedWalletContractName,
+    readonly { address: string; deploymentBlock: number }[]
+  >
 
   if (!/^[1-9]\d*$/.test(policyChain.appPermissions.defaultFeeLimitWei)) {
     throw new Error(
@@ -210,7 +245,8 @@ const entries = chainIds.map((chainId) => {
           >
         )[name] ?? null
       ])
-    )
+    ),
+    supersededDeployments
   }
 })
 
@@ -244,7 +280,7 @@ const contractEntries = contractNames
     ...canonicalContracts.${name},
     runtimeCodeHash: runtimeCodeHashes.${name} ?? null${
       isIndexedWalletContractName(name)
-        ? `,\n    deploymentBlock: deploymentBlocks.${name}`
+        ? `,\n    deploymentBlock: deploymentBlocks.${name},\n    superseded: supersededDeployments.${name}`
         : ""
     }
   }`
@@ -309,16 +345,17 @@ const deployments = ${JSON.stringify(entries, null, 2)} as const
 
 const buildContracts = (
   runtimeCodeHashes: Readonly<Record<keyof typeof canonicalContracts, Hex | null>>,
-  deploymentBlocks: Readonly<Record<${indexedWalletContractNames.map((name) => JSON.stringify(name)).join(" | ")}, number | null>>
+  deploymentBlocks: Readonly<Record<${indexedWalletContractNames.map((name) => JSON.stringify(name)).join(" | ")}, number | null>>,
+  supersededDeployments: Readonly<Record<${indexedWalletContractNames.map((name) => JSON.stringify(name)).join(" | ")}, readonly { readonly address: Hex; readonly deploymentBlock: number }[]>>
 ) => ({
 ${contractEntries}
 }) satisfies SliceWalletContractDeployments
 
 const productionManifests = Object.fromEntries(
-  deployments.map(({ deploymentBlocks, runtimeCodeHashes, ...deployment }) => {
+  deployments.map(({ deploymentBlocks, runtimeCodeHashes, supersededDeployments, ...deployment }) => {
     const manifest = {
       ...deployment,
-      contracts: buildContracts(runtimeCodeHashes, deploymentBlocks)
+      contracts: buildContracts(runtimeCodeHashes, deploymentBlocks, supersededDeployments)
     }
     return [manifest.chain.id, freezeManifest(parseBigIntFields(manifest))]
   })
@@ -352,8 +389,11 @@ const developmentManifest = freezeManifest({
               runtimeCodeHash: chainBoundContractNames.has(name)
                 ? null
                 : contract.runtimeCodeHash,
-              // Anvil's wallet contracts are read from its genesis.
-              ...(indexedContractNames.has(name) ? { deploymentBlock: 0 } : {})
+              // Anvil's wallet contracts are read from its genesis, at the
+              // addresses of this release.
+              ...(indexedContractNames.has(name)
+                ? { deploymentBlock: 0, superseded: [] }
+                : {})
             }
       ]
     )

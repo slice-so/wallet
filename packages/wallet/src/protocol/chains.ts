@@ -287,6 +287,17 @@ const deployments = [
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
       leanSphincsRehearsalVerifier: null
+    },
+    supersededDeployments: {
+      timelockPolicy: [],
+      weightedValidator: [],
+      weightedSigner: [],
+      scopedCallPolicy: [],
+      domainSignaturePolicy: [],
+      grantSignaturePolicy: [],
+      spendingLimitHook: [],
+      parentExecutor: [],
+      gasPolicy: []
     }
   },
   {
@@ -415,6 +426,17 @@ const deployments = [
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
       leanSphincsRehearsalVerifier: null
+    },
+    supersededDeployments: {
+      timelockPolicy: [],
+      weightedValidator: [],
+      weightedSigner: [],
+      scopedCallPolicy: [],
+      domainSignaturePolicy: [],
+      grantSignaturePolicy: [],
+      spendingLimitHook: [],
+      parentExecutor: [],
+      gasPolicy: []
     }
   },
   {
@@ -545,6 +567,17 @@ const deployments = [
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
       leanSphincsRehearsalVerifier: null
+    },
+    supersededDeployments: {
+      timelockPolicy: [],
+      weightedValidator: [],
+      weightedSigner: [],
+      scopedCallPolicy: [],
+      domainSignaturePolicy: [],
+      grantSignaturePolicy: [],
+      spendingLimitHook: [],
+      parentExecutor: [],
+      gasPolicy: []
     }
   },
   {
@@ -674,6 +707,17 @@ const deployments = [
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
       leanSphincsRehearsalVerifier: null
+    },
+    supersededDeployments: {
+      timelockPolicy: [],
+      weightedValidator: [],
+      weightedSigner: [],
+      scopedCallPolicy: [],
+      domainSignaturePolicy: [],
+      grantSignaturePolicy: [],
+      spendingLimitHook: [],
+      parentExecutor: [],
+      gasPolicy: []
     }
   }
 ] as const
@@ -694,6 +738,20 @@ const buildContracts = (
       | "parentExecutor"
       | "gasPolicy",
       number | null
+    >
+  >,
+  supersededDeployments: Readonly<
+    Record<
+      | "timelockPolicy"
+      | "weightedValidator"
+      | "weightedSigner"
+      | "scopedCallPolicy"
+      | "domainSignaturePolicy"
+      | "grantSignaturePolicy"
+      | "spendingLimitHook"
+      | "parentExecutor"
+      | "gasPolicy",
+      readonly { readonly address: Hex; readonly deploymentBlock: number }[]
     >
   >
 ) =>
@@ -749,7 +807,8 @@ const buildContracts = (
     timelockPolicy: {
       ...canonicalContracts.timelockPolicy,
       runtimeCodeHash: runtimeCodeHashes.timelockPolicy ?? null,
-      deploymentBlock: deploymentBlocks.timelockPolicy
+      deploymentBlock: deploymentBlocks.timelockPolicy,
+      superseded: supersededDeployments.timelockPolicy
     },
     slicerRegistryHook: {
       ...canonicalContracts.slicerRegistryHook,
@@ -758,37 +817,44 @@ const buildContracts = (
     weightedValidator: {
       ...canonicalContracts.weightedValidator,
       runtimeCodeHash: runtimeCodeHashes.weightedValidator ?? null,
-      deploymentBlock: deploymentBlocks.weightedValidator
+      deploymentBlock: deploymentBlocks.weightedValidator,
+      superseded: supersededDeployments.weightedValidator
     },
     weightedSigner: {
       ...canonicalContracts.weightedSigner,
       runtimeCodeHash: runtimeCodeHashes.weightedSigner ?? null,
-      deploymentBlock: deploymentBlocks.weightedSigner
+      deploymentBlock: deploymentBlocks.weightedSigner,
+      superseded: supersededDeployments.weightedSigner
     },
     domainSignaturePolicy: {
       ...canonicalContracts.domainSignaturePolicy,
       runtimeCodeHash: runtimeCodeHashes.domainSignaturePolicy ?? null,
-      deploymentBlock: deploymentBlocks.domainSignaturePolicy
+      deploymentBlock: deploymentBlocks.domainSignaturePolicy,
+      superseded: supersededDeployments.domainSignaturePolicy
     },
     spendingLimitHook: {
       ...canonicalContracts.spendingLimitHook,
       runtimeCodeHash: runtimeCodeHashes.spendingLimitHook ?? null,
-      deploymentBlock: deploymentBlocks.spendingLimitHook
+      deploymentBlock: deploymentBlocks.spendingLimitHook,
+      superseded: supersededDeployments.spendingLimitHook
     },
     parentExecutor: {
       ...canonicalContracts.parentExecutor,
       runtimeCodeHash: runtimeCodeHashes.parentExecutor ?? null,
-      deploymentBlock: deploymentBlocks.parentExecutor
+      deploymentBlock: deploymentBlocks.parentExecutor,
+      superseded: supersededDeployments.parentExecutor
     },
     scopedCallPolicy: {
       ...canonicalContracts.scopedCallPolicy,
       runtimeCodeHash: runtimeCodeHashes.scopedCallPolicy ?? null,
-      deploymentBlock: deploymentBlocks.scopedCallPolicy
+      deploymentBlock: deploymentBlocks.scopedCallPolicy,
+      superseded: supersededDeployments.scopedCallPolicy
     },
     gasPolicy: {
       ...canonicalContracts.gasPolicy,
       runtimeCodeHash: runtimeCodeHashes.gasPolicy ?? null,
-      deploymentBlock: deploymentBlocks.gasPolicy
+      deploymentBlock: deploymentBlocks.gasPolicy,
+      superseded: supersededDeployments.gasPolicy
     },
     cosignedSessionSigner: {
       ...canonicalContracts.cosignedSessionSigner,
@@ -797,7 +863,8 @@ const buildContracts = (
     grantSignaturePolicy: {
       ...canonicalContracts.grantSignaturePolicy,
       runtimeCodeHash: runtimeCodeHashes.grantSignaturePolicy ?? null,
-      deploymentBlock: deploymentBlocks.grantSignaturePolicy
+      deploymentBlock: deploymentBlocks.grantSignaturePolicy,
+      superseded: supersededDeployments.grantSignaturePolicy
     },
     p256KeyVerifier: {
       ...canonicalContracts.p256KeyVerifier,
@@ -818,13 +885,24 @@ const buildContracts = (
   }) satisfies SliceWalletContractDeployments
 
 const productionManifests = Object.fromEntries(
-  deployments.map(({ deploymentBlocks, runtimeCodeHashes, ...deployment }) => {
-    const manifest = {
-      ...deployment,
-      contracts: buildContracts(runtimeCodeHashes, deploymentBlocks)
+  deployments.map(
+    ({
+      deploymentBlocks,
+      runtimeCodeHashes,
+      supersededDeployments,
+      ...deployment
+    }) => {
+      const manifest = {
+        ...deployment,
+        contracts: buildContracts(
+          runtimeCodeHashes,
+          deploymentBlocks,
+          supersededDeployments
+        )
+      }
+      return [manifest.chain.id, freezeManifest(parseBigIntFields(manifest))]
     }
-    return [manifest.chain.id, freezeManifest(parseBigIntFields(manifest))]
-  })
+  )
 ) as Readonly<Record<number, SliceWalletChainManifest>>
 
 const canonicalDevelopmentManifest = productionManifests[8453]
@@ -904,8 +982,11 @@ const developmentManifest = freezeManifest({
               runtimeCodeHash: chainBoundContractNames.has(name)
                 ? null
                 : contract.runtimeCodeHash,
-              // Anvil's wallet contracts are read from its genesis.
-              ...(indexedContractNames.has(name) ? { deploymentBlock: 0 } : {})
+              // Anvil's wallet contracts are read from its genesis, at the
+              // addresses of this release.
+              ...(indexedContractNames.has(name)
+                ? { deploymentBlock: 0, superseded: [] }
+                : {})
             }
       ]
     )
