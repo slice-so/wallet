@@ -195,7 +195,9 @@ const verifyTestnet: SliceWalletLeanSphincsProfile["verify"] = ({
  */
 const testnetProfile = Object.freeze({
   keyBytes: 32,
+  seedLabel: "Slice ID leanSPHINCS: keccak-256, h 8+8+10, k 24, a 10, w 4",
   signatureBytes: 7_740,
+  signerWasm: "signer.wasm",
   verificationGas: 140_000n,
   verify: verifyTestnet
 }) satisfies SliceWalletLeanSphincsProfile
@@ -231,22 +233,30 @@ export const getSliceWalletLeanSphincsProfile = (verifier: Address) =>
     : undefined
 
 /**
- * The current deployment's leanSPHINCS verifier (`sliceWalletOwnerVerifiers`
- * names it). New keys are made under it, and owners, guardians and recovery
- * codes, whose keys name no verifier, sign under it.
+ * The leanSPHINCS verifier at `verifier`, as `getSliceWalletLeanSphincsProfile`
+ * gives it. It throws for an address Slice knows no leanSPHINCS verifier at.
  */
-const deploymentVerifier = getAddress(
+export const requireSliceWalletLeanSphincsProfile = (verifier: Address) => {
+  const profile = getSliceWalletLeanSphincsProfile(verifier)
+  if (profile === undefined)
+    throw new Error(`No leanSPHINCS verifier Slice knows is at ${verifier}.`)
+  return profile
+}
+
+/**
+ * The current deployment's leanSPHINCS verifier (`sliceWalletOwnerVerifiers`
+ * names it), checksummed: new keys are made under it. A key made before
+ * keeps the verifier it names.
+ */
+export const sliceWalletLeanSphincsCurrentVerifier = getAddress(
   resolveSliceWalletDeploymentProfile(sliceWalletCurrentDeploymentProfileId)
     .addresses.leanSphincsVerifier
 )
+const deploymentVerifier = sliceWalletLeanSphincsCurrentVerifier
 
 /** The current deployment's leanSPHINCS verifier's profile. */
-export const sliceWalletLeanSphincsProfile = (() => {
-  const profile = getSliceWalletLeanSphincsProfile(deploymentVerifier)
-  if (profile === undefined)
-    throw new Error("The deployment's leanSPHINCS verifier has no profile.")
-  return profile
-})()
+export const sliceWalletLeanSphincsProfile =
+  requireSliceWalletLeanSphincsProfile(deploymentVerifier)
 
 /** A key's bytes under the current deployment's leanSPHINCS verifier. */
 export const sliceWalletLeanSphincsKeyBytes =

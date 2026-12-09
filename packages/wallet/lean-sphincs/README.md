@@ -2,8 +2,8 @@
 
 WebAssembly wrapper around [leanVM](https://github.com/leanEthereum/leanVM)'s unmodified `lean_sphincs` crate (pinned in [`Cargo.toml`](./Cargo.toml)) behind the minimal C ABI in [`src/lib.rs`](./src/lib.rs).
 
-- **Runtime:** Loaded by `createSliceWalletLeanSphincsSigner` (`../src/protocol/leanSphincsSigner.ts`) and exposed through `leanSphincs` (`@slicekit/wallet/utils`).
-- **Interface (`src/lib.rs`):** Single shared buffer (`seed(32) | message(32) | publicKey(32) | signature(7740)`) with `buffer`, `buffer_len`, `ls_keygen`, `ls_sign`, `ls_verify`, and `clear`.
+- **Runtime:** Loaded by `createSliceWalletLeanSphincsSigner` (`../src/protocol/leanSphincsSigner.ts`) and exposed through `leanSphincs` (`@slicekit/wallet/utils`). Each leanSPHINCS verifier's profile (`../src/protocol/leanSphincs.ts`) names its signer's file, its seed label and its sizes; this file serves the testnet variant's verifiers.
+- **Interface (`src/lib.rs`):** Single shared buffer (`seed(32) | message(32) | publicKey | signature`, here 32 and 7,740 bytes) with `buffer`, `buffer_len`, `ls_keygen`, `ls_sign`, `ls_verify`, and `clear`. The SDK checks `buffer_len` against the verifier's sizes.
 - **License:** leanVM is dual-licensed MIT / Apache-2.0; shipped here under MIT ([`LICENSE-MIT`](./LICENSE-MIT)).
 
 ## Rebuild

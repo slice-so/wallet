@@ -9,7 +9,10 @@ import {
 } from "./leanSphincsSigner"
 
 const vectors = (await Bun.file(
-  new URL("../../../contracts/test/fixtures/leanSphincs.json", import.meta.url)
+  new URL(
+    "../../../contracts/wallet/test/fixtures/leanSphincs.json",
+    import.meta.url
+  )
 ).json()) as {
   signer: { message: Hex; publicKey: Hex; seed: Hex; signature: Hex }
 }
@@ -80,5 +83,18 @@ describe("leanVM's leanSPHINCS signer", () => {
     expect(bytesToHex(signer.publicKey(seed))).toBe(
       "0x93fe568a54378720e11cf3d3098dc846e0918acdcac1e64b8754e385ee7591da"
     )
+  })
+
+  test("signs and derives only for a verifier Slice knows", async () => {
+    const unknown = "0x000000000000000000000000000000000000dEaD"
+    const wasm = await Bun.file(
+      new URL("../../lean-sphincs/signer.wasm", import.meta.url)
+    ).arrayBuffer()
+    await expect(
+      createSliceWalletLeanSphincsSigner(wasm, unknown)
+    ).rejects.toThrow("No leanSPHINCS verifier Slice knows")
+    await expect(
+      deriveSliceWalletLeanSphincsSeed(new Uint8Array(32).fill(1), unknown)
+    ).rejects.toThrow("No leanSPHINCS verifier Slice knows")
   })
 })

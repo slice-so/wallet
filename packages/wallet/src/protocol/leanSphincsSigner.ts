@@ -1,15 +1,18 @@
+import type { Address } from "viem"
 import {
-  sliceWalletLeanSphincsKeyBytes,
-  sliceWalletLeanSphincsSignatureBytes
+  requireSliceWalletLeanSphincsProfile,
+  sliceWalletLeanSphincsCurrentVerifier
 } from "./leanSphincs"
 import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
 
 /*
  * leanSPHINCS signing with leanVM's own signer (`lean-sphincs/signer.wasm`,
- * unmodified), and the key a passkey's secret gives. Each owner's
- * leanSPHINCS key comes from its passkey's PRF output, asked for with
- * `sliceWalletLeanSphincsPrfInput`, the same on every device: it is derived
- * when it signs, and never stored.
+ * unmodified), and the key a passkey's secret gives. Each verifier names its
+ * signer and the label its seeds are derived under
+ * (`SliceWalletLeanSphincsProfile`): a key signs with its own verifier's.
+ * Each owner's leanSPHINCS key comes from its passkey's PRF output, asked
+ * for with `sliceWalletLeanSphincsPrfInput`, the same on every device: it is
+ * derived when it signs, and never stored.
  */
 
 /** The PRF input every owner's passkey is asked for, the same on every device. */
@@ -27,17 +30,16 @@ export const sliceWalletRecoveryGuardianPrfInput = new TextEncoder().encode(
 )
 
 /**
- * The label of the key derived for one leanSPHINCS parameter set: another set
- * takes another label, so no seed ever serves two.
+ * The leanSPHINCS seed of a passkey's PRF output for a key under `verifier`
+ * (the current deployment's by default): HKDF-SHA-256 under the verifier's
+ * label (`seedLabel`), so one secret gives each verifier its own key. It
+ * throws for a verifier Slice doesn't know.
  */
-const seedLabel = new TextEncoder().encode(
-  "Slice ID leanSPHINCS: keccak-256, h 8+8+10, k 24, a 10, w 4"
-)
-
-/** The leanSPHINCS seed of a passkey's PRF output: HKDF-SHA-256 under the parameter set's label. */
 export const deriveSliceWalletLeanSphincsSeed = async (
-  output: BufferSource
+  output: BufferSource,
+  verifier: Address = sliceWalletLeanSphincsCurrentVerifier
 ): Promise<Uint8Array<ArrayBuffer>> => {
+  const { seedLabel } = requireSliceWalletLeanSphincsProfile(verifier)
   const material = await crypto.subtle.importKey("raw", output, "HKDF", false, [
     "deriveBits"
   ])
@@ -45,7 +47,7 @@ export const deriveSliceWalletLeanSphincsSeed = async (
     await crypto.subtle.deriveBits(
       {
         hash: "SHA-256",
-        info: seedLabel,
+        info: new TextEncoder().encode(seedLabel),
         name: "HKDF",
         salt: new Uint8Array(32)
       },
@@ -66,27 +68,35 @@ type SignerExports = {
   memory: WebAssembly.Memory
 }
 
-// The signer's one buffer: seed (32), message (32), public key (32), signature.
+// The signer's one buffer: seed (32), message (32), the key, the signature.
 const messageAt = 32
 const publicKeyAt = 64
-const signatureAt = 96
 
 /**
- * leanVM's signer, from `lean-sphincs/signer.wasm`: its bytes, or the module
- * already compiled, as Cloudflare Workers require (they compile no
- * WebAssembly at run time). Each call takes a seed, uses it and zeroes the
- * signer's buffer, where the seed was written. A signature is checked under
- * the key it must verify under before it is answered, so a seed that gives
- * another key signs nothing.
+ * leanVM's signer for the leanSPHINCS verifier at `verifier` (the current
+ * deployment's by default), from that verifier's WebAssembly (`signerWasm`):
+ * its bytes, or the module already compiled, as Cloudflare Workers require
+ * (they compile no WebAssembly at run time). Its buffer must hold the
+ * verifier's key and signature. Each call takes a seed, uses it and zeroes
+ * the signer's buffer, where the seed was written. A signature is checked
+ * under the key it must verify under before it is answered, so a seed that
+ * gives another key signs nothing. It throws for a verifier Slice doesn't
+ * know, and for WebAssembly whose buffer isn't the verifier's variant's.
  */
 export const createSliceWalletLeanSphincsSigner = async (
-  wasm: ArrayBuffer | Uint8Array<ArrayBuffer> | WebAssembly.Module
+  wasm: ArrayBuffer | Uint8Array<ArrayBuffer> | WebAssembly.Module,
+  verifier: Address = sliceWalletLeanSphincsCurrentVerifier
 ): Promise<SliceWalletLeanSphincsSigner> => {
+  const { keyBytes, signatureBytes } =
+    requireSliceWalletLeanSphincsProfile(verifier)
+  const signatureAt = publicKeyAt + keyBytes
   const instance = await WebAssembly.instantiate(
     wasm instanceof WebAssembly.Module ? wasm : await WebAssembly.compile(wasm),
     {}
   )
   const signer = instance.exports as SignerExports
+  if (signer.buffer_len() !== signatureAt + signatureBytes)
+    throw new Error("This leanSPHINCS signer isn't the verifier's variant.")
   const memory = () =>
     new Uint8Array(signer.memory.buffer, signer.buffer(), signer.buffer_len())
   const run = <Value>(seed: Uint8Array, work: () => Value) => {
@@ -99,14 +109,11 @@ export const createSliceWalletLeanSphincsSigner = async (
     }
   }
   return {
-    /** The seed's public key, of the current deployment's verifier's size. */
+    /** The seed's public key, of the verifier's size. */
     publicKey: (seed: Uint8Array) =>
       run(seed, () => {
         signer.ls_keygen()
-        return memory().slice(
-          publicKeyAt,
-          publicKeyAt + sliceWalletLeanSphincsKeyBytes
-        )
+        return memory().slice(publicKeyAt, signatureAt)
       }),
     /** The seed's signature of a 32-byte `message`, which `publicKey` verifies. */
     sign: ({
@@ -119,22 +126,16 @@ export const createSliceWalletLeanSphincsSigner = async (
       seed: Uint8Array
     }) =>
       run(seed, () => {
-        if (
-          message.length !== 32 ||
-          publicKey.length !== sliceWalletLeanSphincsKeyBytes
-        )
+        if (message.length !== 32 || publicKey.length !== keyBytes)
           throw new Error(
-            `A leanSPHINCS message is 32 bytes, and its key ${sliceWalletLeanSphincsKeyBytes}.`
+            `A leanSPHINCS message is 32 bytes, and its key ${keyBytes}.`
           )
         memory().set(message, messageAt)
         signer.ls_sign()
         memory().set(publicKey, publicKeyAt)
         if (signer.ls_verify() !== 1)
           throw new Error("The leanSPHINCS signature isn't the owner's.")
-        return memory().slice(
-          signatureAt,
-          signatureAt + sliceWalletLeanSphincsSignatureBytes
-        )
+        return memory().slice(signatureAt, signatureAt + signatureBytes)
       })
   }
 }
