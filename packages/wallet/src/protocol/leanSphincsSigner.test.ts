@@ -111,7 +111,7 @@ describe("leanVM's leanSPHINCS signer", () => {
     ).rejects.toThrow("No leanSPHINCS verifier Slice knows")
   })
 
-  test("gives the same secret another key under another verifier, which signs for it alone", async () => {
+  test("gives the same secret another key under another verifier, whose signatures check as the testnet verifier's do", async () => {
     const output = new Uint8Array(32).fill(1)
     const next = getAddress(
       resolveSliceWalletDeploymentProfile(
