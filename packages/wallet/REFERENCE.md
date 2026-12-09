@@ -48,7 +48,7 @@ Contract ABIs for Slice's modules, vendored ZeroDev modules, Kernel Staker, and 
 - **Visible root ceremonies:** Root passkey operations run only in a visible trusted ceremony.
 - **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: each a leanSPHINCS key kept as bytes in Slice ID's storage: an app grant's, which signs its operations alone under `WeightedSigner`, and a Faster checkout or store-management key's, which Slice co-signs. Parent apps receive public metadata and signatures, never private-key bytes.
 - **End-to-end policy checks:** Delegated calls are checked against the same canonical policy descriptor in the ceremony, signer frame, SDK, and onchain permission (except a store key's hook calls; see [Store management](#store-management)). Unsupported or opaque calls stay root-confirmed.
-- **Separate API auth:** General [ERC-8128](https://github.com/slice-so/erc8128) API sessions use a separate delegated key (server-held P-256 by default in Slice ID, or an EOA; canonical delegate IDs may be case-sensitive JWK thumbprints). HTTP grants confer no onchain authority. Account ceremonies can pass one opaque extension value, which the host owns end to end.
+- **Separate API auth:** General [ERC-8128](https://github.com/slice-so/erc8128) API sessions use a separate delegated key: in Slice ID an ML-DSA key (ML-DSA-44 by default), identified by its case-sensitive JWK Thumbprint URI. HTTP grants confer no onchain authority. Account ceremonies can pass one opaque extension value, which the host owns end to end.
 - **Non-browser signers (`@slicekit/wallet/server`):** `signSliceWalletScopedUserOperation` checks a generic grant's policy before signing; `createSliceWalletCosignedSigner` pairs a checkout or store-management key with Slice's policy co-signer. Browser keys are never exported; unattended custody, installation, and revocation belong to the integrating connector.
 - **Self-call protection:** App operations calling the account or any wallet contract are refused before any ceremony, except full uninstalls of installed app grants proven by each grant's own session key (`grantRevocationProofs`, signed promptlessly via `signGrantRevocationProof`).
 
@@ -74,12 +74,14 @@ Use `createSliceWalletProvider()` from `@slicekit/wallet/provider`. It locks all
 
 ## Deployment Profile & Account Creation
 
-The persisted `factoryVersion` field is an exact deployment-profile selector (unknown values and raw Kernel versions are rejected). The current profile is **`slice-kernel-v4-ep09-r1`**:
+The persisted `factoryVersion` field is an exact deployment-profile selector (unknown values and raw Kernel versions are rejected). A released profile is frozen: its addresses are written out (`sliceWalletDeploymentProfiles`) and never change, so every account it created is found and used after later deployments. New accounts are created under the current profile, **`slice-kernel-v4-ep09-r1`**:
 
 - **Contracts:** Kernel `0.4.0` (`zerodevapp/kernel` commit `437075d6fa371e123825a321f78f97c1161f84ac`, pinned in `packages/contracts/deployments/kernel-v0.4.0.json`), EntryPoint `0.9`, and `WeightedValidator` as the root validator.
 - **Install & signature encoding:** A permission's signer install data is `permissionId ‖ execute` (granting ERC-7579 `execute` alone). ERC-1271 signatures prefix a 1-byte validation type before any ERC-7739 appendix: `0x00 ‖ signature` for the root, `0x02 ‖ permissionId ‖ signatures` for a permission.
 - **Validity windows:** Kernel and EntryPoint `0.9` accept timestamps strictly after `validAfter` and through `validUntil`; session signers refuse to sign at `validAfter`.
-- **In-place profile & reconstruction:** Replacing a contract updates `slice-kernel-v4-ep09-r1` in place. Use the registered-account APIs with the stored `factoryVersion` for durable reconstruction (`createSliceKernelPasskeyAccount` is a current-profile convenience surface for `SliceAccountClient`). Recovery codes carry no selector and default to the current profile.
+- **Released profiles:** `slice-kernel-v4-ep09-r1`, and `slice-kernel-v4-ep09-rehearsal`, which only development chains resolve: r1 with another leanSPHINCS verifier (`leanSphincsRehearsalVerifier`), as a profile that changes only verifiers is.
+- **An account's own profile & reconstruction:** Each account keeps the profile it was created under, recorded with its credential (`factoryVersion`) and read from its creation (`getSliceWalletCreationProfiles`: the profiles whose factory and root the creation names, the recorded one first) and from the root the chain names (`readSliceWalletRoot` reads every released root, `sliceWalletRootValidators`). Profiles that share a root share its recovery modules. Use the registered-account APIs with the stored `factoryVersion` for durable reconstruction (`createSliceKernelPasskeyAccount` is a current-profile convenience surface for `SliceAccountClient`). Recovery tries the recorded profile, then each other released one, and keeps the one whose creation derives the account (`resolveSliceWalletRecoveryAccount`).
+- **Keys & verifiers:** A key names the verifiers it was made under, signs under them and is checked under them, whatever later profiles name: an owner's key its composite key's, passkey's and leanSPHINCS verifiers (see [Passkeys](#passkeys--multi-chain-account-changes)), a session key's or recovery code's signer its leanSPHINCS verifier. New keys are made under the current profile's verifiers (`sliceWalletOwnerVerifiers`, `sliceWalletLeanSphincsCurrentVerifier`); an owner's key moves to another profile's through an account change (`kind: "key"`). Off-chain checks accept every released profile's verifiers.
 
 ### Account deployment & Slice Staker
 
@@ -258,7 +260,7 @@ Slice commerce surfaces (Shop, Dashboard, API, automation) use their dedicated c
 
 ## Co-signed Commerce Authorities
 
-Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a browser leanSPHINCS key (an ERC-7913 signer under `LeanSphincsVerifier`) proposes each operation with the most the account pays without a paymaster (`maxAccountFee`), and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
+Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a browser leanSPHINCS key (an ERC-7913 signer under the leanSPHINCS verifier it names) proposes each operation with the most the account pays without a paymaster (`maxAccountFee`), and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
 
 ### Store management
 
@@ -282,8 +284,8 @@ Recovery restores root control—installing the recovered passkey as `WeightedVa
 
 Every guardian is a `WeightedSigner` member (`createSliceWalletRecoveryGuardians`):
 
-- **Recovery code (`SLW-…`):** Crockford base32 payload (`encodeSliceWalletRecoveryCode`) carrying origin chain, account & index, 32-byte seed, creation passkey ID hash & public key, full guardian set (ids, weights, threshold), checksum, and (for existing accounts) creation installs. HKDF-SHA-256 derives one leanSPHINCS key (`deriveSliceWalletRecoveryLeanSphincsSeed`, `createSliceWalletRecoveryCodeSigner`), an ERC-7913 signer under the leanSPHINCS verifier that signs alone; it pays no gas.
-- **Passkey guardian:** 2-of-2 composite of its P-256 key and PRF-derived leanSPHINCS key (`sliceWalletRecoveryGuardianPrfInput`), distinct from its owner key.
+- **Recovery code (`SLW-…`):** Crockford base32 payload (`encodeSliceWalletRecoveryCode`) carrying, in format version `5`, origin chain, account & index, 32-byte seed and the leanSPHINCS verifier of its key, the creation passkey's credential ID hash and whole owner key (passkey key, verifiers, leanSPHINCS key and salt), full guardian set (ids, weights, threshold), checksum, and (for existing accounts) creation installs. HKDF-SHA-256 derives one leanSPHINCS key (`deriveSliceWalletRecoveryLeanSphincsSeed`, `createSliceWalletRecoveryCodeSigner`), an ERC-7913 signer under the verifier the code names that signs alone; it pays no gas.
+- **Passkey guardian:** 2-of-2 composite of its P-256 key and PRF-derived leanSPHINCS key (`sliceWalletRecoveryGuardianPrfInput`), distinct from its owner key, written as an owner's key is and naming its verifiers. Guardians' approvals are checked under the verifiers each one's key names, any released profile's.
 - **Wallet guardian:** Ethereum address (`getSliceWalletRecoveryGuardianId`). Any guardian set containing a wallet is not quantum-safe.
 
 With a recovery code and `n` other guardians (choosing threshold `k`):
@@ -308,7 +310,7 @@ With a recovery code and `n` other guardians (choosing threshold `k`):
 
 ## Passkeys & Multi-Chain Account Changes
 
-Each Slice ID device is one `WeightedValidator` owner (weight `1`, threshold `1`): a 97-byte key combining its uncompressed P-256 passkey (65 B) and derived leanSPHINCS key (32 B), wrapped in `CompositeKeyVerifier` (threshold `2`, both signing; while `LeanSphincsVerifier` is not yet deployed, a zeroed leanSPHINCS half builds a 1-of-1 composite key with the passkey alone).
+Each Slice ID device is one `WeightedValidator` owner (weight `1`, threshold `1`), an ERC-7913 signer (`getSliceWalletOwnerSigner`): its `CompositeKeyVerifier`, then a composite key of its uncompressed P-256 passkey under `P256KeyVerifier` and its derived leanSPHINCS key under its leanSPHINCS verifier, both signing (threshold `2`), then a salt of 0 or 32 bytes. An owner's key (`publicKey` everywhere; `encodeSliceWalletOwnerKey`, `readSliceWalletOwnerKey`) has one form, so keys compare as bytes: under `slice-kernel-v4-ep09-r1`'s verifiers with no salt it is 97 bytes, its passkey's key (65 B) then its leanSPHINCS key (32 B), r1's verifiers implied (while `LeanSphincsVerifier` is not yet deployed, a zeroed leanSPHINCS half builds a 1-of-1 composite key with the passkey alone); any other key is the signer itself, naming its verifiers. `isSliceWalletOwnerKeyUnder` says whether a key names a profile's verifiers (`getSliceWalletOwnerVerifiers`).
 
 Chains keep independent state and nonces; an account's desired configuration lives in one signed **target** row, and each chain catches up from its own state via one bounded read and no log queries.
 
@@ -319,7 +321,7 @@ Chains keep independent state and nonces; an account's desired configuration liv
 - **Approvals:** One ERC-7913 composite approval (`encodeSliceWalletRootApproval`) of `getSliceWalletCompositeKeyDigest(getSliceWalletRootApprovalHash)` from a single prompt.
 - **`installHash(account)`:** Keccak256 of the latest install data (or creation install data when counterfactual, `getSliceWalletRootInstallHash`), signed by every approval (`WeightedUserOperation`, `Proposal`, `WeightedMessage`). Preserved by `addOwner`, `removeOwner`, and lowering weights; rekeyed by `setThreshold` or raising weights (voiding prior approvals).
 - **`configurationHash(account)`:** Starts at `installHash`, chaining `keccak256(abi.encode(prev, keccak256(callData)))` on every owner change. Stored by the indexer.
-- **Reads & utilities:** `readSliceWalletRoot` reads root, `installHash`, and requested owner weights in one call (total weight detects unlisted owners); `SliceWalletIndexedRootReader` reads `{ deployed, owners, signers }` from Slice's index. `getSliceWalletPasskeyCode` formats a passkey's 80-bit SHA-256 prefix in Crockford base32 (`XXXX-XXXX-XXXX-XXXX`) for cross-device comparison. `parseSliceWalletAccountSignature` and `readSliceWalletRootSignaturePasskeys` inspect raw or ERC-6492 root signatures off-chain.
+- **Reads & utilities:** `readSliceWalletRoot` reads the root validator the account holds (any released profile's), its `installHash`, and requested owner weights in one call (total weight detects unlisted owners); `SliceWalletIndexedRootReader` reads `{ deployed, owners, signers }` from Slice's index. `getSliceWalletPasskeyCode` formats a passkey's 80-bit SHA-256 prefix in Crockford base32 (`XXXX-XXXX-XXXX-XXXX`) for cross-device comparison. `parseSliceWalletAccountSignature` and `readSliceWalletRootSignaturePasskeys` inspect raw or ERC-6492 root signatures off-chain.
 
 ### Multi-operation Merkle approvals
 
@@ -331,7 +333,7 @@ Sorted-pair Merkle trees cover final operation hashes (`WeightedUserOperations(b
 
 ### Account changes & target row
 
-A change adds a passkey (`add`), removes one (`remove`), or sets/replaces/disables recovery (`recovery`), producing a new `SliceWalletAccountTarget` via `applySliceWalletAccountTargetChange`:
+A change adds a passkey (`add`), removes one (`remove`), moves a passkey's key to another key of the same passkey, such as one under a later profile's verifiers (`key`: the new key becomes the owner and the old one is removed for good), or sets/replaces/disables recovery (`recovery`), producing a new `SliceWalletAccountTarget` via `applySliceWalletAccountTargetChange`:
 
 | Field | Meaning |
 | --- | --- |
@@ -373,7 +375,7 @@ Signed stops are stored beside the target (not inside it), bounded by `sliceWall
 
 ### Admitted operations (`parseSliceWalletRelayOperation`)
 
-Every op must target the account and be signed by an active, non-removed owner in the account's rows. Recovery proposals and executions are never relayed.
+Every op must target the account and be signed by an active, non-removed owner in the account's rows; a key move's own ops are signed by the key it moves from, which the stored target removes at its own version. Recovery proposals and executions are never relayed.
 
 | Kind | Scope & fees | Gas caps (`sliceWalletRelayLimits`) |
 | --- | --- | --- |
