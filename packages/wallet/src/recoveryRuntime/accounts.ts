@@ -5,7 +5,6 @@ import {
   resolveSliceWalletRecoveryAccount,
   type SliceKernelInstall
 } from "../protocol/index"
-import { sliceWalletKernelV4Ep09R1DeploymentProfileId } from "../protocol/kernel"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
 import type { SliceWalletAccountActivity } from "../types/account"
 import type {
@@ -96,27 +95,28 @@ export const enumerateSliceWalletRecoveryCodeAccounts = async ({
   ...enumeration
 }: SliceWalletRecoveryAccountEnumeration & { recoveryCode: string }) => {
   const payload = parseSliceWalletRecoveryCode(recoveryCode)
-  const { initConfig } = await resolveSliceWalletRecoveryAccount({
-    account: payload.account,
-    accountIndex: payload.accountIndex,
-    chainId: payload.chainId,
-    credential: {
-      credentialIdHash: payload.credentialIdHash,
-      publicKey: payload.credentialPublicKey
-    },
-    factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
-    index: BigInt(payload.accountIndex),
-    ...(payload.initConfig === undefined
-      ? {}
-      : { initConfig: payload.initConfig }),
-    recoveryGuardians: payload.recoveryGuardians
-  })
+  // Siblings share the profile that made the code's account.
+  const { factoryVersion, initConfig } =
+    await resolveSliceWalletRecoveryAccount({
+      account: payload.account,
+      accountIndex: payload.accountIndex,
+      chainId: payload.chainId,
+      credential: {
+        credentialIdHash: payload.credentialIdHash,
+        publicKey: payload.credentialPublicKey
+      },
+      index: BigInt(payload.accountIndex),
+      ...(payload.initConfig === undefined
+        ? {}
+        : { initConfig: payload.initConfig }),
+      recoveryGuardians: payload.recoveryGuardians
+    })
   return enumerate({
     ...enumeration,
     chainId: payload.chainId,
     credentialIdHash: payload.credentialIdHash,
     credentialPublicKey: payload.credentialPublicKey,
-    factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
+    factoryVersion,
     initConfig,
     sourceIndex: payload.accountIndex
   })

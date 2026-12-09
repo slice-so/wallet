@@ -13,6 +13,7 @@ import { createKernelV4Account } from "./kernel/account"
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryGuardians,
+  deriveSliceWalletRecoveryBootstrap,
   predictSliceWalletKernelAccountAddress,
   resolveSliceWalletRecoveryAccount,
   sliceWalletKernelAddresses,
@@ -20,7 +21,8 @@ import {
 } from "./protocol/index"
 import {
   kernelFactoryAbi,
-  resolveSliceWalletDeployment
+  resolveSliceWalletDeployment,
+  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
 } from "./protocol/kernel"
 import { decompressKernelErc6492BootstrapCalldata } from "./protocol/kernel/calldataCompression"
 import { deriveTestAccountAddress } from "./protocol/test/kernelAddress"
@@ -104,7 +106,11 @@ describe("KernelUUPS v4 account prediction", () => {
       account: predicted,
       accountIndex: 0
     })
-    expect(resolved).toEqual({ account: predicted, initConfig: [] })
+    expect(resolved).toEqual({
+      account: predicted,
+      factoryVersion: "slice-kernel-v4-ep09-r1",
+      initConfig: []
+    })
     const sibling = await resolveSliceWalletRecoveryAccount({
       ...parameters,
       account: predicted,
@@ -132,6 +138,45 @@ describe("KernelUUPS v4 account prediction", () => {
       })
     ).rejects.toThrow("does not match")
   })
+  test("resolves an account under a released profile whose creation derives it, the recorded one first", async () => {
+    const created = {
+      ...parameters,
+      chainId: 31337,
+      factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+    }
+    const { account } = await deriveSliceWalletRecoveryBootstrap(created)
+    const { factoryVersion: _named, ...unnamed } = created
+    const resolve = (recorded: typeof unnamed & { factoryVersion?: string }) =>
+      resolveSliceWalletRecoveryAccount({
+        ...recorded,
+        account,
+        accountIndex: 0
+      })
+    // The two profiles create alike (their root, factory and recovery
+    // modules are one): the one recorded answers, else the first released.
+    expect(await resolve(created)).toMatchObject({
+      account,
+      factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+    })
+    expect(await resolve(unnamed)).toMatchObject({
+      account,
+      factoryVersion: "slice-kernel-v4-ep09-r1"
+    })
+    // Base runs no development profile: the released one there answers.
+    expect(await resolve({ ...created, chainId: 8453 })).toMatchObject({
+      account,
+      factoryVersion: "slice-kernel-v4-ep09-r1"
+    })
+    // No released profile derives another account from the same creation.
+    await expect(
+      resolveSliceWalletRecoveryAccount({
+        ...created,
+        account: "0x0000000000000000000000000000000000000002",
+        accountIndex: 0
+      })
+    ).rejects.toThrow("does not match")
+  })
+
   test("retains recovery-at-creation lineage and permission installs", async () => {
     const resolved = await resolveSliceWalletRecoveryAccount({
       ...parameters,

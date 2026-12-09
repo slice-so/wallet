@@ -1,7 +1,11 @@
 import { type Address, isAddressEqual } from "viem"
 import { assertSliceWalletAccountIndex } from "./accountIndex"
 import { kernelModuleType } from "./kernel/constants"
-import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
+import {
+  resolveSliceWalletDeployment,
+  resolveSliceWalletDeploymentProfileId,
+  sliceWalletDeploymentProfiles
+} from "./kernel/deploymentProfiles"
 import {
   getKernelProxyInitCodeHash,
   predictKernelAddress
@@ -115,7 +119,7 @@ export const predictSliceWalletKernelAccountAddress = async (
 // recovery-at-creation or root-only creation from the code's original passkey.
 // accountIndex belongs to the encoded source account; parameters.index is the
 // requested destination/sibling index (default 0), not an alias of accountIndex.
-export const resolveSliceWalletRecoveryAccount = async ({
+const resolveUnderProfile = async ({
   account,
   accountIndex,
   initConfig: genesis,
@@ -153,4 +157,31 @@ export const resolveSliceWalletRecoveryAccount = async ({
     }),
     initConfig
   }
+}
+
+/**
+ * The account a recovery's data names, under the profile that created it,
+ * never assumed to be the current one: `factoryVersion` first, where given,
+ * then each other released profile the chain runs. The first whose creation
+ * derives `account` answers, with its `factoryVersion`.
+ */
+export const resolveSliceWalletRecoveryAccount = async (
+  parameters: Parameters<typeof resolveUnderProfile>[0]
+) => {
+  const candidates = [
+    ...new Set([
+      ...(parameters.factoryVersion === undefined
+        ? []
+        : [resolveSliceWalletDeploymentProfileId(parameters.factoryVersion)]),
+      ...sliceWalletDeploymentProfiles.map(({ id }) => id)
+    ])
+  ]
+  for (const factoryVersion of candidates) {
+    const resolved = await resolveUnderProfile({
+      ...parameters,
+      factoryVersion
+    }).catch(() => null)
+    if (resolved !== null) return { ...resolved, factoryVersion }
+  }
+  throw new Error("Recovery data does not match its passkey account.")
 }

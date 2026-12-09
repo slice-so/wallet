@@ -437,7 +437,6 @@ export const createSliceWalletRecoveryRuntime = async ({
     accountIndex = assertSliceWalletAccountIndex(
       source.accountIndex ?? code.accountIndex
     )
-    factoryVersion = sliceWalletKernelV4Ep09R1DeploymentProfileId
     // The code's leanSPHINCS key signs; the host's payer pays.
     const signer = await createSliceWalletRecoveryCodeSigner({
       leanSphincs: source.leanSphincs,
@@ -453,18 +452,20 @@ export const createSliceWalletRecoveryRuntime = async ({
       credentialIdHash: code.credentialIdHash,
       publicKey: code.credentialPublicKey
     }
-    // The code carries its account's whole guardian set, itself among them.
+    // The code carries its account's whole guardian set, itself among them,
+    // and its creation, which names the profile that made it: the released
+    // one whose creation derives the code's account.
     const resolved = await resolveSliceWalletRecoveryAccount({
       account: code.account,
       accountIndex: code.accountIndex,
       chainId: code.chainId,
       credential,
-      factoryVersion,
       index: BigInt(accountIndex),
       ...(code.initConfig === undefined ? {} : { initConfig: code.initConfig }),
       recoveryGuardians: code.recoveryGuardians
     })
     account = resolved.account
+    factoryVersion = resolved.factoryVersion
     recoveryGuardians = code.recoveryGuardians
     origin = { credential, initConfig: resolved.initConfig }
   }
