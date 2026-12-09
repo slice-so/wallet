@@ -7,14 +7,13 @@ import {
   formatSliceWalletExecutionGrantMessage,
   hashSliceWalletSessionRequest
 } from "../frame/messages"
-import { getSliceWalletSignerId } from "../ownerKey"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "../policy"
-import { readSliceWalletSessionSigner } from "../sessionKey"
+import { getSliceWalletSessionSignerId } from "../sessionKey"
 import type {
   SliceWalletCheckoutLimits,
   SliceWalletFrameSession
@@ -49,8 +48,7 @@ const resolveSliceWalletExecutionIdentity = ({
   policy: WalletPolicyDescriptor
   publicKey: Hex
 }) => {
-  readSliceWalletSessionSigner(publicKey)
-  const signerId = getSliceWalletSignerId(publicKey)
+  const signerId = getSliceWalletSessionSignerId(publicKey)
   return {
     permissionId: getWalletPermissionId(policy, signerId),
     signerId

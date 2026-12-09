@@ -17,10 +17,9 @@ import {
 } from "../../kernel/abi"
 import { resolveSliceWalletDeployment } from "../../kernel/deploymentProfiles"
 import { encodeKernelInstallPackagesCall } from "../../kernel/permission"
-import { getSliceWalletSignerId } from "../../ownerKey"
 import { encodeSliceWalletCheckoutPermissionInstallCall } from "../../permission"
 import { getWalletPermissionId } from "../../policy"
-import { readSliceWalletSessionSigner } from "../../sessionKey"
+import { getSliceWalletSessionSignerId } from "../../sessionKey"
 import type { SliceCheckoutPermissionInstall } from "../../types/commerce"
 import type { SliceWalletFrameSession } from "../../types/frame"
 import {
@@ -92,8 +91,7 @@ export const getSliceCheckoutPermissionInstall = (
     )
     if (isAddressEqual(coSignerAddress, zeroAddress)) return null
     const publicKey = sessionSigner.toLowerCase() as Hex
-    readSliceWalletSessionSigner(publicKey)
-    const signerId = getSliceWalletSignerId(publicKey)
+    const signerId = getSliceWalletSessionSignerId(publicKey)
     // The token list, if any, is read from the call policy; the exact
     // calldata comparison below then binds every other rule.
     const [permissions] = decodeAbiParameters(
