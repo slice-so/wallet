@@ -31,8 +31,6 @@ import {
   createSliceWalletCeremonyKernelAccount,
   createSliceWalletPermissionAccount,
   createSliceWalletRegisteredKernelAccount,
-  encodeSliceWalletSyntheticWebAuthnSignature,
-  generateSliceWalletP256KeyPair,
   getRecoveryConfig,
   getRecoveryState,
   getSliceWalletCredentialIdHash,
@@ -60,6 +58,10 @@ import {
 } from "@slicekit/wallet/kernel"
 import { signSliceWalletScopedUserOperation } from "@slicekit/wallet/server"
 import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"
+import {
+  encodeSliceWalletSyntheticWebAuthnSignature,
+  generateSliceWalletP256KeyPair
+} from "@slicekit/wallet/testing"
 import {
   type Address,
   BaseError,

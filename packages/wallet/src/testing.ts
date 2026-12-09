@@ -1,6 +1,11 @@
 /** Test fixtures shared with consumers; intentionally absent from runtime barrels. */
 export { checkoutCeremonyFixture } from "./execution/test/checkoutCeremonyFixture"
 export {
+  encodeSliceWalletSyntheticWebAuthnSignature,
+  generateSliceWalletP256KeyPair,
+  signSliceWalletP256
+} from "./p256"
+export {
   testOwnerKey,
   useTestLeanSphincsSigner
 } from "./protocol/test/testOwnerKey"

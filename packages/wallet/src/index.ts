@@ -36,7 +36,10 @@ export * from "./frame/controller"
 export * from "./frame/grantRevocationProofs"
 export * from "./frame/protocol"
 export * from "./frame/sessionStore"
-export * from "./p256"
+export {
+  encodeSliceWalletWebAuthnAssertion,
+  isSliceWalletRip7212Available
+} from "./p256"
 export * from "./passkeyCode"
 export * from "./permissionAccount"
 export * from "./permissionSigners"

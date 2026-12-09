@@ -26,11 +26,6 @@ export {
 } from "./credentialClassification"
 export { assertSliceWalletExecutionSafety } from "./executionSafety"
 export { encodeKernelCalls } from "./kernel/execution"
-export {
-  encodeSliceWalletSyntheticWebAuthnSignature,
-  generateSliceWalletP256KeyPair,
-  signSliceWalletP256
-} from "./p256"
 export { getSliceWalletPasskeyCode } from "./passkeyCode"
 export { createSliceWalletPermissionAccount } from "./permissionAccount"
 export {
