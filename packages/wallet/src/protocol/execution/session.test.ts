@@ -187,4 +187,20 @@ describe("an execution key's descriptor", () => {
       })
     ).toThrow("Slice wallet predecessor descriptor is invalid.")
   })
+
+  test("refuses a key under a verifier Slice doesn't know", () => {
+    const key = managementKey()
+    const descriptor = serializeSliceWalletExecutionSessionDescriptor(key, "0")
+    // A key of the right size, its id and permission id its own.
+    const publicKey: Hex = `0x${"77".repeat(20)}${"44".repeat(32)}`
+    const signerId = getSliceWalletSignerId(publicKey)
+    expect(() =>
+      parseSliceWalletExecutionSessionDescriptor({
+        ...descriptor,
+        permissionId: getWalletPermissionId(key.policy, signerId),
+        publicKey,
+        signerId
+      })
+    ).toThrow("Slice wallet predecessor descriptor is invalid.")
+  })
 })

@@ -1,6 +1,5 @@
 import { hexToBytes, isAddress, isAddressEqual, isHex, zeroAddress } from "viem"
 import { sliceWalletGrantLatestEndSec } from "../constants"
-import { getSliceWalletSignerId } from "../ownerKey"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
@@ -8,7 +7,7 @@ import {
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor
 } from "../policy"
-import { sliceWalletSessionSignerPattern } from "../sessionKey"
+import { getSliceWalletSessionSignerId } from "../sessionKey"
 import type { SliceWalletExecutionSessionDescriptor } from "../types/commerce"
 import type { SliceWalletFrameSession } from "../types/frame"
 import { normalizeSliceWalletCheckoutGrant } from "./checkoutLimits"
@@ -125,6 +124,15 @@ export const parseSliceWalletExecutionSessionDescriptor = (
   } catch {
     throw new Error("Slice wallet predecessor descriptor is invalid.")
   }
+  // The key's signer id, where it is a leanSPHINCS key under a verifier
+  // Slice knows.
+  const signerId = (() => {
+    try {
+      return getSliceWalletSessionSignerId(descriptor.publicKey)
+    } catch {
+      return undefined
+    }
+  })()
   if (
     !isAddress(descriptor.account) ||
     !Number.isSafeInteger(descriptor.chainId) ||
@@ -135,14 +143,13 @@ export const parseSliceWalletExecutionSessionDescriptor = (
     BigInt(descriptor.enableNonce).toString() !== descriptor.enableNonce ||
     !isHex(descriptor.permissionId, { strict: true }) ||
     hexToBytes(descriptor.permissionId).length !== 4 ||
-    !sliceWalletSessionSignerPattern.test(descriptor.publicKey) ||
+    signerId === undefined ||
     !isAddress(descriptor.signerId) ||
     policy.account.toLowerCase() !== descriptor.account.toLowerCase() ||
     policy.chainId !== descriptor.chainId ||
     policy.grantKind !== descriptor.grantKind ||
     policy.validUntil !== descriptor.expiresAt ||
-    getSliceWalletSignerId(descriptor.publicKey).toLowerCase() !==
-      descriptor.signerId.toLowerCase() ||
+    signerId.toLowerCase() !== descriptor.signerId.toLowerCase() ||
     getWalletPermissionId(policy, descriptor.signerId).toLowerCase() !==
       descriptor.permissionId.toLowerCase() ||
     (descriptor.grantKind === "checkout") !== (checkout !== undefined) ||
