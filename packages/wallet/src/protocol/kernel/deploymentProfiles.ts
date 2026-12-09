@@ -158,6 +158,13 @@ const profilesFor = (
     )
 
 /**
+ * Every released profile `chainId` runs, oldest first: those an account
+ * there may have been created under.
+ */
+export const getSliceWalletChainProfiles = (chainId: number) =>
+  profilesFor(chainId, undefined, () => true)
+
+/**
  * The profiles an account's creation may be under: those `chainId` runs
  * whose factory and root validator the creation names. Several may create
  * alike (they differ only in what later keys and accounts name): the one

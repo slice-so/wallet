@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { withUndeployedSliceFactories } from "../test/undeployedSliceFactories"
 import {
+  getSliceWalletChainProfiles,
   getSliceWalletCreationProfiles,
   resolveSliceWalletDeployment,
   resolveSliceWalletDeploymentProfile,
@@ -214,6 +215,14 @@ describe("an account's own profile", () => {
             "weightedSigner"
           ] as const)
             expect(left.addresses[module]).toBe(right.addresses[module])
+  })
+
+  test("lists the profiles a chain runs, oldest first", () => {
+    expect(ids(getSliceWalletChainProfiles(31337))).toEqual([
+      r1.id,
+      rehearsal.id
+    ])
+    expect(ids(getSliceWalletChainProfiles(8453))).toEqual([r1.id])
   })
 
   test("reads a creation's profiles from its factory and root, the recorded one first", () => {
