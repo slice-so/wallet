@@ -4,6 +4,7 @@ import { kernelModuleType } from "./kernel/constants"
 import {
   resolveSliceWalletDeployment,
   resolveSliceWalletDeploymentProfileId,
+  SliceWalletDeploymentProfileError,
   sliceWalletDeploymentProfiles
 } from "./kernel/deploymentProfiles"
 import {
@@ -147,9 +148,8 @@ const resolveUnderProfile = async ({
       }),
       account
     )
-  ) {
-    throw new Error("Recovery data does not match its passkey account.")
-  }
+  )
+    return null
   return {
     account: predictSliceWalletKernelAccountAddressFromInitConfig({
       ...parameters,
@@ -163,7 +163,8 @@ const resolveUnderProfile = async ({
  * The account a recovery's data names, under the profile that created it,
  * never assumed to be the current one: `factoryVersion` first, where given,
  * then each other released profile the chain runs. The first whose creation
- * derives `account` answers, with its `factoryVersion`.
+ * derives `account` answers, with its `factoryVersion`. It throws where none
+ * does, where the chain runs none of them, and for data no profile reads.
  */
 export const resolveSliceWalletRecoveryAccount = async (
   parameters: Parameters<typeof resolveUnderProfile>[0]
@@ -176,12 +177,21 @@ export const resolveSliceWalletRecoveryAccount = async (
       ...sliceWalletDeploymentProfiles.map(({ id }) => id)
     ])
   ]
+  let notRun: SliceWalletDeploymentProfileError | undefined
+  let run = false
   for (const factoryVersion of candidates) {
-    const resolved = await resolveUnderProfile({
-      ...parameters,
-      factoryVersion
-    }).catch(() => null)
+    let resolved: Awaited<ReturnType<typeof resolveUnderProfile>>
+    try {
+      resolved = await resolveUnderProfile({ ...parameters, factoryVersion })
+    } catch (error) {
+      // A profile the chain doesn't run creates nothing there.
+      if (!(error instanceof SliceWalletDeploymentProfileError)) throw error
+      notRun ??= error
+      continue
+    }
+    run = true
     if (resolved !== null) return { ...resolved, factoryVersion }
   }
+  if (!run && notRun !== undefined) throw notRun
   throw new Error("Recovery data does not match its passkey account.")
 }

@@ -177,6 +177,24 @@ describe("KernelUUPS v4 account prediction", () => {
     ).rejects.toThrow("does not match")
   })
 
+  test("says what is wrong with recovery data no profile reads, or a chain none runs", async () => {
+    const resolve = (changed: Partial<typeof parameters>) =>
+      resolveSliceWalletRecoveryAccount({
+        ...parameters,
+        ...changed,
+        account: vectors[0][1],
+        accountIndex: 0
+      })
+    await expect(
+      resolve({
+        recoveryGuardians: { ...parameters.recoveryGuardians, threshold: 2 }
+      })
+    ).rejects.toThrow("A recovery threshold must be reachable")
+    await expect(resolve({ chainId: 999_999_999 })).rejects.toThrow(
+      "Slice Wallet chain 999999999 is unsupported."
+    )
+  })
+
   test("retains recovery-at-creation lineage and permission installs", async () => {
     const resolved = await resolveSliceWalletRecoveryAccount({
       ...parameters,
