@@ -47,8 +47,8 @@ import {IWeightedMessageAccount, WeightedOwnersFixture} from "../WeightedOwners/
 ///         the real verifiers cost over the twin's, the difference of EntryPoint's `actualGasUsed` for the same
 ///         operation, is the operation's.
 ///
-///         Beside them, a checkout key's payment, whose keys are elliptic-curve ones alone: its full validation, and
-///         what an estimate measures of it.
+///         Beside them, a checkout key's payment, its leanSPHINCS session key co-signed by Slice's ECDSA key: its full
+///         validation, and what an estimate with the wallet SDK's stub measures of it.
 contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint128 private constant VERIFICATION_GAS = 3_000_000;
     uint128 private constant CALL_GAS = 1_000_000;
@@ -73,17 +73,19 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint256 private constant RELAY_VERIFICATION_CAP = 1_600_000;
     /// @dev The most guardians a recovery method names (`sliceWalletRecoveryGuardianLimit`).
     uint256 private constant MAX_GUARDIANS = 16;
-    /// @dev A checkout key: its permission, its P-256 session key, Slice's ECDSA co-signer, and the deadline both sign.
+    /// @dev A checkout key: its permission, Slice's ECDSA co-signer, the deadline both sign, and the most the account
+    ///      pays for an operation, which the session key signs.
     bytes4 private constant CHECKOUT = 0xc0c0a001;
-    uint256 private constant SESSION = 0x5E5510;
     uint256 private constant CO_SIGNER = 0xC051;
     uint48 private constant VALID_UNTIL = 2_000_000_000;
-    /// @dev The wallet SDK's estimation signature of a checkout key (`cosignedSessionDummySignature`): a P-256
-    ///      signature no key makes, Kernel's dummy ECDSA signature and a deadline.
-    bytes private constant CHECKOUT_DUMMY = hex"0000000000000000000000000000000000000000000000000000000000000001"
-        hex"0000000000000000000000000000000000000000000000000000000000000001"
-        hex"fffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c"
-        hex"000000000001";
+    uint128 private constant MAX_ACCOUNT_FEE = 0.001 ether;
+    /// @dev What the wallet SDK adds to an estimate with a checkout key's stub, which stops before the session key's
+    ///      verifier (`getSliceWalletCosignedSessionVerificationGas`, packages/slicekit-wallet/src/protocol/sessionKey.ts):
+    ///      30,000 and the leanSPHINCS profile's 140,000.
+    uint256 private constant SDK_CHECKOUT_KEY = 170_000;
+    /// @dev Kernel's dummy ECDSA signature, the co-signature in the SDK's stub.
+    bytes private constant KERNEL_DUMMY_ECDSA =
+        hex"fffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c";
 
     struct Measured {
         uint256 verification;
@@ -108,6 +110,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     bytes private keyC;
     address private timelock;
     address private cosigned;
+    LeanSphincsTestSigner private checkoutSession;
     address private checkoutToken;
     address private checkoutProducts;
 
@@ -410,49 +413,25 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     // ==================== 10. A checkout key's payment ====================
 
-    /// @dev A payment by a checkout key of an account whose root is device A, on a chain with the P-256 precompile:
-    ///      the key's permission as the wallet SDK installs it (ScopedCallPolicy's rules for a token's approval to Slice
-    ///      Products and the payment naming the account as its buyer, TimestampPolicy's window with the terms' hash
-    ///      after it, and CosignedSessionSigner), its two calls signed by the key's P-256 session key and Slice's
-    ///      co-signer: every check runs. Beside it, what EntryPoint measures of the same operation carrying the SDK's
-    ///      estimation signature, which the session key's check refuses before the co-signature's: what a bundler's
-    ///      estimate gives, which covers it (Solady checks a signature the precompile refuses again with its verifier
-    ///      contract, about what the co-signature's check costs).
+    /// @dev A payment by a checkout key of an account whose root is device A: the key's permission as the wallet SDK
+    ///      installs it (ScopedCallPolicy's rules for a token's approval to Slice Products and the payment naming the
+    ///      account as its buyer, TimestampPolicy's window with the terms' hash after it, and CosignedSessionSigner),
+    ///      its two calls signed by the key's leanSPHINCS session key and Slice's co-signer: every check runs. Beside
+    ///      it, what EntryPoint measures of the same operation carrying the SDK's stub, which the signer refuses before
+    ///      the session key's verifier: with what the SDK adds to that estimate, it covers the payment.
     function test_checkoutOperation() public {
         _checkoutAccount();
-        Measured memory measured = _report(
-            "10. checkout key's payment, with the P-256 precompile", _checkoutPayment(1e6), _signByCheckoutKey, 0
-        );
+        Measured memory measured = _report("10. checkout key's payment", _checkoutPayment(1e6), _signByCheckoutKey, 1);
         uint256 estimated = _estimatedVerification(_checkoutPayment(1e6));
-        console2.log("  with the SDK's estimation signature: verification gas %d", estimated);
-        assertGe(estimated, measured.verification, "the estimate covers the payment's validation");
-    }
-
-    /// @dev The same payment without the P-256 precompile, where Solady's verifier contract checks the session key's
-    ///      signature, its cost varying with the signature: the most over several payments, each signed anew. Only the
-    ///      local chain lacks the precompile: there the estimation signature measures less than a payment can take.
-    function test_checkoutOperationWithoutThePrecompile() public {
-        _checkoutAccount();
-        vm.etch(SOLADY_P256_VERIFIER, SOLADY_P256_VERIFIER_CODE);
-        vm.mockCall(address(0x100), bytes(""), bytes(""));
-        assertFalse(P256.hasPrecompile());
-        uint256 most;
-        for (uint256 sample; sample < SOLIDITY_SAMPLES; sample++) {
-            uint256 measured = _leastVerification(_checkoutPayment(1e6 + sample), _signByCheckoutKey);
-            if (measured > most) most = measured;
-        }
-        console2.log("10. checkout key's payment, without the P-256 precompile");
-        console2.log("  verification gas %d, the most over %d payments", most, SOLIDITY_SAMPLES);
-        console2.log(
-            "  with the SDK's estimation signature: verification gas %d", _estimatedVerification(_checkoutPayment(1e6))
-        );
-        vm.clearMockedCalls();
+        console2.log("  with the SDK's stub: verification gas %d, and %d the SDK adds", estimated, SDK_CHECKOUT_KEY);
+        assertGe(estimated + SDK_CHECKOUT_KEY, measured.verification, "the SDK's estimate covers the payment");
     }
 
     /// @dev Device A's account, with a checkout key installed.
     function _checkoutAccount() private {
         _deviceAccount();
         cosigned = address(new CosignedSessionSigner());
+        checkoutSession = _leanSphincsKey(keccak256("checkout key"));
         checkoutToken = address(new CallRecorder());
         checkoutProducts = address(new CallRecorder());
         KernelInstall[] memory checkoutKey = _checkoutKey();
@@ -482,7 +461,6 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         rules[0] = Permission(CallType.wrap(0), checkoutToken, CallRecorder.record.selector, 0, approval);
         rules[1] =
             Permission(CallType.wrap(0), checkoutProducts, CallRecorder.record.selector, type(uint256).max, buyer);
-        (uint256 x, uint256 y) = vm.publicKeyP256(SESSION);
         installs = new KernelInstall[](3);
         installs[0] = _policyInstall(CHECKOUT, address(new ScopedCallPolicy()), abi.encode(rules));
         installs[1] = _policyInstall(
@@ -490,7 +468,12 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             address(new TimestampPolicy()),
             bytes.concat(abi.encode(uint48(0), VALID_UNTIL), keccak256("terms"))
         );
-        installs[2] = _signerInstall(CHECKOUT, cosigned, abi.encode(x, y, vm.addr(CO_SIGNER)));
+        installs[2] = _signerInstall(CHECKOUT, cosigned, abi.encode(_checkoutSigner(), vm.addr(CO_SIGNER)));
+    }
+
+    /// @dev The checkout key's ERC-7913 signer: `LeanSphincsVerifier` and the session key.
+    function _checkoutSigner() private view returns (bytes memory) {
+        return abi.encodePacked(LEAN, checkoutSession.publicKey());
     }
 
     function _words(bytes32 value) private pure returns (bytes32[] memory words) {
@@ -498,9 +481,10 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         words[0] = value;
     }
 
-    /// @dev CosignedSessionSigner's signature of `op`: the session key's low-s P-256 signature of its proposal's
-    ///      sha256, the co-signer's ECDSA signature of the operation's hash, and the deadline both sign.
-    function _signByCheckoutKey(PackedUserOperation memory op) private view returns (bytes memory) {
+    /// @dev CosignedSessionSigner's signature of `op`: the session key's leanSPHINCS signature of its proposal, which
+    ///      binds the fee ceiling, and the co-signer's ECDSA signature of the operation's hash, both binding the
+    ///      deadline.
+    function _signByCheckoutKey(PackedUserOperation memory op) private returns (bytes memory) {
         bytes32 domain = keccak256(
             abi.encode(DOMAIN_TYPEHASH, keccak256("CosignedSessionSigner"), keccak256("0.0.1"), block.chainid, cosigned)
         );
@@ -508,17 +492,19 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             domain,
             keccak256(
                 abi.encode(
-                    keccak256("Proposal(address account,bytes32 id,bytes callData,uint256 nonce,uint48 validUntil)"),
+                    keccak256(
+                        "Proposal(address account,bytes32 id,bytes callData,uint256 nonce,uint48 validUntil,uint128 maxAccountFee)"
+                    ),
                     op.sender,
                     bytes32(CHECKOUT),
                     keccak256(op.callData),
                     op.nonce,
-                    VALID_UNTIL
+                    VALID_UNTIL,
+                    MAX_ACCOUNT_FEE
                 )
             )
         );
-        (bytes32 r, bytes32 s) = vm.signP256(SESSION, sha256(abi.encodePacked(proposal)));
-        if (uint256(s) > P256_N / 2) s = bytes32(P256_N - uint256(s));
+        bytes memory session = _leanSphincsSignature(checkoutSession, proposal);
         bytes32 coSign = _typedDataHash(
             domain,
             keccak256(
@@ -527,14 +513,44 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
                 )
             )
         );
-        (uint8 v, bytes32 cr, bytes32 cs) = vm.sign(CO_SIGNER, coSign);
-        return _permissionSignature(2, abi.encodePacked(r, s, cr, cs, v, VALID_UNTIL));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(CO_SIGNER, coSign);
+        return _checkoutSignature(_checkoutSigner(), session, abi.encodePacked(r, s, v), VALID_UNTIL, MAX_ACCOUNT_FEE);
     }
 
-    /// @dev The least `verificationGasLimit` under which `op`, carrying the SDK's estimation signature, reaches the
-    ///      signature's refusal (`AA24`) rather than the limit: what EntryPoint measures of a validation that soft-fails.
+    /// @dev CosignedSessionSigner's layout, in the permission's signature: the signer's length and the signer, its
+    ///      signature, the co-signature, the deadline and the fee ceiling.
+    function _checkoutSignature(
+        bytes memory signer,
+        bytes memory session,
+        bytes memory coSignature,
+        uint48 validUntil,
+        uint128 maxAccountFee
+    ) private pure returns (bytes memory) {
+        return _permissionSignature(
+            2, abi.encodePacked(uint16(signer.length), signer, session, coSignature, validUntil, maxAccountFee)
+        );
+    }
+
+    /// @dev The wallet SDK's stub of a checkout key (`getSliceWalletCosignedSessionStubSignature`): a signer of
+    ///      `LeanSphincsVerifier` and a key of 1, which no account installs, nonzero bytes of a leanSPHINCS signature's
+    ///      size, Kernel's dummy ECDSA signature, a deadline of 1 and a ceiling that admits any cost.
+    function _checkoutStub() private pure returns (bytes memory) {
+        bytes memory session = new bytes(LEAN_SPHINCS_SIGNATURE_LENGTH);
+        bytes32 word = keccak256("Slice co-signed session key stub");
+        for (uint256 i; i < session.length; i += 32) {
+            assembly ("memory-safe") {
+                mstore(add(add(session, 0x20), i), word)
+            }
+        }
+        return _checkoutSignature(
+            abi.encodePacked(LEAN, bytes32(uint256(1))), session, KERNEL_DUMMY_ECDSA, 1, type(uint128).max
+        );
+    }
+
+    /// @dev The least `verificationGasLimit` under which `op`, carrying the SDK's stub, reaches the signature's
+    ///      refusal (`AA24`) rather than the limit: what EntryPoint measures of a validation that soft-fails.
     function _estimatedVerification(PackedUserOperation memory op) private returns (uint256 low) {
-        op.signature = _permissionSignature(2, CHECKOUT_DUMMY);
+        op.signature = _checkoutStub();
         bytes memory refused = abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA24 signature error");
         low = 1;
         uint256 high = VERIFICATION_GAS;
