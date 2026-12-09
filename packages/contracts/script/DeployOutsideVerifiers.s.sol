@@ -42,14 +42,17 @@ abstract contract OutsideVerifierDeployment is Script {
     }
 }
 
-/// @notice Deploys every outside verifier meant for public chains. A development-only stand-in is the local seed's
-///         alone (SeedKernel).
+/// @notice Deploys every outside verifier meant for public chains, and on a development chain (31337: the local chain
+///         and the staging fork, which `seed:wallet` runs it on) the development-only stand-ins too.
 contract DeployOutsideVerifiersScript is OutsideVerifierDeployment {
+    uint256 private constant DEVELOPMENT_CHAIN_ID = 31337;
+
     function run() external {
         string memory manifest = vm.readFile(OUTSIDE_VERIFIERS);
         uint256 count = _outsideVerifierCount(manifest);
+        bool development = block.chainid == DEVELOPMENT_CHAIN_ID;
         for (uint256 i; i < count; i++) {
-            if (!_isDevelopmentOnly(manifest, i)) _deployOutsideVerifier(manifest, i);
+            if (development || !_isDevelopmentOnly(manifest, i)) _deployOutsideVerifier(manifest, i);
         }
     }
 }

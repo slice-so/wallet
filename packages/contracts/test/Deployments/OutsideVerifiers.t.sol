@@ -72,4 +72,12 @@ contract OutsideVerifiersTest is Test {
         new DeployOutsideVerifiersScript().run();
         assertEq(vm.parseJsonAddress(manifest, ".contracts[0].expected_address").code.length, 0);
     }
+
+    /// @dev The local chain and the staging fork (31337), where `seed:wallet` runs it, take the stand-in too.
+    function testTheDeployScriptDeploysADevelopmentStandInOnADevelopmentChain() public {
+        vm.chainId(31337);
+        new DeployOutsideVerifiersScript().run();
+        address expected = vm.parseJsonAddress(manifest, ".contracts[0].expected_address");
+        assertEq(expected.codehash, vm.parseJsonBytes32(manifest, ".contracts[0].runtime_code_hash"));
+    }
 }
