@@ -14,7 +14,13 @@ import {
   encodeKernelPermissionUninstallCalls,
   getKernelPermissionInstalls
 } from "./protocol/kernel"
-import { getSliceWalletOwnerId } from "./protocol/ownerKey"
+import { sliceWalletKernelV4Ep09RehearsalDeploymentProfileId } from "./protocol/kernel/deploymentProfiles"
+import {
+  encodeSliceWalletOwnerKey,
+  getSliceWalletOwnerId,
+  getSliceWalletOwnerVerifiers,
+  readSliceWalletOwnerKey
+} from "./protocol/ownerKey"
 import { createRecoveryPermission } from "./protocol/recovery"
 import type { SliceWalletAccountTarget } from "./protocol/types/accountTarget"
 import { encodeSliceWalletRootInstallData } from "./protocol/weightedRoot"
@@ -489,5 +495,74 @@ describe("the target a change leads to", () => {
         current: null
       })
     ).toThrow("in place already")
+  })
+
+  // The Foundation's verifier as one profile change: each passkey's
+  // leanSPHINCS key moves to the later profile's verifier, the same passkey
+  // signing under a new owner key, in one change every chain takes.
+  test("moves a passkey to a new key, removing the old one for good on every chain", async () => {
+    const moved = {
+      credentialIdHash: first.credentialIdHash,
+      publicKey: encodeSliceWalletOwnerKey({
+        leanSphincs: `0x${"5a".repeat(32)}`,
+        passkey: readSliceWalletOwnerKey(first.publicKey).passkey,
+        verifiers: getSliceWalletOwnerVerifiers(
+          sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+        )
+      })
+    }
+    const next = applySliceWalletAccountTargetChange({
+      account,
+      change: { kind: "key", passkey: moved },
+      creation,
+      current: null
+    })
+    expect(next).toEqual({
+      account: getAddress(account),
+      owners: [moved],
+      recovery: firstRecovery,
+      removed: [{ ...credentialOf(first), version: 1 }],
+      version: 1
+    })
+    // A deployed chain, and one where the account has no code yet.
+    for (const deployed of [true, false]) {
+      const chain = chainWith([], deployed)
+      const [operation = []] = (await build(chain, next)).operations
+      expect(operation.map(nameOf)).toEqual([
+        `addOwner:${idOf(moved)}`,
+        removed(first),
+        ...markerNames
+      ])
+      if (!deployed) chain.deploy()
+      expect(chain.execute(operation)).toBe(true)
+      expect(await inLine(chain, next)).toBe(true)
+    }
+    for (const [change, error] of [
+      [{ kind: "key", passkey: credentialOf(first) }, "in place already"],
+      [
+        {
+          kind: "key",
+          passkey: { ...moved, credentialIdHash: phone.credentialIdHash }
+        },
+        "no owner"
+      ]
+    ] as const)
+      expect(() =>
+        applySliceWalletAccountTargetChange({
+          account,
+          change,
+          creation,
+          current: null
+        })
+      ).toThrow(error)
+    // The old key never comes back.
+    expect(() =>
+      applySliceWalletAccountTargetChange({
+        account,
+        change: { kind: "key", passkey: credentialOf(first) },
+        creation,
+        current: next
+      })
+    ).toThrow("never added back")
   })
 })

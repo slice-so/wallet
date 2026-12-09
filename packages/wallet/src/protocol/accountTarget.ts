@@ -189,8 +189,9 @@ const ownerIdOf = ({ publicKey }: { publicKey: Hex }) =>
  * It throws on anything else: another key anywhere, a version that is not
  * an integer from 1, no owner or more than 16, an owner that is not a
  * passkey, a recovery whose id is no setup of its guardians, more than 16
- * removed passkeys, a removal dated after the target, the same passkey
- * listed twice, or one both an owner and removed.
+ * removed passkeys, a removal dated after the target, two owners of one
+ * passkey, or the same key listed twice (an owner's key removed included).
+ * A removed entry may name an owner's passkey under the key it replaced.
  *
  * It says the target is well formed, not that anyone signed it:
  * `verifySliceWalletAccountTargetProof` does.
@@ -262,10 +263,12 @@ export const parseSliceWalletAccountTarget = (
         hexToBigInt(right.credentialIdHash)
       )
     )
+  // A passkey is one owner. Removed entries name keys: a passkey's earlier
+  // key, replaced by another, is one. No key is ever named twice.
   const passkeys = [...owners, ...removed]
   if (
-    new Set(passkeys.map(({ credentialIdHash }) => credentialIdHash)).size !==
-      passkeys.length ||
+    new Set(owners.map(({ credentialIdHash }) => credentialIdHash)).size !==
+      owners.length ||
     new Set(passkeys.map((passkey) => ownerIdOf(passkey))).size !==
       passkeys.length
   )

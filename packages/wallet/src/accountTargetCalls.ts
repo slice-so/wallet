@@ -483,9 +483,12 @@ export const buildSliceWalletAccountChangeCopyCalls = ({
  * version. An added passkey becomes an owner; a removed one leaves the
  * owners and joins `removed` at the new version, beside `removed` as the
  * caller trimmed it (`selectSliceWalletAccountTargetRemoved`; the current
- * target's when not given). It throws for an owner added twice, a passkey
- * added back after its removal, a removal of a passkey that is no owner or
- * of the last owner, and a recovery method already in place.
+ * target's when not given); a passkey's new key takes its old key's place
+ * among the owners, and the old key joins `removed`, so a chain the change
+ * misses still finds it to remove. It throws for an owner added twice, a
+ * passkey or key added back after its removal, a removal of a passkey that
+ * is no owner or of the last owner, a key that is no owner's or already in
+ * place, and a recovery method already in place.
  */
 export const applySliceWalletAccountTargetChange = ({
   account,
@@ -544,6 +547,27 @@ export const applySliceWalletAccountTargetChange = ({
               version
             }
           ]
+        }
+      }
+      case "key": {
+        const held = base.owners.find((owner) =>
+          sameHex(owner.credentialIdHash, change.passkey.credentialIdHash)
+        )
+        if (held === undefined) throw new Error("The passkey is no owner.")
+        if (ownerIdOf(held) === ownerIdOf(change.passkey))
+          throw new Error("The passkey's key is in place already.")
+        if (
+          base.removed.some(
+            (entry) => ownerIdOf(entry) === ownerIdOf(change.passkey)
+          )
+        )
+          throw new Error("A removed key is never added back.")
+        return {
+          ...base,
+          owners: base.owners.map((owner) =>
+            owner === held ? change.passkey : owner
+          ),
+          removed: [...kept, { ...held, version }]
         }
       }
       case "recovery": {
