@@ -21,10 +21,11 @@ import type {
  * The first byte of each kind of Kernel install-nonce key Slice uses. Kernel
  * counts every key on its own, so the kinds never meet: key 0 for app
  * grants, `0x02` for the version of the account's target, `0x03` for a
- * target's own marker.
+ * target's own marker, `0x04` for a sign-in permission's approval.
  */
 const targetVersionKeyKind = 0x02n
 const targetKeyKind = 0x03n
+const signInPermissionKeyKind = 0x04n
 
 const maximumKey = (1n << 192n) - 1n
 const batchCallsAbiParameter = {
@@ -62,9 +63,21 @@ export const getSliceWalletAccountTargetKey = (targetHash: Hex) => {
 }
 
 /**
- * What an install-nonce key is for, or null for a key Slice gives no
- * meaning: any first byte but the three above, or a version key with
- * anything after its first byte.
+ * The install-nonce key a sign-in permission's approval takes: `0x04`, 19
+ * zero bytes, then the permission's id. The approval stands whatever else
+ * the account installs, and the account's `setNonce` on this key voids it
+ * before the permission is installed.
+ */
+export const getSliceWalletSignInPermissionNonceKey = (permissionId: Hex) => {
+  if (!isHex(permissionId, { strict: true }) || size(permissionId) !== 4)
+    throw new Error("A permission's id is 4 bytes.")
+  return (signInPermissionKeyKind << 184n) | BigInt(permissionId)
+}
+
+/**
+ * What an install-nonce key of the account's grants or target is for, or
+ * null for any other key: any first byte but those of app grants and the
+ * target, or a version key with anything after its first byte.
  */
 export const readSliceWalletInstallNonceKey = (
   key: bigint

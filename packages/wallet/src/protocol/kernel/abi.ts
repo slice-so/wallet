@@ -78,6 +78,25 @@ export const kernelValidationManagementAbi = [
   }
 ] as const
 
+/**
+ * Kernel's `installModule` with the root's approval of the packages at one
+ * of the account's install nonces, which checks no caller.
+ */
+export const kernelApprovedInstallAbi = [
+  {
+    inputs: [
+      { name: "replayable", type: "bool" },
+      { name: "nonce", type: "uint256" },
+      kernelInstallAbiParameter,
+      { name: "signature", type: "bytes" }
+    ],
+    name: "installModule",
+    outputs: [],
+    stateMutability: "payable",
+    type: "function"
+  }
+] as const
+
 export const kernelAccountAbi = [
   {
     inputs: [

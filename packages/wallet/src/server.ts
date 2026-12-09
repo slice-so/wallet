@@ -195,6 +195,13 @@ export {
   sliceWalletRetiredServiceAccountKey
 } from "./serviceAccount"
 export {
+  buildSliceWalletSignInPermissionInstallTypedData,
+  createSliceWalletSignInPermissionSigner,
+  getSliceWalletSignInPermission,
+  getSliceWalletSignInPermissionPreparation,
+  parseSliceWalletSignInPermissionSignature
+} from "./signInPermission"
+export {
   getSliceWalletSimulationOperationGas,
   getSliceWalletSimulationSignature,
   getSliceWalletSimulationSnapshotGas,
@@ -223,6 +230,11 @@ export type {
   SliceWalletAccountTargetMarkers
 } from "./types/accountTarget"
 export type { SliceWalletCheckoutUpkeep } from "./types/checkoutPayment"
+export type {
+  SliceWalletGrantAudienceScopes,
+  SliceWalletGrantLimits,
+  SliceWalletSignInPermissionPreparation
+} from "./types/grantPermission"
 export type {
   CreateSliceWalletPermissionAccountParameters,
   SliceWalletCheckoutCoSignerClient,
