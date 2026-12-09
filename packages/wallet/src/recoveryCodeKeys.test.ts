@@ -123,4 +123,30 @@ describe("a recovery code's key", () => {
       })
     ).toBeNull()
   })
+
+  it("refuses a signer of another leanSPHINCS variant than its verifier's", async () => {
+    const leanSphincs = getTestLeanSphincsSigner()
+    // Another variant's key size: refused before anything signs.
+    await expect(
+      createSliceWalletRecoveryCodeSigner({
+        leanSphincs: {
+          ...leanSphincs,
+          publicKey: (seed) =>
+            new Uint8Array([...leanSphincs.publicKey(seed), 0])
+        },
+        recoverySeed
+      })
+    ).rejects.toThrow("isn't the recovery code's variant")
+    // Another variant's signature size: refused when it signs.
+    const signer = await createSliceWalletRecoveryCodeSigner({
+      leanSphincs: {
+        ...leanSphincs,
+        sign: (input) => leanSphincs.sign(input).slice(1)
+      },
+      recoverySeed
+    })
+    await expect(signer.approve(typedData)).rejects.toThrow(
+      "isn't the recovery code's variant"
+    )
+  })
 })

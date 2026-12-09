@@ -7,6 +7,10 @@ import {
   isHex,
   size
 } from "viem"
+import {
+  requireSliceWalletLeanSphincsProfile,
+  sliceWalletLeanSphincsCurrentVerifier
+} from "./protocol/leanSphincs"
 import type {
   getSliceWalletRecoveryApprovalTypedData,
   getSliceWalletRecoveryFinalizationTypedData
@@ -69,8 +73,17 @@ export const createSliceWalletRecoveryCodeSigner = async ({
   /** The code's verifier (`parseSliceWalletRecoveryCode`'s). */
   verifier?: Address
 }) => {
+  const { keyBytes, signatureBytes } = requireSliceWalletLeanSphincsProfile(
+    verifier ?? sliceWalletLeanSphincsCurrentVerifier
+  )
   const seed = await deriveSliceWalletRecoveryLeanSphincsSeed(recoverySeed)
   const publicKey = leanSphincs.publicKey(seed)
+  // A signer of another leanSPHINCS variant than the code's verifier would
+  // sign what only the chain refuses.
+  if (publicKey.length !== keyBytes)
+    throw new Error(
+      "This leanSPHINCS signer isn't the recovery code's variant."
+    )
   const leanSphincsKey = bytesToHex(publicKey)
   const signer = encodeSliceWalletSessionSigner(leanSphincsKey, verifier)
   return {
@@ -85,15 +98,20 @@ export const createSliceWalletRecoveryCodeSigner = async ({
         | ReturnType<typeof getSliceWalletRecoveryFinalizationTypedData>
     ): Promise<Hex> =>
       encodeSliceWalletKeyApproval({
-        signature: bytesToHex(
-          leanSphincs.sign({
+        signature: (() => {
+          const signature = leanSphincs.sign({
             message: hexToBytes(
               hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
             ),
             publicKey,
             seed
           })
-        ),
+          if (signature.length !== signatureBytes)
+            throw new Error(
+              "This leanSPHINCS signer isn't the recovery code's variant."
+            )
+          return bytesToHex(signature)
+        })(),
         signer
       }),
     /** The leanSPHINCS public key, of its verifier's size. */
