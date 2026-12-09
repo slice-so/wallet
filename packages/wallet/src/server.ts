@@ -187,6 +187,7 @@ export {
   getSliceWalletGrantRoot,
   getSliceWalletServiceAccount,
   getSliceWalletServiceAccountReplacementCalls,
+  isSliceWalletRetiredServiceAccountRoot,
   parseSliceWalletServiceAccountSignature,
   sliceWalletRetiredServiceAccountKey
 } from "./serviceAccount"

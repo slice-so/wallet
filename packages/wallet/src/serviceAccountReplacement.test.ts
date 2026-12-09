@@ -29,6 +29,7 @@ import {
   getSliceWalletGrantRoot,
   getSliceWalletServiceAccount,
   getSliceWalletServiceAccountReplacementCalls,
+  isSliceWalletRetiredServiceAccountRoot,
   parseSliceWalletServiceAccountSignature,
   sliceWalletRetiredServiceAccountKey
 } from "./serviceAccount"
@@ -188,5 +189,21 @@ describe("replacing a service account", () => {
       ],
       salt: zeroHash
     })
+  })
+
+  test("tells a retired root by its one owner, the retired key", async () => {
+    // The owner the retirement above installs.
+    const retired = getSliceWalletSignerId(
+      encodeSliceWalletSessionSigner(sliceWalletRetiredServiceAccountKey)
+    )
+    expect(isSliceWalletRetiredServiceAccountRoot([retired])).toBe(true)
+    expect(
+      isSliceWalletRetiredServiceAccountRoot([retired.toLowerCase() as Address])
+    ).toBe(true)
+    const key = await generateSliceWalletSessionKey()
+    const live = getSliceWalletSignerId(key.publicKey)
+    expect(isSliceWalletRetiredServiceAccountRoot([live])).toBe(false)
+    expect(isSliceWalletRetiredServiceAccountRoot([retired, live])).toBe(false)
+    expect(isSliceWalletRetiredServiceAccountRoot([])).toBe(false)
   })
 })

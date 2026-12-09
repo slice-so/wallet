@@ -40,6 +40,11 @@ import {
   getKernelFactoryArgs,
   predictKernelAddress
 } from "./protocol/kernel/factory"
+import {
+  getSliceWalletLeanSphincsProfile,
+  sliceWalletLeanSphincsVerifiers
+} from "./protocol/leanSphincs"
+import { getSliceWalletSignerId } from "./protocol/ownerKey"
 import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import type { SliceKernelInstall } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
@@ -77,6 +82,39 @@ import type {
 export const sliceWalletRetiredServiceAccountKey = keccak256(
   stringToHex("Slice service account root: no secret")
 )
+
+/** The retired key's owner id under each leanSPHINCS verifier it fits. */
+const retiredOwnerIds = new Set(
+  sliceWalletLeanSphincsVerifiers
+    .filter(
+      (verifier) => getSliceWalletLeanSphincsProfile(verifier)?.keyBytes === 32
+    )
+    .map((verifier) =>
+      getSliceWalletSignerId(
+        encodeSliceWalletSessionSigner(
+          sliceWalletRetiredServiceAccountKey,
+          verifier
+        )
+      ).toLowerCase()
+    )
+)
+
+/**
+ * Whether a root's owners (their ids, `getSliceWalletSignerId`) are a
+ * retired service account's: the retired key alone
+ * (`sliceWalletRetiredServiceAccountKey`), under a leanSPHINCS verifier
+ * Slice knows, so nobody signs for the root.
+ */
+export const isSliceWalletRetiredServiceAccountRoot = (
+  owners: readonly Address[]
+) => {
+  const [owner, ...rest] = owners
+  return (
+    owner !== undefined &&
+    rest.length === 0 &&
+    retiredOwnerIds.has(owner.toLowerCase())
+  )
+}
 
 const parentLinkParameters = [
   { name: "parent", type: "address" },
