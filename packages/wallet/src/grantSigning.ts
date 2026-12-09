@@ -50,7 +50,7 @@ import type {
  * GrantSignaturePolicy with the audiences and scopes its grants may hold,
  * its limits and its expiry, and WeightedSigner with one leanSPHINCS key. A
  * service account's root is one (`serviceAccount.ts`), an app's sign-in
- * permission beside a Slice ID account's root another (`grantPermission.ts`).
+ * permission beside a Slice ID account's root another (`signInPermission.ts`).
  */
 
 /** GrantSignaturePolicy's install data: (uint48 validUntil, GrantLimits). */
@@ -84,7 +84,7 @@ const grantSlotParameters = [
 ] as const
 
 /** A permission's signature: each policy's slot, then the signer's. */
-export const permissionSignaturesParameters = [
+const permissionSignaturesParameters = [
   { name: "signatures", type: "bytes[]" }
 ] as const
 
