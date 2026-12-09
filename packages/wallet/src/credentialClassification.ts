@@ -155,26 +155,6 @@ export const readSliceWalletKernelRootOwners = async ({
 }
 
 /**
- * The validation each of `accounts`' Kernel names as its root (`root()`), in
- * lowercase, read in one multicall through `client`, in their order: `false`
- * where the address has no code, null where the chain didn't answer for it.
- * It throws where the multicall itself fails.
- */
-export const readSliceWalletKernelRoots = async ({
-  accounts,
-  client
-}: {
-  accounts: readonly Address[]
-  client: SliceWalletPublicClient
-}): Promise<(Hex | false | null)[]> =>
-  (
-    await readSliceWalletKernelRootOwners({
-      accounts: accounts.map((account) => ({ account, owners: [] })),
-      client
-    })
-  ).map(({ root }) => root)
-
-/**
  * Each row's status on a chain (`classifySliceWalletCredentialRow`), read
  * from the chain through `client` in two requests: the chain id, then one
  * multicall of each account's Kernel root (whether it has code, and whether

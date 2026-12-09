@@ -7,7 +7,7 @@ import {
   type LocalAccount,
   parseGwei
 } from "viem"
-import { readSliceWalletKernelRoots } from "../credentialClassification"
+import { readSliceWalletKernelRootOwners } from "../credentialClassification"
 import { readSliceWalletRoot } from "../protocol/authorization"
 import {
   getKernelValidatorValidationId,
@@ -57,15 +57,17 @@ export const readSliceWalletRecoveryRoots = ({
     chainIds.map(async (chainId) => {
       const read = async () => {
         const network = connect(chainId)
-        return readSliceWalletKernelRoots({
-          accounts: [account],
+        return readSliceWalletKernelRootOwners({
+          accounts: [{ account, owners: [] }],
           client: createPublicClient({
             chain: network.chain,
             transport: network.transport
           })
         })
       }
-      const [root = null] = await read().catch(() => [null])
+      const root = await read()
+        .then(([answer]) => answer?.root ?? null)
+        .catch(() => null)
       if (root === null) return null
       if (root === false) return { deployed: false, profile: null }
       const rootValidator = sliceWalletRootValidators.find(
