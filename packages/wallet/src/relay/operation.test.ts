@@ -10,9 +10,15 @@ import {
   resolveSliceWalletDeployment
 } from "../protocol/kernel"
 import {
+  encodeSliceWalletOwnerKey,
+  getSliceWalletOwnerVerifiers,
+  readSliceWalletOwnerKey
+} from "../protocol/ownerKey"
+import {
   sliceWalletChainRotationNonceKey,
   sliceWalletReplayableRotationNonceKey
 } from "../protocol/rotationNonce"
+import { createTestOwner } from "../test/testOwner"
 import {
   isSliceWalletRelayChangeNonce,
   isSliceWalletRelayCopyNonce
@@ -36,6 +42,8 @@ import {
   first,
   idOrigin,
   markersOf,
+  recovery,
+  removeOwnerOf,
   requestKeyOf,
   rowOf,
   second,
@@ -629,5 +637,61 @@ describe("a one-prompt stop", () => {
         row: null
       })
     ).toEqual({ refused: "not_admitted" })
+  })
+})
+
+describe("a key move's own operations", () => {
+  test("are signed by the key the passkey moved from, which the stored target removes at its version", async () => {
+    const next = await createTestOwner("moved first")
+    const moved = {
+      ...first,
+      publicKey: encodeSliceWalletOwnerKey({
+        leanSphincs: next.leanSphincsKey,
+        passkey: readSliceWalletOwnerKey(first.publicKey).passkey,
+        verifiers: getSliceWalletOwnerVerifiers(
+          "slice-kernel-v4-ep09-rehearsal"
+        )
+      })
+    }
+    const target = {
+      account,
+      owners: [credentialOf(moved), credentialOf(second)],
+      recovery,
+      removed: [{ ...credentialOf(first), version: 2 }],
+      version: 2
+    }
+    const own = await changeOperation({
+      by: first,
+      userOperation: changeOf({
+        calls: [addOwnerOf(moved), removeOwnerOf(first), ...markersOf(target)]
+      })
+    })
+    // The registry holds the passkey under its new key once the move is
+    // stored.
+    const passkeys = [rowOf(moved), rowOf(second)]
+    const parse = (
+      operation: typeof own,
+      row: Parameters<typeof storedRow>[0]
+    ) =>
+      parseSliceWalletRelayOperation({
+        account,
+        idOrigin,
+        operation,
+        passkeys,
+        row: storedRow(row, operation)
+      })
+    expect(parse(own, target)).toMatchObject({
+      operation: { kind: "change", signer: signerOf(first) }
+    })
+    // Where the stored target removes the old key and names the passkey no
+    // more, it is a removal: the old key signs nothing.
+    const removal = { ...target, owners: [credentialOf(second)] }
+    const removing = await changeOperation({
+      by: first,
+      userOperation: changeOf({
+        calls: [removeOwnerOf(first), ...markersOf(removal)]
+      })
+    })
+    expect(parse(removing, removal)).toEqual({ refused: "signer_unknown" })
   })
 })

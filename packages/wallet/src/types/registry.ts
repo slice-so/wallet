@@ -11,6 +11,12 @@ export type SliceWalletRegistryCredential = {
   createdAt: string
   credentialIdHash: Hex
   factoryVersion: string
+  /**
+   * The passkey's key on this account where an account change moved it
+   * (`kind: "key"`) from the one it was registered with.
+   */
+  ownerKey?: Hex
+  /** The key the passkey was registered with, which the account's creation derives from. */
   publicKey: Hex
   recoveryGuardians: SliceWalletRecoveryGuardians | null
   recoveryPermissionId: Hex | null

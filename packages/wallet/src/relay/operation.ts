@@ -1,4 +1,4 @@
-import { type Address, isAddressEqual, size } from "viem"
+import { type Address, type Hex, isAddressEqual, size } from "viem"
 import { getSliceWalletExecutionSafetyEnvelope } from "../executionSafety"
 import { parseSliceWalletAccountTargetProof } from "../protocol/accountTarget"
 import type { SliceWalletAccountTargetRow } from "../protocol/index"
@@ -243,9 +243,25 @@ export const parseSliceWalletRelayOperation = ({
       credential.credentialIdHash.toLowerCase() ===
       signer.credentialIdHash.toLowerCase()
   )
+  const same = (left: Hex, right: Hex) =>
+    left.toLowerCase() === right.toLowerCase()
+  // The operations of the change that moved the passkey's key are signed
+  // by the key it moved from, which the stored target removes at its own
+  // version while it names the passkey under its new one.
+  const stored = row?.target
+  const movedFrom =
+    stored?.removed.some(
+      (entry) =>
+        entry.version === stored.version &&
+        same(entry.credentialIdHash, signer.credentialIdHash) &&
+        same(entry.publicKey, signer.publicKey)
+    ) === true &&
+    stored.owners.some((owner) =>
+      same(owner.credentialIdHash, signer.credentialIdHash)
+    )
   if (
     held === undefined ||
-    held.credential.publicKey.toLowerCase() !== signer.publicKey.toLowerCase()
+    (!same(held.credential.publicKey, signer.publicKey) && !movedFrom)
   )
     return refuse("signer_unknown")
   if (held.removed) return refuse("signer_removed")
