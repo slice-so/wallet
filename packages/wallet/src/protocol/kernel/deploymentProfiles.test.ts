@@ -51,9 +51,11 @@ describe("Slice Wallet deployment profiles", () => {
     expect(addresses).toEqual({
       compositeKeyVerifier: contracts.compositeKeyVerifier.address,
       factory: contracts.kernelFactory.address,
+      grantSignaturePolicy: contracts.grantSignaturePolicy.address,
       implementation: contracts.kernelImplementation.address,
       leanSphincsVerifier: contracts.leanSphincsVerifier.address,
       p256KeyVerifier: contracts.p256KeyVerifier.address,
+      parentExecutor: contracts.parentExecutor.address,
       rootValidator: contracts.weightedValidator.address,
       scopedCallPolicy: contracts.scopedCallPolicy.address,
       timelockPolicy: contracts.timelockPolicy.address,

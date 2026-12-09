@@ -45,6 +45,20 @@ const typedDataSignParameters = [
 ] as const
 
 /**
+ * The type hash of `TypedDataSign` for `contentsName`'s contents, of type
+ * `contentsType`: what a policy that rebuilds the nested hash is given.
+ */
+export const getKernelTypedDataSignTypeHash = ({
+  contentsName,
+  contentsType
+}: Pick<KernelTypedDataSignContents, "contentsName" | "contentsType">) =>
+  keccak256(
+    stringToHex(
+      `TypedDataSign(${contentsName}${typedDataSignFields}${contentsType}`
+    )
+  )
+
+/**
  * The hash `account`'s key signs on `chainId` for an app's typed data: the
  * EIP-712 hash, under the app's domain, of
  * `TypedDataSign(Name contents,string name,string version,uint256 chainId,address verifyingContract,bytes32 salt)`
@@ -67,11 +81,7 @@ export const getKernelTypedDataSignHash = ({
       appDomainSeparator,
       keccak256(
         encodeAbiParameters(typedDataSignParameters, [
-          keccak256(
-            stringToHex(
-              `TypedDataSign(${contentsName}${typedDataSignFields}${contentsType}`
-            )
-          ),
+          getKernelTypedDataSignTypeHash({ contentsName, contentsType }),
           contents,
           keccak256(stringToHex(domain.name)),
           keccak256(stringToHex(domain.version)),

@@ -87,24 +87,27 @@ const readCreation = (account: Address, call: Hex) => {
 }
 
 /**
- * Whether a wrapper's preparation only creates `account`, as Slice writes
- * one: KernelFactory's `deploy`, or the same call compressed through
- * Slice's bootstrap factory.
+ * The creation of `account` a wrapper's preparation only makes, as Slice
+ * writes one: KernelFactory's `deploy`, or the same call compressed through
+ * Slice's bootstrap factory. Null for any other preparation.
  */
-const onlyCreates = (account: Address, target: Address, preparation: Hex) => {
+const readOnlyCreation = (
+  account: Address,
+  target: Address,
+  preparation: Hex
+) => {
   if (isAddressEqual(target, sliceWalletKernelAddresses.factory))
-    return readCreation(account, preparation) !== null
+    return readCreation(account, preparation)
   if (
     !isAddressEqual(target, sliceWalletKernelAddresses.erc6492BootstrapFactory)
   )
-    return false
+    return null
   // Only the compressor's own output: one spelling for each call.
   const call = decompressKernelErc6492BootstrapCalldata(preparation)
-  if (compressKernelErc6492BootstrapCalldata(call) !== preparation) return false
-  return (
-    slice(call, 0, 4) !== deployAndCallSelector &&
-    readCreation(account, call) !== null
-  )
+  if (compressKernelErc6492BootstrapCalldata(call) !== preparation) return null
+  return slice(call, 0, 4) !== deployAndCallSelector
+    ? readCreation(account, call)
+    : null
 }
 
 /** Whether a Kernel ERC-1271 signature asks for the account's root. */
@@ -128,7 +131,16 @@ const isRootSignature = (signature: Hex) =>
  * verifier checks it on the chain as before
  * (`readSliceWalletRootSignaturePasskeys` names its passkeys).
  */
-export const parseSliceWalletAccountSignature = ({
+export const parseSliceWalletAccountSignature = (
+  parameters: Parameters<typeof readSliceWalletAccountSignature>[0]
+): Hex | null => readSliceWalletAccountSignature(parameters)?.signature ?? null
+
+/**
+ * `parseSliceWalletAccountSignature`'s reading with the creation its
+ * ERC-6492 wrapper carries: KernelFactory's packages and index, or null for
+ * a bare signature. Null where that answers null.
+ */
+export const readSliceWalletAccountSignature = ({
   account,
   signature
 }: {
@@ -136,7 +148,7 @@ export const parseSliceWalletAccountSignature = ({
   account: Address
   /** The signature as it arrived. */
   signature?: unknown
-}): Hex | null => {
+}): { creation: AccountCreation | null; signature: Hex } | null => {
   if (
     typeof signature !== "string" ||
     !isHex(signature, { strict: true }) ||
@@ -149,22 +161,26 @@ export const parseSliceWalletAccountSignature = ({
     // approval alone is longer. Its first byte says nothing.
     if (size(given) === 65) return null
     if (!endsWithErc6492Suffix(given))
-      return isRootSignature(given) ? given : null
+      return isRootSignature(given)
+        ? { creation: null, signature: given }
+        : null
     const wrapper = slice(given, 0, size(given) - 32)
     const [target, preparation, inner] = decodeAbiParameters(
       erc6492AbiParameters,
       wrapper
     )
-    return encodeAbiParameters(erc6492AbiParameters, [
-      target,
-      preparation,
-      inner
-    ]) === wrapper &&
-      !endsWithErc6492Suffix(inner) &&
-      isRootSignature(inner) &&
-      onlyCreates(account, target, preparation)
-      ? inner
-      : null
+    if (
+      encodeAbiParameters(erc6492AbiParameters, [
+        target,
+        preparation,
+        inner
+      ]) !== wrapper ||
+      endsWithErc6492Suffix(inner) ||
+      !isRootSignature(inner)
+    )
+      return null
+    const creation = readOnlyCreation(account, target, preparation)
+    return creation === null ? null : { creation, signature: inner }
   } catch {
     // Bytes that decode as none of the above name no passkey.
     return null

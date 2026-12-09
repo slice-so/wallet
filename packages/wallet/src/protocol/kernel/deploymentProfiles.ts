@@ -30,9 +30,11 @@ const kernelV4Ep09R1Profile = Object.freeze({
   addresses: Object.freeze({
     compositeKeyVerifier: "0xDFe90F3f030a9DD289DfdbE4a7431B7b56313E3E",
     factory: "0x0b114d517D58D47085D74F78B7F47c862a06D53b",
+    grantSignaturePolicy: "0x2fa575Cf8467A1077b0189a04a517906777410E9",
     implementation: "0xC73f4209424B0c9D0b0BA9e6B8cd82c48818af07",
     leanSphincsVerifier: "0x911A26244ad217f5992b6540c8171560f86c878b",
     p256KeyVerifier: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb",
+    parentExecutor: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6",
     rootValidator: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866",
     scopedCallPolicy: "0xddDcbF4e7F844a60fB29441d073dc7fD39DF8b58",
     timelockPolicy: "0xe0a3Da23878746eD230A9189674690baA75aBfd7",

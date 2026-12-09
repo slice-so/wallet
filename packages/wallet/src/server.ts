@@ -188,7 +188,11 @@ export { parseJsonRpcPayload } from "./rpc/readPayload"
 export { signSliceWalletScopedUserOperation } from "./scopedSigning"
 export {
   createSliceWalletServiceAccount,
-  getSliceWalletServiceAccount
+  getSliceWalletGrantRoot,
+  getSliceWalletServiceAccount,
+  getSliceWalletServiceAccountReplacementCalls,
+  parseSliceWalletServiceAccountSignature,
+  sliceWalletRetiredServiceAccountKey
 } from "./serviceAccount"
 export {
   getSliceWalletSimulationOperationGas,

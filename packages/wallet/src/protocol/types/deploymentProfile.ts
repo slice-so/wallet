@@ -9,16 +9,19 @@ export type SliceWalletDeploymentProfile = {
    * The addresses an account created under this profile depends on, written
    * out: the contracts its address derives from (factory, implementation,
    * root), the verifiers its owners' ids name (an owner's composite key's,
-   * and its members'), and recovery's modules. A
-   * released profile's never change, so every account it created can be
-   * found and used after later deployments.
+   * and its members'), recovery's modules, and a service account's (its
+   * grant root and its parent's link). A released profile's never change,
+   * so every account it created can be found and used after later
+   * deployments.
    */
   readonly addresses: {
     readonly compositeKeyVerifier: Address
     readonly factory: Address
+    readonly grantSignaturePolicy: Address
     readonly implementation: Address
     readonly leanSphincsVerifier: Address
     readonly p256KeyVerifier: Address
+    readonly parentExecutor: Address
     readonly rootValidator: Address
     readonly scopedCallPolicy: Address
     readonly timelockPolicy: Address

@@ -102,6 +102,7 @@ export type SliceKernelPolicy = {
     | "call"
     | "deny-signature"
     | "gas"
+    | "grant-signature"
     | "rate-limit"
     | "timelock"
     | "timestamp"
