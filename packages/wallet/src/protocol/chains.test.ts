@@ -376,7 +376,9 @@ describe("Slice Wallet chain manifest", () => {
             : expect.any(Number)
         })
       )
-      // No release has replaced a logging module's address there yet.
+      // No release has replaced the address of a logging module an account
+      // installed there: GrantSignaturePolicy's earlier address, which a
+      // release replaced, was never installed, so nothing follows it.
       for (const name of loggingModules)
         expect(contracts[name].superseded).toEqual([])
     }
