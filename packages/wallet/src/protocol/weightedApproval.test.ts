@@ -1,11 +1,23 @@
 import { describe, expect, it } from "bun:test"
-import { concat, type Hex, keccak256, size, slice, stringToHex } from "viem"
+import {
+  concat,
+  type Hex,
+  hashTypedData,
+  keccak256,
+  pad,
+  size,
+  slice,
+  stringToHex
+} from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { sliceWalletKernelAddresses } from "./constants"
 import { testOwnerKey } from "./test/testOwnerKey"
 import {
   encodeSliceWalletKeyApproval,
   encodeSliceWalletSecp256k1Approval,
+  encodeSliceWalletTypedData,
+  encodeSliceWalletWeightedOperationTypedData,
+  getSliceWalletWeightedDomain,
   getSliceWalletWeightedOperationTypedData,
   getSliceWalletWeightedProposalTypedData,
   splitSliceWalletWeightedApprovals
@@ -95,5 +107,57 @@ describe("weighted approvals", () => {
         verifyingContract: module
       })
     ).toThrow("needs its chain")
+  })
+})
+
+describe("typed data's EIP-712 encoding, which a leanSPHINCS key signs", () => {
+  const binding = keccak256(stringToHex("binding"))
+
+  it("hashes to the EIP-712 hash of an operation's approval, chain-bound or replayable, under either module", () => {
+    for (const [module, verifyingContract] of [
+      ["WeightedSigner", sliceWalletKernelAddresses.weightedSigner],
+      ["WeightedValidator", sliceWalletKernelAddresses.weightedValidator]
+    ] as const)
+      for (const replayable of [false, true]) {
+        const parameters = {
+          binding,
+          chainId: 8453,
+          module,
+          replayable,
+          userOperationHash: challenge,
+          verifyingContract
+        }
+        expect(
+          keccak256(encodeSliceWalletWeightedOperationTypedData(parameters))
+        ).toBe(
+          hashTypedData(getSliceWalletWeightedOperationTypedData(parameters))
+        )
+      }
+  })
+
+  it("hashes to the EIP-712 hash of a message's approval in a domain without a chain", () => {
+    // A grant key's WeightedSigner approval of Kernel's hash (`signSliceWalletGrant`).
+    const typedData = {
+      domain: getSliceWalletWeightedDomain({
+        module: "WeightedSigner",
+        verifyingContract: sliceWalletKernelAddresses.weightedSigner
+      }),
+      message: {
+        configurationHash: binding,
+        hash: challenge,
+        id: pad("0x12345678", { dir: "right", size: 32 })
+      },
+      primaryType: "WeightedMessage",
+      types: {
+        WeightedMessage: [
+          { name: "id", type: "bytes32" },
+          { name: "hash", type: "bytes32" },
+          { name: "configurationHash", type: "bytes32" }
+        ]
+      }
+    } as const
+    expect(keccak256(encodeSliceWalletTypedData(typedData))).toBe(
+      hashTypedData(typedData)
+    )
   })
 })
