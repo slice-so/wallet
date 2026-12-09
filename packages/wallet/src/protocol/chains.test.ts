@@ -345,14 +345,14 @@ describe("Slice Wallet chain manifest", () => {
         .map(([name]) => name)
         .sort()
     // Modules still at the address each chain recorded a block for.
-    const recordedModules = [
+    const recordedModules: readonly string[] = [
       "domainSignaturePolicy",
       "gasPolicy",
       "parentExecutor",
       "scopedCallPolicy",
       "spendingLimitHook",
       "timelockPolicy"
-    ] as const
+    ]
     const deploymentBlocks = {
       1: [26445927, 26493775, 26445930, 26445932, 26491738, 26445924],
       10: [159727197, 160014982, 159727199, 159727200, 160002712, 159727194],
@@ -366,7 +366,7 @@ describe("Slice Wallet chain manifest", () => {
         loggingModules.map((name) => contracts[name].deploymentBlock)
       ).toEqual(
         loggingModules.map((name) => {
-          const index = recordedModules.findIndex((module) => module === name)
+          const index = recordedModules.indexOf(name)
           if (index >= 0) return blocks[index]
           // The grant policy, the guardians' signer and the root validator, at
           // their current addresses: a chain records the block it deploys each
