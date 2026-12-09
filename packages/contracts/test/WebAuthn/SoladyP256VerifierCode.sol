@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @dev The runtime code of Solady's P-256 verifier at `0x000000000000D01eA45F9eFD5c54f037Fa57Ea1a`,
+/// @dev Solady's P-256 verifier's address on every chain.
+address constant SOLADY_P256_VERIFIER = 0x000000000000D01eA45F9eFD5c54f037Fa57Ea1a;
+
+/// @dev The runtime code of Solady's P-256 verifier at `SOLADY_P256_VERIFIER`,
 ///      as Base holds it (2,066 bytes): what Solady's `P256` calls on a chain
 ///      without the P-256 precompile, and what the local chain's seed copies from Base.
 bytes constant SOLADY_P256_VERIFIER_CODE = hex"3d604052610216565b60008060006ffffffffeffffffffffffffffffffffff60601b1980868709818889098283838909"

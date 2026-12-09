@@ -10,9 +10,7 @@ import {DelegationVerifier} from "../../src/verification/DelegationVerifier.sol"
 import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
 import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
-import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
-import {WeightedOwnersFixture} from "../WeightedOwners/WeightedOwnersFixture.sol";
-import {GrantWords} from "../GrantSignaturePolicy/GrantWords.sol";
+import {GrantSigningFixture} from "../GrantSignaturePolicy/GrantSigningFixture.sol";
 
 interface ISignInKernel {
     struct ValidationInfo {
@@ -41,11 +39,8 @@ interface ISignInKernel {
 ///      grants carry that approval as their ERC-6492 preparation (`Erc6492BootstrapFactory.deployAndCall`, the
 ///      account's creation, then Kernel's `installModule`) until the permission is installed, plainly once it is
 ///      (`createSliceWalletSignInPermissionSigner`).
-contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
+contract AppSignInPermissionTest is GrantSigningFixture {
     address private constant LEAN = LeanSphincs.VERIFIER;
-    bytes32 private constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
-    bytes private constant SORTED_GRANT_TYPE =
-        "AudienceScope(string audience,string[] scopes)Delegation(string issuer,string delegate,AudienceScope[] audienceScopes,bytes32 id,uint64 epoch,uint64 validAfter,uint64 validUntil,uint32 maxRequestValiditySeconds,uint32 remainingDelegations,string delegateProfile,string[] requiredComponents,bytes32 parentGrantHash)";
     string private constant AUDIENCE = "https://api.app.example";
     string private constant SCOPE = "orders:write";
     uint64 private constant SESSION = 7 days;
@@ -57,13 +52,6 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
     KernelInstall[] private creation;
     address private account;
     uint48 private expiry;
-
-    struct Grant {
-        bytes32 hash;
-        bytes32 digest;
-        bytes slot;
-        bytes trailer;
-    }
 
     function setUp() public {
         _deployKernelV4();
@@ -95,17 +83,17 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
 
         Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
         bytes memory signature = _signature(app, grant);
-        assertTrue(_accepts(grant.hash, signature), "the key signs as the account");
+        assertTrue(_accepts(account, grant.hash, signature), "the key signs as the account");
         console2.log(
             "installed: ERC-1271 call gas %d, signature bytes %d", vm.lastCallGas().gasTotalUsed, signature.length
         );
-        assertFalse(_accepts(grant.hash, _signatureAs(_permissionId(app), other, grant)), "another key");
+        assertFalse(_accepts(account, grant.hash, _signatureAs(_permissionId(app), other, grant)), "another key");
     }
 
     function test_signsBeforeItsInstallUndeployed() public {
         Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
         bytes memory wrapped = _wrapped(app, grant);
-        (bool valid, uint256 gas) = _erc6492(grant.hash, wrapped);
+        (bool valid, uint256 gas) = _erc6492(account, grant.hash, wrapped);
         assertTrue(valid, "the creation and the install, then the key's signature");
         assertEq(account.code.length, 0, "the check leaves no code");
         console2.log("undeployed: ERC-6492 eth_call gas %d, signature bytes %d", gas, wrapped.length);
@@ -114,9 +102,9 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
     function test_signsBeforeItsInstallDeployed() public {
         _deploy();
         Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "not installed: the account refuses it bare");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "not installed: the account refuses it bare");
         bytes memory wrapped = _wrapped(app, grant);
-        (bool valid, uint256 gas) = _erc6492(grant.hash, wrapped);
+        (bool valid, uint256 gas) = _erc6492(account, grant.hash, wrapped);
         assertTrue(valid, "the install, then the key's signature");
         assertFalse(_installed(app), "the check installs nothing");
         console2.log("deployed, not installed: ERC-6492 eth_call gas %d", gas);
@@ -126,7 +114,7 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
             .installModule(
                 false, _installNonce(app), _permission(app), _rootApproval(_installNonce(app), _permission(app))
             );
-        (valid,) = _erc6492(grant.hash, wrapped);
+        (valid,) = _erc6492(account, grant.hash, wrapped);
         assertTrue(valid, "after its install");
     }
 
@@ -137,21 +125,21 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         _install(app);
         uint64 end = uint64(block.timestamp + SESSION);
         Grant memory grant = _grant("https://evil.example", SCOPE, end);
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "an audience not listed");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "an audience not listed");
         grant = _grant(AUDIENCE, "stores:write", end);
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "a scope not listed");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "a scope not listed");
         grant = _grant(AUDIENCE, SCOPE, end + 1);
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "a session past its length");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "a session past its length");
 
         grant = _grant(AUDIENCE, SCOPE, end);
-        assertTrue(_accepts(grant.hash, _signature(app, grant)), "within its rules");
+        assertTrue(_accepts(account, grant.hash, _signature(app, grant)), "within its rules");
         vm.warp(expiry - SESSION / 2);
         grant = _grant(AUDIENCE, SCOPE, uint64(expiry + 1));
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "a grant outliving the permission");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "a grant outliving the permission");
         grant = _grant(AUDIENCE, SCOPE, uint64(expiry));
-        assertTrue(_accepts(grant.hash, _signature(app, grant)), "a grant ending with it");
+        assertTrue(_accepts(account, grant.hash, _signature(app, grant)), "a grant ending with it");
         vm.warp(expiry + 1);
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "an expired permission");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "an expired permission");
     }
 
     function test_cannotExecute() public {
@@ -182,7 +170,7 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         Grant memory grant = _grant(AUDIENCE, SCOPE, uint64(block.timestamp + SESSION));
         bytes memory signature = _signature(app, grant);
         bytes memory wrapped = _wrapped(app, grant);
-        assertTrue(_accepts(grant.hash, signature));
+        assertTrue(_accepts(account, grant.hash, signature));
         KernelInstall[] memory permission = _permission(app);
         vm.startPrank(account);
         ISignInKernel(account)
@@ -191,8 +179,8 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
             .uninstallModule(6, permission[1].module, abi.encode(permission[1].moduleData, permission[1].internalData));
         vm.stopPrank();
         assertFalse(_installed(app), "uninstalled");
-        assertFalse(_accepts(grant.hash, signature), "its grants fail at once");
-        (bool valid,) = _erc6492(grant.hash, wrapped);
+        assertFalse(_accepts(account, grant.hash, signature), "its grants fail at once");
+        (bool valid,) = _erc6492(account, grant.hash, wrapped);
         assertFalse(valid, "and its approval installs it no more");
     }
 
@@ -206,19 +194,19 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         // Burning the nonces app grants' approvals take leaves it standing.
         vm.prank(account);
         ISignInKernel(account).setNonce(0, 1);
-        (bool valid,) = _erc6492(grant.hash, wrapped);
+        (bool valid,) = _erc6492(account, grant.hash, wrapped);
         assertTrue(valid, "an approval at its own key");
         // The revocation `buildSliceWalletSignInPermissionRevocationCalls` writes: the key's next sequence.
         uint192 key = _nonceKey(app);
         vm.prank(account);
         ISignInKernel(account).setNonce(key, 1);
-        (valid,) = _erc6492(grant.hash, wrapped);
+        (valid,) = _erc6492(account, grant.hash, wrapped);
         assertFalse(valid, "its grants' ERC-6492 install no longer runs");
         // Handed in directly, the approval installs nothing, and the key's bare signature signs nothing.
         vm.expectRevert();
         ISignInKernel(account).installModule(false, installNonce, permission, approval);
         assertFalse(_installed(app), "never installed");
-        assertFalse(_accepts(grant.hash, _signature(app, grant)), "its bare signature");
+        assertFalse(_accepts(account, grant.hash, _signature(app, grant)), "its bare signature");
     }
 
     function test_burningItsInstallNonceEndsItUndeployed() public {
@@ -229,7 +217,7 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         uint192 key = _nonceKey(app);
         vm.prank(account);
         ISignInKernel(account).setNonce(key, 1);
-        (bool valid,) = _erc6492(grant.hash, wrapped);
+        (bool valid,) = _erc6492(account, grant.hash, wrapped);
         assertFalse(valid, "the wrapper's creation is a no-op, and its install fails");
     }
 
@@ -324,29 +312,7 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
         delegation.delegateProfile = "ML-DSA-44";
         delegation.requiredComponents = new string[](2);
         (delegation.requiredComponents[0], delegation.requiredComponents[1]) = ("@method", "@authority");
-        bytes32 contents = DelegationVerifier(DELEGATION_VERIFIER).hashGrantStruct(delegation);
-        bytes32 domain = keccak256(
-            abi.encode(
-                DOMAIN_TYPEHASH, keccak256("ERC-8128 Delegation"), keccak256("1"), block.chainid, DELEGATION_VERIFIER
-            )
-        );
-        bytes32 nestedType = keccak256(
-            abi.encodePacked(
-                "TypedDataSign(Delegation contents,string name,string version,uint256 chainId,address verifyingContract,bytes32 salt)",
-                SORTED_GRANT_TYPE
-            )
-        );
-        bytes32 nested = keccak256(
-            abi.encode(
-                nestedType, contents, keccak256("Kernel"), keccak256("0.4.0"), block.chainid, account, bytes32(0)
-            )
-        );
-        grant.hash = _typedDataHash(domain, contents);
-        grant.digest = _typedDataHash(domain, nested);
-        bytes memory description = bytes.concat(SORTED_GRANT_TYPE, "Delegation");
-        grant.trailer = abi.encodePacked(domain, contents, description, uint16(description.length));
-        (bytes32[11] memory fields, bytes32[] memory entries) = _grantWords(delegation);
-        grant.slot = abi.encode(nestedType, false, fields, entries);
+        grant = _accountGrant(account, delegation);
     }
 
     function _signature(LeanSphincsTestSigner key, Grant memory grant) private returns (bytes memory) {
@@ -382,26 +348,5 @@ contract AppSignInPermissionTest is WeightedOwnersFixture, GrantWords {
             ),
             ERC6492_MAGIC
         );
-    }
-
-    /// @dev viem's ERC-6492 validator, as an `eth_call` runs it: whether it accepts, and its gas.
-    function _erc6492(bytes32 hash, bytes memory wrapped) private returns (bool valid, uint256 used) {
-        bytes memory initCode =
-            bytes.concat(ViemVerificationBytecode.ERC6492_SIGNATURE_VALIDATOR, abi.encode(account, hash, wrapped));
-        uint256 snapshot = vm.snapshotState();
-        uint256 start = gasleft();
-        address answer;
-        assembly ("memory-safe") {
-            answer := create(0, add(initCode, 0x20), mload(initCode))
-        }
-        used = start - gasleft();
-        valid = answer != address(0) && answer.code.length == 1 && answer.code[0] == 0x01;
-        vm.revertToState(snapshot);
-    }
-
-    function _accepts(bytes32 hash, bytes memory signature) private view returns (bool) {
-        (bool ok, bytes memory answer) =
-            account.staticcall(abi.encodeCall(ISignInKernel.isValidSignature, (hash, signature)));
-        return ok && answer.length == 32 && abi.decode(answer, (bytes4)) == MAGIC;
     }
 }

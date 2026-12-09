@@ -16,7 +16,6 @@ import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
 ///      the SDK budget was measured with (175 bytes of authenticator data, a 267-byte top origin,
 ///      Chrome's padding member and an unknown client member).
 contract WeightedOwnersProofSizeTest is WeightedOwnersFixture, GrantWords {
-    bytes32 private constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
     /// @dev What a root grant reserves for its issuer's signature.
     uint256 private constant SIGNATURE_BUDGET = 4_096;
 
@@ -111,15 +110,8 @@ contract WeightedOwnersProofSizeTest is WeightedOwnersFixture, GrantWords {
             ),
             ERC6492_MAGIC
         );
-        uint256 before = vm.snapshotState();
-        bytes memory initCode =
-            bytes.concat(ViemVerificationBytecode.ERC6492_SIGNATURE_VALIDATOR, abi.encode(account, hash, wrapped));
-        address answer;
-        assembly ("memory-safe") {
-            answer := create(0, add(initCode, 0x20), mload(initCode))
-        }
-        assertTrue(answer != address(0) && answer.code.length == 1 && answer.code[0] == 0x01);
-        vm.revertToState(before);
+        (bool valid,) = _erc6492(account, hash, wrapped);
+        assertTrue(valid);
     }
 
     /// @dev A sign-in grant's hash, the ERC-7739 digest the root signs, and the trailer Kernel reads.

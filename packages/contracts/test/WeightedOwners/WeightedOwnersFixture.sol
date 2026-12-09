@@ -8,6 +8,7 @@ import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
+import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
 
 interface IWeightedMessageAccount {
     function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4);
@@ -22,6 +23,8 @@ abstract contract WeightedOwnersFixture is KernelV4Harness {
     bytes32 internal constant ID = bytes32(PERMISSION);
     bytes4 internal constant MAGIC = 0x1626ba7e;
     bytes4 internal constant INVALID = 0xffffffff;
+    /// @dev ERC-6492's suffix of a signature wrapped with its account's creation.
+    bytes32 internal constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
     WeightedValidator internal validator;
     WeightedSigner internal signer;
 
@@ -194,5 +197,27 @@ abstract contract WeightedOwnersFixture is KernelV4Harness {
 
     function _allow(address target, bytes4 selector) internal pure returns (Permission memory) {
         return Permission(CallType.wrap(0), target, selector, 0, new ParamRule[](0));
+    }
+
+    /// @dev viem's ERC-6492 validator, as an `eth_call` runs it for `account`: whether it accepts, and its gas.
+    function _erc6492(address account, bytes32 hash, bytes memory wrapped) internal returns (bool valid, uint256 used) {
+        bytes memory initCode =
+            bytes.concat(ViemVerificationBytecode.ERC6492_SIGNATURE_VALIDATOR, abi.encode(account, hash, wrapped));
+        uint256 snapshot = vm.snapshotState();
+        uint256 start = gasleft();
+        address answer;
+        assembly ("memory-safe") {
+            answer := create(0, add(initCode, 0x20), mload(initCode))
+        }
+        used = start - gasleft();
+        valid = answer != address(0) && answer.code.length == 1 && answer.code[0] == 0x01;
+        vm.revertToState(snapshot);
+    }
+
+    /// @dev Whether `account`'s ERC-1271 `isValidSignature` accepts, a revert counting as refusal.
+    function _accepts(address account, bytes32 hash, bytes memory signature) internal view returns (bool) {
+        (bool ok, bytes memory answer) =
+            account.staticcall(abi.encodeCall(IWeightedMessageAccount.isValidSignature, (hash, signature)));
+        return ok && answer.length == 32 && abi.decode(answer, (bytes4)) == MAGIC;
     }
 }

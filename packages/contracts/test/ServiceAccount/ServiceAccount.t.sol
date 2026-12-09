@@ -11,9 +11,7 @@ import {DelegationVerifier} from "../../src/verification/DelegationVerifier.sol"
 import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
 import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
-import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
-import {WeightedOwnersFixture} from "../WeightedOwners/WeightedOwnersFixture.sol";
-import {GrantWords} from "../GrantSignaturePolicy/GrantWords.sol";
+import {GrantSigningFixture} from "../GrantSignaturePolicy/GrantSigningFixture.sol";
 
 interface IServiceAccountKernel {
     function root() external view returns (bytes21);
@@ -29,16 +27,12 @@ interface IServiceAccountKernel {
 ///      whose id is the first four bytes of the keccak of their install data), then ParentExecutor(parent, 0). Its
 ///      grants are signed as `createSliceWalletServiceAccount` signs them: root type, the policy's slot and the key's
 ///      approval, then an explicit-mode `TypedDataSign` tail, in ERC-6492 while the account has no code.
-contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
+contract ServiceAccountTest is GrantSigningFixture {
     address private constant LEAN = LeanSphincs.VERIFIER;
-    bytes32 private constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
     /// @dev `sliceWalletRetiredServiceAccountKey`: a leanSPHINCS key nobody holds a secret for.
     bytes32 private constant RETIRED_KEY = keccak256("Slice service account root: no secret");
     /// @dev `maximumSliceIdRootSignatureBytes`: what Slice ID reserves for a grant's account signature.
     uint256 private constant ROOT_SIGNATURE_RESERVE = 16_384;
-    /// @dev The grant type, its referenced types sorted, as viem and the wallet give it.
-    bytes private constant SORTED_GRANT_TYPE =
-        "AudienceScope(string audience,string[] scopes)Delegation(string issuer,string delegate,AudienceScope[] audienceScopes,bytes32 id,uint64 epoch,uint64 validAfter,uint64 validUntil,uint32 maxRequestValiditySeconds,uint32 remainingDelegations,string delegateProfile,string[] requiredComponents,bytes32 parentGrantHash)";
 
     LeanSphincsTestSigner private server;
     LeanSphincsTestSigner private nextServer;
@@ -47,13 +41,6 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
     Erc6492BootstrapFactory private bootstrap;
     address private parent = makeAddr("parent account");
     address private account;
-
-    struct Grant {
-        bytes32 hash;
-        bytes32 digest;
-        bytes slot;
-        bytes trailer;
-    }
 
     function setUp() public {
         _deployKernelV4();
@@ -76,7 +63,7 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
         Grant memory grant = _grant();
         bytes memory signature = _rootSignature(_permissionId(server), server, grant);
         bytes memory wrapped = _wrap(installs, signature);
-        (bool valid, uint256 gas) = _erc6492(grant.hash, wrapped);
+        (bool valid, uint256 gas) = _erc6492(account, grant.hash, wrapped);
         assertTrue(valid, "the creation's grant root signs undeployed");
         assertEq(account.code.length, 0, "the check leaves no code");
         // Slice's largest service grant (the shop's lists) fits Slice ID's reserve.
@@ -98,20 +85,25 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
             "deployed: ERC-1271 call gas %d, signature bytes %d", vm.lastCallGas().gasTotalUsed, signature.length
         );
         // The creation's wrapper stays valid on the deployed account.
-        (bool valid,) = _erc6492(grant.hash, _wrap(installs, signature));
+        (bool valid,) = _erc6492(account, grant.hash, _wrap(installs, signature));
         assertTrue(valid, "a creation's wrapper after deployment");
     }
 
     function test_signsOnlyGrantsOfItsLists() public {
         account = kernelFactory.deploy(_creation(server), 0);
         Grant memory grant = _grantFor("https://api.slice.so", "stores:write");
-        assertFalse(_accepts(grant.hash, _rootSignature(_permissionId(server), server, grant)), "a scope not listed");
+        assertFalse(
+            _accepts(account, grant.hash, _rootSignature(_permissionId(server), server, grant)), "a scope not listed"
+        );
         grant = _grantFor("https://evil.example", "base");
         assertFalse(
-            _accepts(grant.hash, _rootSignature(_permissionId(server), server, grant)), "an audience not listed"
+            _accepts(account, grant.hash, _rootSignature(_permissionId(server), server, grant)),
+            "an audience not listed"
         );
         grant = _grant();
-        assertFalse(_accepts(grant.hash, _rootSignature(_permissionId(server), nextServer, grant)), "another key");
+        assertFalse(
+            _accepts(account, grant.hash, _rootSignature(_permissionId(server), nextServer, grant)), "another key"
+        );
     }
 
     // ==================== What the root can't do ====================
@@ -178,8 +170,8 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
         _setRootThroughLink(retired, _permissionId(server));
         vm.stopPrank();
         assertEq(IServiceAccountKernel(account).root(), bytes21(abi.encodePacked(bytes1(0x01), address(validator))));
-        assertFalse(_accepts(grant.hash, old), "the old key's grants fail");
-        (bool valid,) = _erc6492(grant.hash, _wrap(installs, old));
+        assertFalse(_accepts(account, grant.hash, old), "the old key's grants fail");
+        (bool valid,) = _erc6492(account, grant.hash, _wrap(installs, old));
         assertFalse(valid, "and its creation's wrapper");
     }
 
@@ -206,11 +198,12 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
         vm.stopPrank();
         console2.log(deployed ? "replacement, deployed: gas %d" : "replacement with the deployment: gas %d", used);
         assertEq(IServiceAccountKernel(account).root(), _permissionRoot(_permissionId(nextServer)), "the new root");
-        assertFalse(_accepts(grant.hash, old), "the old key's grants fail at once");
-        (bool valid,) = _erc6492(grant.hash, _wrap(installs, old));
+        assertFalse(_accepts(account, grant.hash, old), "the old key's grants fail at once");
+        (bool valid,) = _erc6492(account, grant.hash, _wrap(installs, old));
         assertFalse(valid, "and its creation's wrapper");
         assertTrue(
-            _accepts(grant.hash, _rootSignature(_permissionId(nextServer), nextServer, grant)), "the new key's pass"
+            _accepts(account, grant.hash, _rootSignature(_permissionId(nextServer), nextServer, grant)),
+            "the new key's pass"
         );
     }
 
@@ -325,30 +318,7 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
             delegation.requiredComponents[2],
             delegation.requiredComponents[3]
         ) = ("@method", "@authority", "@path", "@query");
-        bytes32 contents = DelegationVerifier(DELEGATION_VERIFIER).hashGrantStruct(delegation);
-        bytes32 domain = keccak256(
-            abi.encode(
-                DOMAIN_TYPEHASH, keccak256("ERC-8128 Delegation"), keccak256("1"), block.chainid, DELEGATION_VERIFIER
-            )
-        );
-        bytes32 nestedType = keccak256(
-            abi.encodePacked(
-                "TypedDataSign(Delegation contents,string name,string version,uint256 chainId,address verifyingContract,bytes32 salt)",
-                SORTED_GRANT_TYPE
-            )
-        );
-        bytes32 nested = keccak256(
-            abi.encode(
-                nestedType, contents, keccak256("Kernel"), keccak256("0.4.0"), block.chainid, account, bytes32(0)
-            )
-        );
-        grant.hash = _typedDataHash(domain, contents);
-        grant.digest = _typedDataHash(domain, nested);
-        // Explicit mode: the description ends with the contents' name.
-        bytes memory description = bytes.concat(SORTED_GRANT_TYPE, "Delegation");
-        grant.trailer = abi.encodePacked(domain, contents, description, uint16(description.length));
-        (bytes32[11] memory fields, bytes32[] memory entries) = _grantWords(delegation);
-        grant.slot = abi.encode(nestedType, false, fields, entries);
+        grant = _accountGrant(account, delegation);
     }
 
     /// @dev The account's root signature of a grant: root type, the policy's slot and the key's approval, the tail.
@@ -368,26 +338,5 @@ contract ServiceAccountTest is WeightedOwnersFixture, GrantWords {
         return bytes.concat(
             abi.encode(address(bootstrap), abi.encodeCall(bootstrap.deploy, (installs, 0)), signature), ERC6492_MAGIC
         );
-    }
-
-    /// @dev viem's ERC-6492 validator, as an `eth_call` runs it: whether it accepts, and its gas.
-    function _erc6492(bytes32 hash, bytes memory wrapped) private returns (bool valid, uint256 used) {
-        bytes memory initCode =
-            bytes.concat(ViemVerificationBytecode.ERC6492_SIGNATURE_VALIDATOR, abi.encode(account, hash, wrapped));
-        uint256 snapshot = vm.snapshotState();
-        uint256 start = gasleft();
-        address answer;
-        assembly ("memory-safe") {
-            answer := create(0, add(initCode, 0x20), mload(initCode))
-        }
-        used = start - gasleft();
-        valid = answer != address(0) && answer.code.length == 1 && answer.code[0] == 0x01;
-        vm.revertToState(snapshot);
-    }
-
-    function _accepts(bytes32 hash, bytes memory signature) private view returns (bool) {
-        (bool ok, bytes memory answer) =
-            account.staticcall(abi.encodeCall(IServiceAccountKernel.isValidSignature, (hash, signature)));
-        return ok && answer.length == 32 && abi.decode(answer, (bytes4)) == MAGIC;
     }
 }

@@ -16,9 +16,8 @@ import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
 import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
-import {SOLADY_P256_VERIFIER} from "../utils/P256VerifierEtcher.sol";
 import {IWeightedRoot} from "../utils/WeightedRootHarness.sol";
-import {SOLADY_P256_VERIFIER_CODE} from "./SoladyP256VerifierCode.sol";
+import {SOLADY_P256_VERIFIER, SOLADY_P256_VERIFIER_CODE} from "./SoladyP256VerifierCode.sol";
 
 interface IKernelV4Change {
     function installModule(KernelInstall[] calldata packages) external payable;
