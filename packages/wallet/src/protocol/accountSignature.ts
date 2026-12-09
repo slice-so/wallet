@@ -21,6 +21,10 @@ import {
   decompressKernelErc6492BootstrapCalldata
 } from "./kernel/calldataCompression"
 import { kernelValidationType } from "./kernel/constants"
+import {
+  isSliceWalletProfileContract,
+  sliceWalletDeploymentProfiles
+} from "./kernel/deploymentProfiles"
 import { predictKernelAddress } from "./kernel/factory"
 import { readKernelTypedDataSignTail } from "./kernel/typedDataSign"
 import { readSliceWalletOwnerKey } from "./ownerKey"
@@ -56,19 +60,34 @@ type AccountCreation = {
 const endsWithErc6492Suffix = (signature: Hex) =>
   size(signature) >= 32 && signature.endsWith(erc6492Suffix.slice(2))
 
-/** Whether KernelFactory creates `account` from these packages at this index. */
+/**
+ * Each released profile's KernelFactory and Kernel implementation, once: an
+ * account may have been created under any of them.
+ */
+const creationContracts = [
+  ...new Map(
+    sliceWalletDeploymentProfiles.map(
+      ({ addresses: { factory, implementation } }) => [
+        `${factory}${implementation}`.toLowerCase(),
+        { factory, implementation }
+      ]
+    )
+  ).values()
+]
+
+/**
+ * Whether KernelFactory creates `account` from these packages at this index,
+ * under a released profile's factory and implementation.
+ */
 export const createsSliceWalletAccount = (
   account: Address,
   { index, packages }: AccountCreation
 ) =>
-  isAddressEqual(
-    predictKernelAddress({
-      factory: sliceWalletKernelAddresses.factory,
-      implementation: sliceWalletKernelAddresses.implementation,
-      nonce: index,
-      packages
-    }),
-    account
+  creationContracts.some((contracts) =>
+    isAddressEqual(
+      predictKernelAddress({ ...contracts, nonce: index, packages }),
+      account
+    )
   )
 
 /** KernelFactory's `deploy` of `account`, in its one encoding, or null. */
@@ -96,7 +115,7 @@ const readOnlyCreation = (
   target: Address,
   preparation: Hex
 ) => {
-  if (isAddressEqual(target, sliceWalletKernelAddresses.factory))
+  if (isSliceWalletProfileContract("factory", target))
     return readCreation(account, preparation)
   if (
     !isAddressEqual(target, sliceWalletKernelAddresses.erc6492BootstrapFactory)
