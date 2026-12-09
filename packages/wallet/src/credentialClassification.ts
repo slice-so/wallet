@@ -15,7 +15,8 @@ import {
 import {
   getKernelValidatorValidationId,
   kernelRootAbi,
-  resolveSliceWalletDeployment
+  resolveSliceWalletDeployment,
+  sliceWalletRootValidators
 } from "./protocol/kernel"
 import type { SliceWalletPublicClient } from "./types/account"
 import type {
@@ -77,6 +78,84 @@ const answeredNothing = (error: Error) =>
 
 /**
  * The validation each of `accounts`' Kernel names as its root (`root()`), in
+ * lowercase, and which of the keys asked of it (`owners`) hold weight on the
+ * released root validator it names (none where it names another), read in
+ * one multicall through `client`, in their order: `root` is `false` where
+ * the address has no code, null where the chain didn't answer for it, and
+ * a key whose slot the chain didn't answer isn't held. It throws where the
+ * multicall itself fails.
+ */
+export const readSliceWalletKernelRootOwners = async ({
+  accounts,
+  client
+}: {
+  accounts: readonly { account: Address; owners: readonly Hex[] }[]
+  client: SliceWalletPublicClient
+}): Promise<{ held: Hex[]; root: Hex | false | null }[]> => {
+  if (accounts.length === 0) return []
+  // Each key's slot on every released root validator: Kernel's root, read
+  // in the same call, says which one counts.
+  const slots = accounts.flatMap(({ account, owners }) =>
+    owners.flatMap((key) =>
+      sliceWalletRootValidators.map((validator) => ({
+        account,
+        key,
+        validator
+      }))
+    )
+  )
+  const results = await getAction(
+    client,
+    multicall,
+    "multicall"
+  )({
+    allowFailure: true,
+    contracts: [
+      ...accounts.map(
+        ({ account }) =>
+          ({
+            abi: kernelRootAbi,
+            address: account,
+            functionName: "root"
+          }) as const
+      ),
+      ...slots.map(
+        ({ account, key, validator }) =>
+          ({
+            abi: weightedValidatorAbi,
+            address: validator,
+            args: [getSliceWalletOwnerId(key), account],
+            functionName: "owners"
+          }) as const
+      )
+    ]
+  })
+  const roots = results.slice(0, accounts.length).map((result) => {
+    if (result.status === "success")
+      return String(result.result).toLowerCase() as Hex
+    return answeredNothing(result.error) ? false : null
+  })
+  return accounts.map(({ account }, index) => {
+    const root = roots[index] ?? null
+    return {
+      held: slots.flatMap(({ account: owned, key, validator }, slot) => {
+        const read = results[accounts.length + slot]
+        return owned === account &&
+          typeof root === "string" &&
+          getKernelValidatorValidationId(validator) === root &&
+          read?.status === "success" &&
+          Array.isArray(read.result) &&
+          read.result[0] > 0
+          ? [key]
+          : []
+      }),
+      root
+    }
+  })
+}
+
+/**
+ * The validation each of `accounts`' Kernel names as its root (`root()`), in
  * lowercase, read in one multicall through `client`, in their order: `false`
  * where the address has no code, null where the chain didn't answer for it.
  * It throws where the multicall itself fails.
@@ -87,24 +166,13 @@ export const readSliceWalletKernelRoots = async ({
 }: {
   accounts: readonly Address[]
   client: SliceWalletPublicClient
-}): Promise<(Hex | false | null)[]> => {
-  if (accounts.length === 0) return []
-  const results = await getAction(
-    client,
-    multicall,
-    "multicall"
-  )({
-    allowFailure: true,
-    contracts: accounts.map(
-      (address) =>
-        ({ abi: kernelRootAbi, address, functionName: "root" }) as const
-    )
-  })
-  return results.map((result) => {
-    if (result.status === "success") return result.result.toLowerCase() as Hex
-    return answeredNothing(result.error) ? false : null
-  })
-}
+}): Promise<(Hex | false | null)[]> =>
+  (
+    await readSliceWalletKernelRootOwners({
+      accounts: accounts.map((account) => ({ account, owners: [] })),
+      client
+    })
+  ).map(({ root }) => root)
 
 /**
  * Each row's status on a chain (`classifySliceWalletCredentialRow`), read

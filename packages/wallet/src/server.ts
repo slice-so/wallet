@@ -22,6 +22,7 @@ export { createSliceWalletCosignedSigner } from "./cosignedSigning"
 export {
   classifySliceWalletCredentialRow,
   classifySliceWalletCredentialRows,
+  readSliceWalletKernelRootOwners,
   readSliceWalletKernelRoots
 } from "./credentialClassification"
 export { assertSliceWalletExecutionSafety } from "./executionSafety"

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { weightedValidatorAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   ContractFunctionExecutionError,
@@ -15,7 +16,8 @@ import {
 import { base } from "viem/chains"
 import {
   classifySliceWalletCredentialRow,
-  classifySliceWalletCredentialRows
+  classifySliceWalletCredentialRows,
+  readSliceWalletKernelRootOwners
 } from "./credentialClassification"
 import { generateSliceWalletP256KeyPair } from "./p256"
 import {
@@ -25,6 +27,7 @@ import {
 } from "./protocol/index"
 import {
   getKernelValidatorValidationId,
+  kernelRootAbi,
   resolveSliceWalletDeployment
 } from "./protocol/kernel"
 import { testOwnerKey } from "./protocol/test/testOwnerKey"
@@ -394,5 +397,82 @@ describe("a credential row's status from what the chain holds of its account", (
     // The fixture's account isn't the one its creation derives.
     expect(await classify("initial", { deployed: false })).toBe("inactive")
     expect(await classify("initial", null)).toBe("unavailable")
+  })
+})
+
+describe("each account's Kernel root and the keys it holds", () => {
+  test("answers, in one multicall, the root and which keys hold weight on the root validator it names, and nothing held where it has no code", async () => {
+    const validator = resolveSliceWalletDeployment({
+      chainId: base.id,
+      factoryVersion: sliceWalletCurrentDeploymentProfileId
+    }).rootValidator
+    const [held, other] = [await newOwnerKey(), await newOwnerKey()]
+    const deployed = "0x1000000000000000000000000000000000000001" as Address
+    const empty = "0x2000000000000000000000000000000000000002" as Address
+    let batches = 0
+    const client = createPublicClient({
+      chain: base,
+      transport: custom({
+        request: async ({ method, params }) => {
+          if (method !== "eth_call") throw new Error(`Unexpected ${method}`)
+          batches += 1
+          const [{ data }] = params as [{ data: Hex }]
+          const { args } = decodeFunctionData({ abi: multicall3Abi, data })
+          const [calls] = args as readonly [
+            readonly { callData: Hex; target: Address }[]
+          ]
+          return encodeFunctionResult({
+            abi: multicall3Abi,
+            functionName: "aggregate3",
+            result: calls.map(({ callData, target }) => {
+              // The account without code answers nothing.
+              if (target.toLowerCase() === empty.toLowerCase())
+                return { returnData: "0x" as const, success: true }
+              if (target.toLowerCase() === deployed.toLowerCase())
+                return {
+                  returnData: encodeFunctionResult({
+                    abi: kernelRootAbi,
+                    functionName: "root",
+                    result: getKernelValidatorValidationId(validator)
+                  }),
+                  success: true
+                }
+              const call = decodeFunctionData({
+                abi: weightedValidatorAbi,
+                data: callData
+              })
+              if (call.functionName !== "owners")
+                throw new Error(`Unexpected ${call.functionName}`)
+              const [owner] = call.args
+              return {
+                returnData: encodeFunctionResult({
+                  abi: weightedValidatorAbi,
+                  functionName: "owners",
+                  result: [
+                    owner === getSliceWalletOwnerId(held) ? 1 : 0,
+                    zeroAddress,
+                    false
+                  ]
+                }),
+                success: true
+              }
+            })
+          })
+        }
+      })
+    })
+    expect(
+      await readSliceWalletKernelRootOwners({
+        accounts: [
+          { account: deployed, owners: [other, held] },
+          { account: empty, owners: [held] }
+        ],
+        client
+      })
+    ).toEqual([
+      { held: [held], root: getKernelValidatorValidationId(validator) },
+      { held: [], root: false }
+    ])
+    expect(batches).toBe(1)
   })
 })
