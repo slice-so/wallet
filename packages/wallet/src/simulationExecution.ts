@@ -49,6 +49,15 @@ type SimulatedLog = {
 
 const maximumInstalledPermissionPolicies = 4
 
+/**
+ * The bytes of a permission's enable signature at most: the root's approval
+ * of its install by up to three owners, each with its passkey's assertion
+ * and its leanSPHINCS signature (8,256 bytes at the longest assertion, 7,740
+ * of them the leanSPHINCS signature's: no parameter set still considered
+ * signs longer), as many as the relay takes in an operation's signature.
+ */
+const maximumEnableSignatureBytes = 32_768
+
 /** The gas limits an operation declares for each phase EntryPoint runs. */
 type SliceWalletSimulationOperationGasLimits = Pick<
   SliceWalletUnsignedUserOperation,
@@ -226,7 +235,7 @@ const parseSliceWalletEnableSimulationSignature = (
       (policyPackages.length !== 2 && policyPackages.length !== 3) ||
       signerPackage === undefined ||
       size(enableSignature) === 0 ||
-      size(enableSignature) > 16_384 ||
+      size(enableSignature) > maximumEnableSignatureBytes ||
       signerPackage.moduleType !== kernelModuleType.signer ||
       !isAddressEqual(
         signerPackage.module,

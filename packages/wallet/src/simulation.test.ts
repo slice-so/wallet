@@ -12,6 +12,7 @@ import {
   keccak256,
   multicall3Abi,
   padHex,
+  size,
   stringToHex,
   toBytes,
   toHex,
@@ -33,6 +34,7 @@ import {
   kernelPermissionExecuteSelector
 } from "./protocol/kernel"
 import { SliceWalletPrefundError } from "./protocol/prefundError"
+import { getSliceWalletRootDummySignature } from "./rootValidator"
 import {
   getSliceWalletSimulationSignature,
   isSliceWalletSimulationSignature,
@@ -78,65 +80,47 @@ const simulationPermissionModuleData = concat([
   padHex(simulationPermissionId, { dir: "right", size: 32 }),
   "0x1234"
 ])
-const preparedEnableSimulationSignature = encodeKernelEnableSignature({
-  enableSignature: "0x1234",
-  installNonce: 0n,
-  packages: [
-    {
-      internalData: simulationPermissionId,
-      module: sliceWalletKernelAddresses.scopedCallPolicy,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.policy
-    },
-    {
-      internalData: simulationPermissionId,
-      module: sliceWalletKernelAddresses.timestampPolicy,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.policy
-    },
-    {
-      internalData: concat([
-        simulationPermissionId,
-        kernelPermissionExecuteSelector
-      ]),
-      module: sliceWalletKernelAddresses.cosignedSessionSigner,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.signer
-    }
-  ],
-  userOperationSignature: getSliceWalletSimulationSignature(
-    normalPermissionNonce,
-    2
-  )
-})
-const preparedExecutionEnableSignature = encodeKernelEnableSignature({
-  enableSignature: "0x1234",
-  installNonce: 0n,
-  packages: [
-    {
-      internalData: simulationPermissionId,
-      module: sliceWalletKernelAddresses.scopedCallPolicy,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.policy
-    },
-    {
-      internalData: simulationPermissionId,
-      module: sliceWalletKernelAddresses.timestampPolicy,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.policy
-    },
-    {
-      internalData: concat([
-        simulationPermissionId,
-        kernelPermissionExecuteSelector
-      ]),
-      module: sliceWalletKernelAddresses.cosignedSessionSigner,
-      moduleData: simulationPermissionModuleData,
-      moduleType: kernelModuleType.signer
-    }
-  ],
-  userOperationSignature: "0xabcd"
-})
+/** A checkout permission's enable-mode signature: its policies and signer, the root's approval and its own. */
+const checkoutEnableSignature = (
+  enableSignature: Hex,
+  userOperationSignature: Hex
+) =>
+  encodeKernelEnableSignature({
+    enableSignature,
+    installNonce: 0n,
+    packages: [
+      {
+        internalData: simulationPermissionId,
+        module: sliceWalletKernelAddresses.scopedCallPolicy,
+        moduleData: simulationPermissionModuleData,
+        moduleType: kernelModuleType.policy
+      },
+      {
+        internalData: simulationPermissionId,
+        module: sliceWalletKernelAddresses.timestampPolicy,
+        moduleData: simulationPermissionModuleData,
+        moduleType: kernelModuleType.policy
+      },
+      {
+        internalData: concat([
+          simulationPermissionId,
+          kernelPermissionExecuteSelector
+        ]),
+        module: sliceWalletKernelAddresses.cosignedSessionSigner,
+        moduleData: simulationPermissionModuleData,
+        moduleType: kernelModuleType.signer
+      }
+    ],
+    userOperationSignature
+  })
+const preparedEnableSimulationSignature = checkoutEnableSignature(
+  "0x1234",
+  getSliceWalletSimulationSignature(normalPermissionNonce, 2)
+)
+const preparedExecutionEnableSignature = checkoutEnableSignature(
+  "0x1234",
+  "0xabcd"
+)
 
 const transactionIntrinsicGas = (data: Hex) =>
   toBytes(data).reduce((gas, byte) => gas + (byte === 0 ? 4n : 16n), 21_000n)
@@ -430,6 +414,36 @@ describe("exact wallet call simulation", () => {
     expect(() =>
       getSliceWalletSimulationSignature(enablePermissionNonce, 2)
     ).toThrow("prepared signature")
+  })
+
+  it("takes the root's approval by three owners, each with both keys, as an enable signature, and no more than 32,768 bytes", () => {
+    const simulated = (enableSignature: Hex) =>
+      getSliceWalletSimulationSignature(
+        enablePermissionNonce,
+        2,
+        checkoutEnableSignature(enableSignature, "0xabcd")
+      )
+    // Each owner's approval at the longest a passkey's assertion makes it,
+    // beside its leanSPHINCS signature: 8,256 bytes.
+    const approval = getSliceWalletRootDummySignature(8453)
+    expect(size(approval)).toBe(8_256)
+    const threeOwners = concat([approval, approval, approval])
+    expect(simulated(threeOwners)).toBe(
+      checkoutEnableSignature(
+        threeOwners,
+        getSliceWalletSimulationSignature(normalPermissionNonce, 2)
+      )
+    )
+    const largest = toHex(1, { size: 32_768 })
+    expect(simulated(largest)).toBe(
+      checkoutEnableSignature(
+        largest,
+        getSliceWalletSimulationSignature(normalPermissionNonce, 2)
+      )
+    )
+    expect(() => simulated(toHex(1, { size: 32_769 }))).toThrow(
+      "prepared signature"
+    )
   })
 
   it("simulates an installed checkout-permission operation with signer stubs", async () => {
