@@ -166,7 +166,10 @@ export const classifySliceWalletCredentialRows = async ({
             {
               abi: weightedValidatorAbi,
               address: rootValidators[index],
-              args: [getSliceWalletOwnerId(row.publicKey), row.accountAddress],
+              args: [
+                getSliceWalletOwnerId(row.ownerKey ?? row.publicKey),
+                row.accountAddress
+              ],
               functionName: "owners"
             }
           ] as const

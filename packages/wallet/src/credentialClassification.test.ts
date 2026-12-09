@@ -172,6 +172,28 @@ describe("passkey classification follows the owners a chain holds", () => {
     }
   )
 
+  test("reads a passkey whose key an account change moved under its key on the account", async () => {
+    const moved: SliceWalletRegistryCredential = {
+      ...credential("initial"),
+      ownerKey: `0x04${"00".repeat(31)}05${"00".repeat(31)}06${"66".repeat(32)}`
+    }
+    const movedOwner = getSliceWalletOwnerId(moved.ownerKey as Hex)
+    for (const [root, status] of [
+      [[movedOwner], "active"],
+      // The key it was registered with no longer holds the root.
+      [ownRoot, "inactive"]
+    ] as const) {
+      const { client } = fixture({ root })
+      expect(
+        await classifySliceWalletCredentialRows({
+          chainId: base.id,
+          client,
+          rows: [moved]
+        })
+      ).toEqual([{ credential: moved, status }])
+    }
+  })
+
   test("takes WeightedValidator's owners for the root only while it is Kernel's root", async () => {
     const row = credential("initial")
     // Its storage is not needed to tell the passkey holds no root.
