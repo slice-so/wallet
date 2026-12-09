@@ -36,7 +36,7 @@ import type {
 
 /*
  * Guardians as Slice ID sets them up, each one member of WeightedSigner: a
- * recovery code (a composite key of its secp256k1 and leanSPHINCS keys), a
+ * recovery code (its leanSPHINCS key alone), a
  * passkey (a composite key of the passkey and the leanSPHINCS key from its
  * PRF) and two wallets. With k = 2 of the n = 3 others, the code is at k
  * and the threshold k, or, to require the code, at n − k + 1 under n + 1.
@@ -47,7 +47,6 @@ const code = await createSliceWalletRecoveryCodeSigner({
   recoverySeed: toHex(1, { size: 32 })
 })
 const codeKey = {
-  address: code.account.address,
   kind: "recovery-code",
   leanSphincs: code.leanSphincsKey
 } as const

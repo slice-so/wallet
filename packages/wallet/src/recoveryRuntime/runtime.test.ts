@@ -51,6 +51,7 @@ import {
   createSliceWalletRecoveryKeyGuardians,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
+  encodeSliceWalletSessionSigner,
   getSliceWalletRecoveryApprovalTypedData,
   getSliceWalletRecoveryConfigurationHash,
   getSliceWalletRecoveryFinalizationTypedData,
@@ -160,15 +161,15 @@ import {
 const idOrigin = "https://id.slice.so"
 const recoverySeed = `0x${"33".repeat(32)}` as const
 const leanSphincs = getTestLeanSphincsSigner()
-// The recovery key: one guardian, the composite key of its secp256k1 key,
-// which also pays, and its leanSPHINCS key.
+// The recovery key: one guardian, its leanSPHINCS key alone. It only signs:
+// the host's payer, a key that holds only the recovery's fees, pays.
 const recoveryKey = await createSliceWalletRecoveryCodeSigner({
   leanSphincs,
   recoverySeed
 })
-const payerAddress = recoveryKey.account.address
+const keyPayer = privateKeyToAccount(`0x${"47".repeat(32)}`, { nonceManager })
+const payerAddress = keyPayer.address
 const codeKey = {
-  address: recoveryKey.account.address,
   kind: "recovery-code",
   leanSphincs: recoveryKey.leanSphincsKey
 } as const
@@ -1183,6 +1184,7 @@ const keySource = {
   allowedChainIds: [base.id],
   kind: "code",
   leanSphincs,
+  payer: keyPayer,
   recoveryCode: fixedRecoveryCode
 } as const
 
@@ -1200,7 +1202,7 @@ const advanceAll = (
 
 const delay = BigInt(sliceRecoveryTimelockDelaySec)
 
-// Each test's chains start over, as a page load's view of the recovery key's
+// Each test's chains start over, as a page load's view of the payer's
 // nonces does: what viem's nonce manager kept of it from a test before goes.
 beforeEach(() => {
   for (const chainId of [mainnet.id, base.id])
@@ -1439,6 +1441,7 @@ describe("recovery runtime", () => {
         ...options,
         allowedChainIds: [],
         leanSphincs,
+        payer: keyPayer,
         recoveryCode: fixedRecoveryCode
       })
     ).rejects.toThrow("not enabled")
@@ -1570,9 +1573,12 @@ describe("recovery runtime", () => {
     })
     const pending = await runtime.propose()
     expect(createReplacementCredential).toHaveBeenCalledTimes(1)
-    // Base had no account: the key deployed it, then sent the proposal.
+    // Base had no account: the payer deployed it, then sent the proposal,
+    // every transaction its own.
     expect(ethereum.sent).toEqual(["handleOps"])
     expect(baseChain.sent).toEqual(["deploy", "handleOps"])
+    expect(ethereum.transactionCount(keyPayer.address)).toBe(1)
+    expect(baseChain.transactionCount(keyPayer.address)).toBe(2)
     // One operation, byte for byte the same on both chains.
     const [proposed] = ethereum.operations
     expect(baseChain.operations).toEqual([proposed as never])
@@ -1583,7 +1589,7 @@ describe("recovery runtime", () => {
     const execution = runtime.getSignedExecutions()[0]?.userOperation
     expect(execution?.signature).not.toBe("0x")
     // The recovery key signed it alone and last: one approval (kind 1) of
-    // its composite key, both of its keys signing.
+    // its leanSPHINCS key alone, under the leanSPHINCS verifier.
     const [signatures] = decodeAbiParameters(
       [{ type: "bytes[]" }],
       execution?.signature ?? "0x"
@@ -1593,11 +1599,11 @@ describe("recovery runtime", () => {
     )
     expect(more).toEqual([])
     expect(finalized?.slice(0, 4)).toBe("0x01")
-    expect(
-      getSliceWalletSignerId(
-        readSliceWalletKeyApproval(finalized ?? "0x").signer
-      )
-    ).toBe(guardianAddress)
+    const { signer } = readSliceWalletKeyApproval(finalized ?? "0x")
+    expect(signer).toBe(
+      encodeSliceWalletSessionSigner(recoveryKey.leanSphincsKey)
+    )
+    expect(getSliceWalletSignerId(signer)).toBe(guardianAddress)
     expect(execution?.callData).toBe(pending.proposals[0]?.callData)
     expect(execution?.nonce).toBe(BigInt(pending.proposals[0]?.nonce))
     expect(readSession(storage)?.accounts[0]?.phase).toBe("rotation_proposed")
@@ -1690,7 +1696,6 @@ describe("recovery runtime", () => {
 
   it("recovers with a replacement key using original creation after root rotation", async () => {
     const originalGuardians = createSliceWalletRecoveryKeyGuardians({
-      address: "0x4444444444444444444444444444444444444444",
       leanSphincs: `0x${"44".repeat(32)}`
     })
     const original = await buildRecoveryPermissionInitConfig({
@@ -3939,8 +3944,8 @@ const cancelProposalCall = ({
 
 /*
  * Guardians as Slice ID sets them up, each one member of WeightedSigner:
- * the recovery code (its composite key), a passkey guardian (its composite
- * key, as an owner's), and two wallets. k = 2 of the n = 3 others: the code
+ * the recovery code (its leanSPHINCS key), a passkey guardian (its
+ * composite key, as an owner's), and two wallets. k = 2 of the n = 3 others: the code
  * at k and threshold k recovers alone; required, the code at n − k + 1 and
  * threshold n + 1 recovers only with k of the others.
  */
@@ -3978,6 +3983,7 @@ const codeAccountOf = async (
       allowedChainIds: [base.id],
       kind: "code",
       leanSphincs,
+      payer: keyPayer,
       recoveryCode: encodeSliceWalletRecoveryCode({
         account,
         accountIndex: 0,
@@ -4087,13 +4093,13 @@ describe("recovery by composite guardians", () => {
     await runtime.propose()
     for (const chain of chains) expect(chain.refused).toEqual([])
     const [sent] = chains[0].operations
-    // The code alone, signing last with both of its keys.
+    // The code alone, signing last with its leanSPHINCS key.
     const approvals = approvalsOf(sent as SliceWalletReplayableUserOperation)
     expect(approvals.map(signerOf)).toEqual([guardianAddress])
     expect((await runtime.getStatus()).guardianAddress).toBe(guardianAddress)
   })
 
-  it("starts from a required code: the others approve, the code signs last and pays", async () => {
+  it("starts from a required code: the others approve, the code signs last and the host's payer pays", async () => {
     const { account, source } = await codeAccountOf(codeRequired)
     const chains = await createChains({
       account,

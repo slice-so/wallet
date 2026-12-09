@@ -1,29 +1,21 @@
 import { describe, expect, it } from "bun:test"
 import { hkdfSync } from "node:crypto"
+import { bytesToHex, getAddress, type Hex, hexToBytes, size } from "viem"
 import {
-  bytesToHex,
-  concatBytes,
-  getAddress,
-  hashTypedData,
-  hexToBytes,
-  recoverAddress
-} from "viem"
-import { privateKeyToAccount } from "viem/accounts"
-import {
-  getSliceWalletCompositeKeyDigest,
-  getSliceWalletCompositeKeySigner,
+  encodeSliceWalletSessionSigner,
   getSliceWalletRecoveryApprovalTypedData,
-  getSliceWalletRecoveryCodeCompositeKey,
   getSliceWalletRecoveryGuardianId,
-  readSliceWalletCompositeSignature,
+  getSliceWalletSignerId,
   readSliceWalletKeyApproval,
-  recoverSliceWalletRecoveryApprovalSigner
+  recoverSliceWalletRecoveryApprovalSigner,
+  sliceWalletLeanSphincsSignatureBytes,
+  sliceWalletOwnerVerifiers
 } from "./protocol/index"
 import { getTestLeanSphincsSigner } from "./protocol/test/testOwnerKey"
 import {
   createSliceWalletRecoveryCodeSigner,
   createSliceWalletRecoverySeed,
-  deriveSliceWalletRecoveryCodeKeys
+  deriveSliceWalletRecoveryLeanSphincsSeed
 } from "./recoveryCodeKeys"
 
 const recoverySeed =
@@ -37,39 +29,36 @@ const hkdf = (info: Uint8Array) =>
     )
   )
 
-describe("a recovery code's keys", () => {
-  it("derives both keys from the seed by HKDF-SHA-256, each under its own label", async () => {
-    const keys = await deriveSliceWalletRecoveryCodeKeys(recoverySeed)
-    const encoder = new TextEncoder()
-    // The secp256k1 key: its label, then the counter 0.
-    expect(keys.privateKey).toBe(
-      hkdf(
-        concatBytes([
-          encoder.encode("Slice ID recovery code: standard key"),
-          Uint8Array.of(0)
-        ])
-      )
-    )
-    expect(bytesToHex(keys.leanSphincsSeed)).toBe(
-      hkdf(encoder.encode("Slice ID recovery code: quantum-safe key"))
+const typedDataOf = (configuration: Hex) =>
+  getSliceWalletRecoveryApprovalTypedData({
+    configuration,
+    operation: {
+      callData: "0xe9ae5c53",
+      nonce: (0x40n << 248n) | 1n,
+      sender: getAddress("0x000000000000000000000000000000000000acc0")
+    },
+    permissionId: "0x5ec0e7ed",
+    signerModule: "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+  })
+const typedData = typedDataOf(`0x${"cc".repeat(32)}`)
+
+describe("a recovery code's key", () => {
+  it("derives its leanSPHINCS seed from the code's seed by HKDF-SHA-256 under its label", async () => {
+    const seed = await deriveSliceWalletRecoveryLeanSphincsSeed(recoverySeed)
+    expect(bytesToHex(seed)).toBe(
+      hkdf(new TextEncoder().encode("Slice ID recovery code: quantum-safe key"))
     )
     // The vector the code's seed 1 gives, for other implementations.
-    expect(keys.privateKey).toBe(
-      "0xe3ffe1faf5b28c9fc58734f8c3654f97960fd666bab6a231571fe7b08e94f9ea"
-    )
-    expect(privateKeyToAccount(keys.privateKey).address).toBe(
-      "0xB39F238e46257B064E177A007F0F343fE3e0d182"
-    )
-    expect(bytesToHex(keys.leanSphincsSeed)).toBe(
+    expect(bytesToHex(seed)).toBe(
       "0xcedec10eaa11b4d039191d3e583260136f12b0e8d6b7b4969861105225c3dba3"
     )
   })
 
   it("refuses a seed that isn't 32 bytes", async () => {
     for (const seed of ["0x", "0x1234", `0x${"00".repeat(33)}`] as const)
-      await expect(deriveSliceWalletRecoveryCodeKeys(seed)).rejects.toThrow(
-        "seed"
-      )
+      await expect(
+        deriveSliceWalletRecoveryLeanSphincsSeed(seed)
+      ).rejects.toThrow("seed")
   })
 
   it("makes a fresh 32-byte seed each time", () => {
@@ -80,59 +69,58 @@ describe("a recovery code's keys", () => {
     for (const seed of seeds) expect(hexToBytes(seed)).toHaveLength(32)
   })
 
-  it("signs as one composite key of both, each signing the key's digest", async () => {
+  it("is a guardian of its leanSPHINCS key alone, under the leanSPHINCS verifier", async () => {
     const leanSphincs = getTestLeanSphincsSigner()
     const signer = await createSliceWalletRecoveryCodeSigner({
       leanSphincs,
       recoverySeed
     })
-    const keys = await deriveSliceWalletRecoveryCodeKeys(recoverySeed)
-    expect(signer.account.address).toBe(
-      privateKeyToAccount(keys.privateKey).address
-    )
     expect(signer.leanSphincsKey).toBe(
-      bytesToHex(leanSphincs.publicKey(keys.leanSphincsSeed))
+      bytesToHex(
+        leanSphincs.publicKey(
+          await deriveSliceWalletRecoveryLeanSphincsSeed(recoverySeed)
+        )
+      )
     )
+    // The signer the guardian's id names: the verifier, then the key.
+    const encoded = encodeSliceWalletSessionSigner(signer.leanSphincsKey)
+    expect(encoded.slice(0, 42)).toBe(
+      sliceWalletOwnerVerifiers.leanSphincs.toLowerCase()
+    )
+    expect(
+      getSliceWalletRecoveryGuardianId({
+        kind: "recovery-code",
+        leanSphincs: signer.leanSphincsKey
+      })
+    ).toBe(getSliceWalletSignerId(encoded))
+  })
+
+  it("signs a recovery as one key approval of its leanSPHINCS key alone", async () => {
+    const leanSphincs = getTestLeanSphincsSigner()
+    const signer = await createSliceWalletRecoveryCodeSigner({
+      leanSphincs,
+      recoverySeed
+    })
     const guardian = getSliceWalletRecoveryGuardianId({
-      address: signer.account.address,
       kind: "recovery-code",
       leanSphincs: signer.leanSphincsKey
     })
-    const typedData = getSliceWalletRecoveryApprovalTypedData({
-      configuration: `0x${"cc".repeat(32)}`,
-      operation: {
-        callData: "0xe9ae5c53",
-        nonce: (0x40n << 248n) | 1n,
-        sender: getAddress("0x000000000000000000000000000000000000acc0")
-      },
-      permissionId: "0x5ec0e7ed",
-      signerModule: "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
-    })
     const approval = await signer.approve(typedData)
-    // One key approval (kind 1): the code's composite key, then both
-    // keys' signatures, the secp256k1 key's at index 0.
+    // One key approval (kind 1): the lone leanSPHINCS signer, then its one
+    // signature of the typed data's hash; no secp256k1 or composite part.
+    expect(approval.slice(0, 4)).toBe("0x01")
     const { signature, signer: signed } = readSliceWalletKeyApproval(approval)
-    const key = getSliceWalletRecoveryCodeCompositeKey({
-      address: signer.account.address,
-      leanSphincs: signer.leanSphincsKey
-    })
-    expect(signed).toBe(getSliceWalletCompositeKeySigner(key))
-    const [secp256k1, leanSphincsSignature, ...rest] =
-      readSliceWalletCompositeSignature(signature)
-    expect(rest).toEqual([])
-    expect(secp256k1?.index).toBe(0)
-    expect(leanSphincsSignature?.index).toBe(1)
-    const digest = getSliceWalletCompositeKeyDigest({
-      hash: hashTypedData(typedData)
-    })
-    expect(
-      await recoverAddress({
-        hash: digest,
-        signature: secp256k1?.signature ?? "0x"
-      })
-    ).toBe(signer.account.address)
+    expect(signed).toBe(encodeSliceWalletSessionSigner(signer.leanSphincsKey))
+    expect(size(signature)).toBe(sliceWalletLeanSphincsSignatureBytes)
     expect(
       await recoverSliceWalletRecoveryApprovalSigner({ approval, typedData })
     ).toBe(guardian)
+    // Another configuration's typed data names no guardian.
+    expect(
+      await recoverSliceWalletRecoveryApprovalSigner({
+        approval,
+        typedData: typedDataOf(`0x${"dd".repeat(32)}`)
+      })
+    ).toBeNull()
   })
 })

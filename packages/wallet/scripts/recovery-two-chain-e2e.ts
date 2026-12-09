@@ -53,6 +53,8 @@ import {
   encodeFunctionData,
   type Hex,
   http,
+  type LocalAccount,
+  nonceManager,
   numberToHex,
   type Transport,
   zeroAddress
@@ -525,11 +527,13 @@ const requestStates = async (
   runtime: Awaited<ReturnType<typeof createSliceWalletRecoveryRuntime>>
 ) => (await runtime.getStatus()).chains.map(({ request }) => request).join(",")
 
-// What part 3 goes on with: the key's account, its creation and its root.
+// What part 3 goes on with: the key's account, its creation, its root and
+// the host's payer.
 let keyRecovery: {
   account: Address
   creation: ReturnType<typeof getSliceWalletAccountCreation>
   guardians: SliceWalletRecoveryGuardians
+  payer: LocalAccount
   recoveryCode: string
   root: Passkey
 } | null = null
@@ -542,11 +546,13 @@ let keyRecovery: {
     leanSphincs,
     recoverySeed
   })
-  await fund(recoveryKey.account.address)
+  // The key only signs: the host's payer, a key holding only the recovery's
+  // fees, sends every transaction, in order.
+  const payer = privateKeyToAccount(generatePrivateKey(), { nonceManager })
+  await fund(payer.address)
   const rootKey = await createTestOwner()
-  // The code alone: one composite key of its secp256k1 and leanSPHINCS keys.
+  // The code alone: its leanSPHINCS key, under the leanSPHINCS verifier.
   const guardians = createSliceWalletRecoveryKeyGuardians({
-    address: recoveryKey.account.address,
     leanSphincs: recoveryKey.leanSphincsKey
   })
   const { initConfig } = await buildRecoveryPermissionInitConfig({
@@ -577,6 +583,7 @@ let keyRecovery: {
     allowedChainIds: [10, 8453],
     kind: "code",
     leanSphincs,
+    payer,
     recoveryCode
   } as const
   const runtime = await createSliceWalletRecoveryRuntime({
@@ -893,7 +900,14 @@ let keyRecovery: {
   console.log(
     "✓ the recovered root's handover used each chain's live root nonce"
   )
-  keyRecovery = { account, creation, guardians, recoveryCode, root: next }
+  keyRecovery = {
+    account,
+    creation,
+    guardians,
+    payer,
+    recoveryCode,
+    root: next
+  }
 }
 
 // 2. Two wallets, both needed.
@@ -1090,7 +1104,7 @@ let keyRecovery: {
 // 3. The same guardians, set up again on one chain.
 {
   if (keyRecovery === null) fail("part 1 left no account.")
-  const { account, creation, guardians, recoveryCode, root } =
+  const { account, creation, guardians, payer, recoveryCode, root } =
     keyRecovery as NonNullable<typeof keyRecovery>
   const [ten] = chains
   // The root removes the recovery method on chain 10 and sets the same
@@ -1195,6 +1209,7 @@ let keyRecovery: {
       allowedChainIds: [10, 8453],
       kind: "code",
       leanSphincs: getTestLeanSphincsSigner(),
+      payer,
       recoveryCode
     },
     storage

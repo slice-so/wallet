@@ -19,13 +19,12 @@ const credentialId = "AQIDBAUGBwgJCgsMDQ4PEA"
 /** The owner's key: a passkey's, then a leanSPHINCS key. */
 const credentialPublicKey = testOwnerKey(`0x04${"22".repeat(64)}`)
 const recoverySeed = `0x${"33".repeat(32)}` as const
-// The recovery key alone: its two keys, both from its seed, one guardian.
+// The recovery key alone: its leanSPHINCS key, from its seed, one guardian.
 const recoveryKey = await createSliceWalletRecoveryCodeSigner({
   leanSphincs: getTestLeanSphincsSigner(),
   recoverySeed
 })
 const recoveryGuardians = createSliceWalletRecoveryKeyGuardians({
-  address: recoveryKey.account.address,
   leanSphincs: recoveryKey.leanSphincsKey
 })
 const credential = {
@@ -52,7 +51,6 @@ const batchFetch =
 describe("recovery account enumeration", () => {
   it("derives the original family after a recovery key replacement", async () => {
     const originalGuardians = createSliceWalletRecoveryKeyGuardians({
-      address: "0x4444444444444444444444444444444444444444",
       leanSphincs: `0x${"44".repeat(32)}`
     })
     const account = await predictSliceWalletKernelAccountAddress({

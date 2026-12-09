@@ -166,10 +166,10 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     // ==================== 6. Guardians ====================
 
-    function test_oneKeyPairGuardian() public {
-        keyA = _keyPair(0x6a01, leanA.publicKey());
-        _recoverable(_one(_compositeId(keyA)), 1);
-        _report("6. guardians: 1 of 1 key pair (recovery proposal)", _recoveryProposal(), _guardianSigns, 1);
+    /// @dev A recovery code alone, as Slice ID sets one up: its leanSPHINCS key, under the leanSPHINCS verifier.
+    function test_oneRecoveryCodeGuardian() public {
+        _recoverable(_one(_keyId(LEAN, abi.encodePacked(leanA.publicKey()))), 1);
+        _report("6. guardians: 1 of 1 recovery code (recovery proposal)", _recoveryProposal(), _recoveryCodeSigns, 1);
     }
 
     function test_twoOfThreeKeyPairGuardians() public {
@@ -445,8 +445,10 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         return aFirst ? bytes.concat(a, b) : bytes.concat(b, a);
     }
 
-    function _guardianSigns(PackedUserOperation memory op) private returns (bytes memory) {
-        return _permissionSignature(2, _keyPairApproval(keyA, 0x6a01, leanA, _guardianFinal(op)));
+    function _recoveryCodeSigns(PackedUserOperation memory op) private returns (bytes memory) {
+        return _permissionSignature(
+            2, _keyApproval(LEAN, abi.encodePacked(leanA.publicKey()), _leanSphincsSignature(leanA, _guardianFinal(op)))
+        );
     }
 
     function _twoGuardiansSign(PackedUserOperation memory op) private returns (bytes memory) {
@@ -499,7 +501,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             );
     }
 
-    /// @dev A recovery code's guardian: 2 of 2, its secp256k1 key's address and its leanSPHINCS key.
+    /// @dev A key-pair guardian: one composite key, 2 of 2, of a secp256k1 key's address and a leanSPHINCS key.
     function _keyPair(uint256 privateKey, bytes32 leanKey) private pure returns (bytes memory) {
         bytes[] memory members = new bytes[](2);
         (members[0], members[1]) = (abi.encodePacked(vm.addr(privateKey)), _leanSphincsMember(LEAN, leanKey));

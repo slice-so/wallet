@@ -22,7 +22,8 @@ export type SliceTimelockPolicy = SliceKernelPolicy & {
 /**
  * One guardian of a recovery, by its signer id in WeightedSigner: a
  * wallet's address, or for a key the low 20 bytes of the keccak of its
- * verifier and key (`getSliceWalletSignerId`), a composite key's among them.
+ * verifier and key (`getSliceWalletSignerId`), a leanSPHINCS key's or a
+ * composite key's.
  * Its weight counts toward the threshold.
  */
 export type SliceWalletRecoveryGuardian = {
@@ -42,14 +43,13 @@ export type SliceWalletRecoveryGuardians = {
 
 /**
  * A guardian Slice ID sets up, by its keys, each one guardian
- * (`getSliceWalletRecoveryGuardianId`): a recovery code (its secp256k1
- * key's address and its leanSPHINCS public key, both signing as one
- * composite key), a passkey (its 97-byte key, the passkey's then the
- * leanSPHINCS key from its PRF, both signing as an owner's do), or a wallet
- * (its address).
+ * (`getSliceWalletRecoveryGuardianId`): a recovery code (its leanSPHINCS
+ * public key, signing alone under the leanSPHINCS verifier), a passkey (its
+ * 97-byte key, the passkey's then the leanSPHINCS key from its PRF, both
+ * signing as an owner's do), or a wallet (its address).
  */
 export type SliceWalletRecoveryGuardianKey =
-  | { address: Address; kind: "recovery-code"; leanSphincs: Hex }
+  | { kind: "recovery-code"; leanSphincs: Hex }
   | { kind: "passkey"; publicKey: Hex }
   | { address: Address; kind: "wallet" }
 

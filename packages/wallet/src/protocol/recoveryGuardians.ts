@@ -118,10 +118,10 @@ export const getSliceWalletRecoveryFinalizationTypedData = ({
  * or null, checked as WeightedSigner and its verifiers check it:
  * - a wallet's, in the form the signer's `ecrecover` reads (`v` of 27 or
  *   28);
- * - a composite key's (a recovery code's or a passkey's), under the
- *   composite key verifier, each of its members as that verifier checks it
+ * - a composite key's (a passkey's), under the composite key verifier,
+ *   each of its members as that verifier checks it
  *   (`verifySliceWalletCompositeSignature`);
- * - a leanSPHINCS key's, under the leanSPHINCS verifier;
+ * - a leanSPHINCS key's (a recovery code's), under the leanSPHINCS verifier;
  * - a passkey's, under the P-256 verifier.
  * A passkey signs at `idOrigin` with user verification: without `idOrigin`
  * an approval a passkey signs can't be checked and comes from no one. A key

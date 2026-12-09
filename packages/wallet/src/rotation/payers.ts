@@ -130,7 +130,7 @@ const revertDataOf = (error: Error): Hex | null => {
  * KernelFactory's deploy call, tops up the account's EntryPoint deposit to
  * the operation's prefund and submits `handleOps` itself, so no bundler or
  * paymaster is involved and an operation lands whatever its fees. Recovery
- * pays this way, from the recovery key or the recovery wallet. Every call it
+ * pays this way, from a key the host keeps for its fees. Every call it
  * signs goes to Slice's KernelFactory or the canonical EntryPoint, for
  * `account` alone: a forged creation or operation can't direct its key
  * elsewhere.

@@ -15,16 +15,12 @@ import {
   toHex,
   zeroAddress
 } from "viem"
-import {
-  encodeSliceWalletCompositeKey,
-  getSliceWalletCompositeKeyId
-} from "./compositeKey"
 import { sliceWalletKernelAddresses } from "./constants"
 import { kernelValidatorLifecycleAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionInstalls } from "./kernel/permission"
-import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
-import { getSliceWalletOwnerId, sliceWalletOwnerVerifiers } from "./ownerKey"
+import { getSliceWalletOwnerId, getSliceWalletSignerId } from "./ownerKey"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type {
   SliceKernelClient,
   SliceKernelInstall,
@@ -253,43 +249,17 @@ export const parseSliceWalletRecoveryGuardians = (
 }
 
 /**
- * A recovery code's composite key (`compositeKey.ts`): its secp256k1 key's
- * address (index 0) and its leanSPHINCS key under the leanSPHINCS verifier
- * (index 1), both signing, with no salt. Its id
- * (`getSliceWalletCompositeKeyId`) is the code's guardian.
- */
-export const getSliceWalletRecoveryCodeCompositeKey = ({
-  address,
-  leanSphincs
-}: {
-  address: Address
-  leanSphincs: Hex
-}): Hex => {
-  if (size(leanSphincs) !== sliceWalletLeanSphincsKeyBytes)
-    throw new Error(
-      `A recovery code's leanSPHINCS key is ${sliceWalletLeanSphincsKeyBytes} bytes.`
-    )
-  return encodeSliceWalletCompositeKey({
-    members: [
-      getAddress(address),
-      concat([sliceWalletOwnerVerifiers.leanSphincs, leanSphincs])
-    ],
-    threshold: 2
-  })
-}
-
-/**
- * A guardian's id in WeightedSigner: a recovery code's composite key's, a
- * passkey's as an owner's (`getSliceWalletOwnerId`), or a wallet's address.
+ * A guardian's id in WeightedSigner: a recovery code's leanSPHINCS key's, as
+ * an ERC-7913 signer under the leanSPHINCS verifier
+ * (`encodeSliceWalletSessionSigner`), a passkey's as an owner's
+ * (`getSliceWalletOwnerId`), or a wallet's address.
  */
 export const getSliceWalletRecoveryGuardianId = (
   key: SliceWalletRecoveryGuardianKey
 ): Address => {
   if (key.kind === "wallet") return getAddress(key.address)
   if (key.kind === "passkey") return getSliceWalletOwnerId(key.publicKey)
-  return getSliceWalletCompositeKeyId(
-    getSliceWalletRecoveryCodeCompositeKey(key)
-  )
+  return getSliceWalletSignerId(encodeSliceWalletSessionSigner(key.leanSphincs))
 }
 
 /**
@@ -318,14 +288,12 @@ export const createSliceWalletRecoveryGuardians = ({
 
 /** A recovery code alone: the one guardian, enough alone. */
 export const createSliceWalletRecoveryKeyGuardians = ({
-  address,
   leanSphincs
 }: {
-  address: Address
   leanSphincs: Hex
 }): SliceWalletRecoveryGuardians =>
   createSliceWalletRecoveryGuardians({
-    keys: [{ address, kind: "recovery-code", leanSphincs }],
+    keys: [{ kind: "recovery-code", leanSphincs }],
     threshold: 1
   })
 

@@ -117,7 +117,6 @@ describe("collecting approvals", () => {
       recoverySeed: toHex(1, { size: 32 })
     })
     const codeKey = {
-      address: code.account.address,
       kind: "recovery-code",
       leanSphincs: code.leanSphincsKey
     } as const

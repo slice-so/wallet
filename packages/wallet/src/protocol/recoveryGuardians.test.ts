@@ -18,21 +18,17 @@ import {
   toHex
 } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
-import {
-  encodeSliceWalletCompositeSignature,
-  getSliceWalletCompositeKeyDigest,
-  getSliceWalletCompositeKeyId,
-  getSliceWalletCompositeKeySigner,
-  readSliceWalletCompositeKey
-} from "./compositeKey"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
-import { getSliceWalletOwnerId, sliceWalletOwnerVerifiers } from "./ownerKey"
+import {
+  getSliceWalletOwnerId,
+  getSliceWalletSignerId,
+  sliceWalletOwnerVerifiers
+} from "./ownerKey"
 import {
   createSliceWalletRecoveryGuardians,
   createSliceWalletRecoveryKeyGuardians,
   decodeSliceWalletRecoveryGuardians,
   encodeSliceWalletRecoveryGuardians,
-  getSliceWalletRecoveryCodeCompositeKey,
   getSliceWalletRecoveryConfigurationHash,
   getSliceWalletRecoveryGuardianId,
   isSameSliceWalletRecoveryGuardians,
@@ -48,6 +44,7 @@ import {
   verifySliceWalletRecoveryApproval,
   verifySliceWalletRecoveryGuardianProof
 } from "./recoveryGuardians"
+import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import {
   getTestLeanSphincsSeed,
   getTestLeanSphincsSigner,
@@ -57,6 +54,7 @@ import type { SliceWalletRecoveryGuardians } from "./types/recovery"
 import {
   encodeSliceWalletKeyApproval,
   encodeSliceWalletSecp256k1Approval,
+  readSliceWalletKeyApproval,
   splitSliceWalletWeightedApprovals
 } from "./weightedApproval"
 
@@ -113,45 +111,32 @@ const finalize = async (guardian: typeof alice) =>
   )
 
 /**
- * A recovery code's guardian: `wallet`'s secp256k1 key and a leanSPHINCS
- * key named by `secret`, one composite key, and its packed approval of any
- * typed data, both keys signing the key's digest of its hash.
+ * A recovery code's guardian: a leanSPHINCS key named by `secret`, alone,
+ * under the leanSPHINCS verifier, and its packed approval of any typed
+ * data, the key signing its hash.
  */
-const recoveryCode = (wallet: typeof alice, secret: string) => {
+const recoveryCode = (secret: string) => {
   const seed = getTestLeanSphincsSeed(secret)
   const leanSphincsKey = getTestLeanSphincsSigner().publicKey(seed)
-  const key = getSliceWalletRecoveryCodeCompositeKey({
-    address: wallet.address,
-    leanSphincs: toHex(leanSphincsKey)
-  })
+  const signer = encodeSliceWalletSessionSigner(toHex(leanSphincsKey))
   return {
-    approve: async (typedData: Parameters<typeof hashTypedData>[0]) => {
-      const digest = getSliceWalletCompositeKeyDigest({
-        hash: hashTypedData(typedData)
-      })
-      return encodeSliceWalletKeyApproval({
-        signature: encodeSliceWalletCompositeSignature([
-          { index: 0, signature: await wallet.sign({ hash: digest }) },
-          {
-            index: 1,
-            signature: toHex(
-              getTestLeanSphincsSigner().sign({
-                message: hexToBytes(digest),
-                publicKey: leanSphincsKey,
-                seed
-              })
-            )
-          }
-        ]),
-        signer: getSliceWalletCompositeKeySigner(key)
-      })
-    },
-    id: getSliceWalletCompositeKeyId(key),
+    approve: async (typedData: Parameters<typeof hashTypedData>[0]) =>
+      encodeSliceWalletKeyApproval({
+        signature: toHex(
+          getTestLeanSphincsSigner().sign({
+            message: hexToBytes(hashTypedData(typedData)),
+            publicKey: leanSphincsKey,
+            seed
+          })
+        ),
+        signer
+      }),
+    id: getSliceWalletSignerId(signer),
     key: {
-      address: wallet.address,
       kind: "recovery-code" as const,
       leanSphincs: toHex(leanSphincsKey)
-    }
+    },
+    signer
   }
 }
 
@@ -265,45 +250,26 @@ describe("recovery guardians", () => {
     )
   })
 
-  it("makes a recovery code one guardian, its composite key, enough alone", () => {
+  it("makes a recovery code one guardian, its leanSPHINCS key alone, enough alone", () => {
     const leanSphincs =
       `0x${"5a".repeat(sliceWalletLeanSphincsKeyBytes)}` as const
-    const key = getSliceWalletRecoveryCodeCompositeKey({
-      address: alice.address,
+    // The key under the leanSPHINCS verifier, as an app grant's key is: no
+    // secp256k1 key, no composite key.
+    const signer = concat([
+      sliceWalletOwnerVerifiers.leanSphincs,
       leanSphincs
-    })
-    // Both keys sign: the secp256k1 key's address, then the leanSPHINCS key
-    // under its verifier, with no salt.
-    expect(readSliceWalletCompositeKey(key)).toEqual({
-      members: [
-        alice.address.toLowerCase() as Hex,
-        concat([
-          sliceWalletOwnerVerifiers.leanSphincs,
-          leanSphincs
-        ]).toLowerCase() as Hex
-      ],
-      salt: "0x",
-      threshold: 2
-    })
-    const id = getSliceWalletCompositeKeyId(key)
+    ]).toLowerCase() as Hex
+    expect(encodeSliceWalletSessionSigner(leanSphincs)).toBe(signer)
+    const id = getSliceWalletSignerId(signer)
     expect(
-      getSliceWalletRecoveryGuardianId({
-        address: alice.address,
-        kind: "recovery-code",
-        leanSphincs
-      })
+      getSliceWalletRecoveryGuardianId({ kind: "recovery-code", leanSphincs })
     ).toBe(id)
-    expect(
-      createSliceWalletRecoveryKeyGuardians({
-        address: alice.address,
-        leanSphincs
-      })
-    ).toEqual({ guardians: [{ address: id, weight: 1 }], threshold: 1 })
+    expect(createSliceWalletRecoveryKeyGuardians({ leanSphincs })).toEqual({
+      guardians: [{ address: id, weight: 1 }],
+      threshold: 1
+    })
     expect(() =>
-      createSliceWalletRecoveryKeyGuardians({
-        address: alice.address,
-        leanSphincs: "0x1234"
-      })
+      createSliceWalletRecoveryKeyGuardians({ leanSphincs: "0x1234" })
     ).toThrow("32 bytes")
   })
 
@@ -689,34 +655,30 @@ describe("recovery guardians", () => {
     expect(await approvalFrom(carol, bob.address)).toBe(false)
   })
 
-  it("reads a recovery code's composite approval as coming from its id", async () => {
-    const code = recoveryCode(alice, "recovery code")
+  it("reads a recovery code's leanSPHINCS approval as coming from its id", async () => {
+    const code = recoveryCode("recovery code")
     const signed = await code.approve(approval())
+    expect(readSliceWalletKeyApproval(signed).signer).toBe(code.signer)
     expect(
       await recoverSliceWalletRecoveryApprovalSigner({
         approval: signed,
         typedData: approval()
       })
     ).toBe(code.id)
-    // Another operation's typed data, or the secp256k1 key's signature
-    // alone, comes from no one.
+    // Another operation's typed data, or another key's signature under the
+    // code's signer, comes from no one.
     expect(
       await recoverSliceWalletRecoveryApprovalSigner({
         approval: signed,
         typedData: approval(chainBoundNonce)
       })
     ).toBeNull()
-    const key = getSliceWalletRecoveryCodeCompositeKey(code.key)
-    const digest = getSliceWalletCompositeKeyDigest({
-      hash: hashTypedData(approval())
-    })
+    const other = await recoveryCode("another code").approve(approval())
     expect(
       await recoverSliceWalletRecoveryApprovalSigner({
         approval: encodeSliceWalletKeyApproval({
-          signature: encodeSliceWalletCompositeSignature([
-            { index: 0, signature: await alice.sign({ hash: digest }) }
-          ]),
-          signer: getSliceWalletCompositeKeySigner(key)
+          signature: readSliceWalletKeyApproval(other).signature,
+          signer: code.signer
         }),
         typedData: approval()
       })
@@ -724,7 +686,7 @@ describe("recovery guardians", () => {
   })
 
   it("lets a code weighted at k recover alone, and k others without it", async () => {
-    const code = recoveryCode(alice, "weighted code")
+    const code = recoveryCode("weighted code")
     const passkey = testOwnerKey(`0x04${"11".repeat(64)}`, "passkey guardian")
     const guardians = createSliceWalletRecoveryGuardians({
       keys: [
@@ -801,7 +763,7 @@ describe("recovery guardians", () => {
   })
 
   it("requires the code where it is set up so: n − k + 1 for it, threshold n + 1", async () => {
-    const code = recoveryCode(alice, "required code")
+    const code = recoveryCode("required code")
     // Two others, one of them needed: the code at 2, threshold 3.
     const guardians = createSliceWalletRecoveryGuardians({
       keys: [

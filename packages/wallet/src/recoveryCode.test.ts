@@ -30,11 +30,15 @@ const fixedPayload = {
 } as const
 
 // The body as the format lays it out (chain, account, seed, index,
-// credential id hash, passkey, the genesis flag 0, the version 3, the
+// credential id hash, passkey, the genesis flag 0, the version 4, the
 // leanSPHINCS key, the guardians: threshold 1, one guardian, its id and
 // weight 1, then one zero byte), its SHA-256 checksum under "SLW", in
 // Crockford base32.
 const fixedCode =
+  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-800004-0NANAN-ANANAN-ANANAN-ANANAN-ANANAN-ANAG00-0102X0-B0JY"
+// Version 3's body, the same bytes, whose seed gave a secp256k1 key beside
+// the leanSPHINCS key.
+const versionThreeCode =
   "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00D24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-800004-0NANAN-ANANAN-ANANAN-ANANAN-ANANAN-ANAG00-0103XW-DK13"
 // Version 2's body, which carried no guardians: the code was the account's
 // only one.
@@ -74,7 +78,6 @@ describe("Slice wallet recovery codes", () => {
     const recovery = await buildRecoveryPermissionInitConfig({
       chainId: fixedPayload.chainId,
       recoveryGuardians: createSliceWalletRecoveryKeyGuardians({
-        address: "0x3333333333333333333333333333333333333333",
         leanSphincs: `0x${"55".repeat(32)}`
       })
     })
@@ -196,7 +199,7 @@ describe("Slice wallet recovery codes", () => {
   })
 
   it("refuses a code of an earlier version", () => {
-    for (const code of [versionOneCode, versionTwoCode])
+    for (const code of [versionOneCode, versionTwoCode, versionThreeCode])
       expect(() => parseSliceWalletRecoveryCode(code)).toThrow(
         "earlier version"
       )

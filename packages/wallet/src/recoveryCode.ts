@@ -36,8 +36,9 @@ import type { SliceWalletRecoveryCodePayload } from "./types"
  *   56  account index (1)     57 credential id hash (32)
  *   89  the owner's passkey key (65)
  *   154 1 when genesis installs follow, else 0
- *   155 the format's version, 3: the account's guardians, where 2 held the
- *       code alone and 1 a secp256k1 key in place of the seed
+ *   155 the format's version, 4: the seed gives one leanSPHINCS key, where
+ *       3 gave a secp256k1 key beside it, 2 held the code alone and 1 a
+ *       secp256k1 key in place of the seed
  *   156 the owner's leanSPHINCS key (32)
  *   188 the account's guardians: the threshold (3), their count (1), then
  *       each one's id (20) and weight (3), in ascending id
@@ -53,7 +54,7 @@ const recoveryCodeVersionedBytes = 156
 const recoveryCodeChecksumBytes = 4
 /** Enough characters to read any version's version byte. */
 const recoveryCodeEncodedCharacters = 256
-const recoveryCodeVersion = 3
+const recoveryCodeVersion = 4
 /** The body up to the guardians: the owner's leanSPHINCS key ends it. */
 const recoveryCodeFixedBytes = recoveryCodeVersionedBytes + 32
 /** The threshold and count before the guardians, and each guardian's bytes. */

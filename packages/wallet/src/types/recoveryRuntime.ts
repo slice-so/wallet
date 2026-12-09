@@ -379,7 +379,7 @@ export type SliceWalletRecoveryRuntimeStatus = SliceWalletRecoveryTiming & {
   leftOut: readonly SliceWalletRecoveryLeftOutChain[]
   /** The guardian that signs: its id, the recovery key's, the wallet's or the passkey's. */
   guardianAddress: Address
-  /** Who pays every transaction: the recovery key, or the host's key. */
+  /** Who pays every transaction: the host's key. */
   payerAddress: Address
   pending: SliceWalletPendingRecovery | null
   recoveredRoot: SliceWalletRecoveredRoot | null
@@ -413,7 +413,7 @@ export type SliceWalletRecoveryAuthorizations = {
   readEpoch: (client: PublicClient, account: Address) => Promise<number>
 }
 
-/** A chain's connection for recovery reads and the recovery key's transactions. */
+/** A chain's connection for recovery reads and the payer's transactions. */
 export type SliceWalletRecoveryNetwork = {
   batchFetch: (
     requests: readonly SliceWalletAccountActivityBatchRequest[]
@@ -460,6 +460,11 @@ export type SliceWalletRecoveryRuntimeSource =
       kind: "code"
       /** leanVM's signer, for the recovery key's leanSPHINCS key. */
       leanSphincs: SliceWalletLeanSphincsSigner
+      /**
+       * Pays every transaction: a key the host keeps in the page, funded on
+       * each chain. The recovery key only signs.
+       */
+      payer: LocalAccount
       recoveryCode: string
     }
   | {
@@ -694,10 +699,17 @@ export type SliceWalletRecoveryUnlock = {
   chainId: number
   /** The account recovery opens on: the key's own, or the wallet's first. */
   defaultAccount: Pick<SliceWalletRecoveryAccount, "account" | "accountIndex">
-  /** Who signs and pays: a recovery key, or the user's own wallet. */
-  signer: "key" | "wallet"
-  signerAddress: Address
-}
+} & (
+  | {
+      /** A recovery key signs: it has no address. */
+      signer: "key"
+    }
+  | {
+      /** The user's own wallet signs. */
+      signer: "wallet"
+      signerAddress: Address
+    }
+)
 
 export type SliceWalletRecoveryFlowStage =
   | "unlock"

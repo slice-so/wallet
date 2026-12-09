@@ -50,8 +50,8 @@ import type {
 
 const approvalCodePrefix = "SLA2-"
 /**
- * Both operations' approvals, 16 KiB each at most: a composite key's carries
- * a leanSPHINCS signature of about 7.7 KB and its other member's.
+ * Both operations' approvals, 16 KiB each at most: a passkey's composite
+ * key's carries a leanSPHINCS signature of about 7.7 KB and its passkey's.
  */
 const approvalCodeBytesLimit = 2 * 16_384
 
@@ -232,7 +232,7 @@ export const signSliceWalletRecoveryPasskeyApproval = ({
   })
 
 /**
- * Signs both approvals of a request with a recovery code's composite key
+ * Signs both approvals of a request with a recovery code's leanSPHINCS key
  * (`createSliceWalletRecoveryCodeSigner`) and returns its code.
  */
 export const signSliceWalletRecoveryCodeApproval = ({
@@ -240,14 +240,10 @@ export const signSliceWalletRecoveryCodeApproval = ({
   signer
 }: {
   request: SliceWalletRecoveryRequest
-  signer: Pick<
-    Awaited<ReturnType<typeof createSliceWalletRecoveryCodeSigner>>,
-    "account" | "approve" | "leanSphincsKey"
-  >
+  signer: Awaited<ReturnType<typeof createSliceWalletRecoveryCodeSigner>>
 }) =>
   signApprovalCode({
     guardian: getSliceWalletRecoveryGuardianId({
-      address: signer.account.address,
       kind: "recovery-code",
       leanSphincs: signer.leanSphincsKey
     }),

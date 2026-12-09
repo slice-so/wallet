@@ -50,7 +50,7 @@ export const connectSliceWalletRecoveryChain = ({
   chainId: number
   connect: CreateSliceWalletRecoveryRuntimeParameters["connect"]
   factoryVersion: string
-  /** Pays every transaction: the recovery key, or the host's key. */
+  /** Pays every transaction: the host's key. */
   payer: LocalAccount
 }): SliceWalletRecoveryChain => {
   const network = connect(chainId)

@@ -67,8 +67,8 @@ export type SliceWalletRecoveryCodePayload = {
    */
   recoveryGuardians: SliceWalletRecoveryGuardians
   /**
-   * The recovery key's 32 random bytes: its secp256k1 key and its
-   * leanSPHINCS key both derive from it (`deriveSliceWalletRecoveryCodeKeys`).
+   * The recovery key's 32 random bytes: its leanSPHINCS key derives from it
+   * (`deriveSliceWalletRecoveryLeanSphincsSeed`).
    */
   recoverySeed: Hex
   /** The original installs when a replacement recovery key cannot infer the account's genesis. */

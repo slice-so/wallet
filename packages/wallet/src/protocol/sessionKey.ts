@@ -25,15 +25,16 @@ import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import { encodeSliceWalletKeyApproval } from "./weightedApproval"
 
 /*
- * A checkout, store-management or app grant key is one leanSPHINCS key,
- * which CosignedSessionSigner or WeightedSigner names as an ERC-7913 signer:
- * the leanSPHINCS verifier's address, then the key, of that verifier's size.
- * Keys are made under the current deployment's verifier, and a key keeps
- * the verifier its signer names: its sizes and gas are that verifier's
- * (`getSliceWalletLeanSphincsProfile`). Its id is the low 20 bytes of the
- * signer's keccak (`getSliceWalletSignerId`), as the contracts'. For the
- * chain a co-signed key signs each operation's proposal hash, and an app
- * grant's key its WeightedSigner approval; for Slice's API and the
+ * A checkout, store-management or app grant key, and a recovery code's key,
+ * is one leanSPHINCS key, which CosignedSessionSigner or WeightedSigner
+ * names as an ERC-7913 signer: the leanSPHINCS verifier's address, then the
+ * key, of that verifier's size. Keys are made under the current
+ * deployment's verifier, and a key keeps the verifier its signer names: its
+ * sizes and gas are that verifier's (`getSliceWalletLeanSphincsProfile`).
+ * Its id is the low 20 bytes of the signer's keccak
+ * (`getSliceWalletSignerId`), as the contracts'. For the chain a co-signed
+ * key signs each operation's proposal hash, and an app grant's or a
+ * recovery code's key its WeightedSigner approval; for Slice's API and the
  * registry, the keccak-256 of the message a proof covers.
  */
 

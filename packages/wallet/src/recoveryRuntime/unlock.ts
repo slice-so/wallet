@@ -7,7 +7,6 @@ import {
   isAddressEqual,
   type LocalAccount
 } from "viem"
-import { privateKeyToAccount } from "viem/accounts"
 import { loadSliceWalletAccountActivity } from "../accountActivity"
 import {
   buildRecoveryPermissionInitConfig,
@@ -20,7 +19,6 @@ import {
   sliceWalletKernelV4Ep09R1DeploymentProfileId
 } from "../protocol/kernel"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
-import { deriveSliceWalletRecoveryCodeKeys } from "../recoveryCodeKeys"
 import { getSliceWalletAccountCreation } from "../rotation/creation"
 import type {
   CreateSliceWalletRecoveryRuntimeParameters,
@@ -54,25 +52,26 @@ const defaultAccount = (
 /**
  * Unlocks a recovery key in this browser. The key stays in the returned
  * closure: it is never persisted, and no request carries it. `leanSphincs`,
- * leanVM's signer, derives and signs with its leanSPHINCS key.
+ * leanVM's signer, derives and signs with its leanSPHINCS key. The key only
+ * signs; `payer`, a key the host keeps in the page, sends every
+ * transaction.
  */
 export const unlockSliceWalletRecoveryKey = async ({
   allowedChainIds,
   leanSphincs,
+  payer,
   recoveryCode,
   showAll = false,
   ...runtime
 }: UnlockParameters & {
   leanSphincs: SliceWalletLeanSphincsSigner
+  payer: LocalAccount
   recoveryCode: string
 }): Promise<SliceWalletRecoveryUnlock> => {
   const parsed = parseSliceWalletRecoveryCode(recoveryCode)
   if (!allowedChainIds.includes(parsed.chainId)) {
     throw new Error(`Recovery is not enabled for chain ${parsed.chainId}.`)
   }
-  const { privateKey } = await deriveSliceWalletRecoveryCodeKeys(
-    parsed.recoverySeed
-  )
   const accounts = await enumerateSliceWalletRecoveryCodeAccounts({
     batchFetch: runtime.connect(parsed.chainId).batchFetch,
     recoveryCode,
@@ -89,13 +88,13 @@ export const unlockSliceWalletRecoveryKey = async ({
           allowedChainIds,
           kind: "code",
           leanSphincs,
+          payer,
           recoveryCode
         }
       }),
     chainId: parsed.chainId,
     defaultAccount: opened,
-    signer: "key",
-    signerAddress: privateKeyToAccount(privateKey).address
+    signer: "key"
   }
 }
 

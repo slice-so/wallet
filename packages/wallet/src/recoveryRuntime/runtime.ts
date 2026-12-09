@@ -5,7 +5,6 @@ import {
   isAddress,
   isAddressEqual,
   isHex,
-  type LocalAccount,
   size,
   type TypedDataDefinition,
   zeroAddress
@@ -361,7 +360,8 @@ export const createSliceWalletRecoveryRuntime = async ({
   let finalize: (typedData: TypedDataDefinition) => Promise<Hex>
   /** Slice ID's origin, where a passkey requester signs. */
   let idOrigin: string | undefined
-  let payer: LocalAccount
+  /** Pays every transaction: the host's key. The requester only signs. */
+  const { payer } = source
   let recoveryGuardians: SliceWalletRecoveryGuardians
   /**
    * How the account was created: its first passkey and installs. Null when
@@ -373,7 +373,6 @@ export const createSliceWalletRecoveryRuntime = async ({
   } | null
   if (source.kind !== "code") {
     account = getAddress(source.account)
-    payer = source.payer
     if (source.kind === "wallet") {
       guardianAddress = getAddress(source.signerAddress)
       const wallet = createSliceWalletRecoveryWalletSigner({
@@ -439,14 +438,12 @@ export const createSliceWalletRecoveryRuntime = async ({
       source.accountIndex ?? code.accountIndex
     )
     factoryVersion = sliceWalletKernelV4Ep09R1DeploymentProfileId
-    // The code's composite key signs; its secp256k1 key also pays.
+    // The code's leanSPHINCS key signs; the host's payer pays.
     const signer = await createSliceWalletRecoveryCodeSigner({
       leanSphincs: source.leanSphincs,
       recoverySeed: code.recoverySeed
     })
-    payer = signer.account
     guardianAddress = getSliceWalletRecoveryGuardianId({
-      address: signer.account.address,
       kind: "recovery-code",
       leanSphincs: signer.leanSphincsKey
     })
