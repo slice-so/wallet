@@ -4,10 +4,7 @@ import {
   bytesToHex,
   concat,
   decodeAbiParameters,
-  encodeAbiParameters,
   type Hex,
-  hashDomain,
-  hashStruct,
   hashTypedData,
   hexToBytes,
   keccak256,
@@ -16,6 +13,7 @@ import {
   toHex
 } from "viem"
 import { sliceKernelCosignedSessionSignerAddress } from "./execution/utils/sliceKernelAddresses"
+import { encodeSliceWalletTypedData } from "./weightedApproval"
 
 const p256Order =
   0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n
@@ -82,45 +80,6 @@ export const normalizeSliceWalletP256Signature = (
   return concat([toHex(r, { size: 32 }), toHex(s, { size: 32 })])
 }
 
-export const verifySliceWalletP256 = async ({
-  cryptoImpl = crypto,
-  message,
-  publicKey,
-  signature
-}: {
-  cryptoImpl?: Crypto
-  message: Uint8Array
-  publicKey: Hex
-  signature: Hex
-}) => {
-  const signatureBytes = hexToBytes(signature)
-  if (signatureBytes.length !== 64) return false
-  const s = bytesToBigInt(signatureBytes.slice(32))
-  if (s === 0n || s > p256HalfOrder) return false
-
-  const rawPublicKey = hexToBytes(publicKey)
-  if (rawPublicKey.length !== 65 || rawPublicKey[0] !== 4) return false
-  const publicKeyBuffer = new Uint8Array(new ArrayBuffer(rawPublicKey.length))
-  publicKeyBuffer.set(rawPublicKey)
-  const signatureBuffer = new Uint8Array(new ArrayBuffer(signatureBytes.length))
-  signatureBuffer.set(signatureBytes)
-  const messageBuffer = new Uint8Array(new ArrayBuffer(message.length))
-  messageBuffer.set(message)
-  const key = await cryptoImpl.subtle.importKey(
-    "raw",
-    publicKeyBuffer,
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["verify"]
-  )
-  return cryptoImpl.subtle.verify(
-    { name: "ECDSA", hash: "SHA-256" },
-    key,
-    signatureBuffer,
-    messageBuffer
-  )
-}
-
 const sessionProposalTypes = {
   Proposal: [
     { name: "account", type: "address" },
@@ -136,15 +95,6 @@ const sessionCoSignTypes = {
   CoSign: [
     { name: "userOperationHash", type: "bytes32" },
     { name: "validUntil", type: "uint48" }
-  ]
-} as const
-
-const sessionDomainTypes = {
-  EIP712Domain: [
-    { name: "name", type: "string" },
-    { name: "version", type: "string" },
-    { name: "chainId", type: "uint256" },
-    { name: "verifyingContract", type: "address" }
   ]
 } as const
 
@@ -166,12 +116,8 @@ type SessionProposal = {
   validUntil: number
 }
 
-/**
- * A co-signed key's proposal as EIP-712 encodes it, `0x1901`, the domain's
- * hash and the proposal's: its keccak-256 is the hash the key signs, which
- * `leanSphincs.sign` signs given these bytes.
- */
-export const encodeSliceWalletSessionProposal = ({
+/** A co-signed key's proposal as EIP-712 types it. */
+const sessionProposalTypedData = ({
   account,
   callData,
   chainId,
@@ -180,36 +126,7 @@ export const encodeSliceWalletSessionProposal = ({
   permissionId,
   validUntil
 }: SessionProposal) =>
-  concat([
-    "0x1901",
-    hashDomain({
-      domain: { ...sessionDomain(chainId), chainId: BigInt(chainId) },
-      types: sessionDomainTypes
-    }),
-    hashStruct({
-      data: {
-        account,
-        callData,
-        id: pad(permissionId, { dir: "right", size: 32 }),
-        maxAccountFee,
-        nonce,
-        validUntil
-      },
-      primaryType: "Proposal",
-      types: sessionProposalTypes
-    })
-  ])
-
-export const hashSliceWalletSessionProposal = ({
-  account,
-  callData,
-  chainId,
-  maxAccountFee,
-  nonce,
-  permissionId,
-  validUntil
-}: SessionProposal) =>
-  hashTypedData({
+  ({
     domain: sessionDomain(chainId),
     message: {
       account,
@@ -221,7 +138,18 @@ export const hashSliceWalletSessionProposal = ({
     },
     primaryType: "Proposal",
     types: sessionProposalTypes
-  })
+  }) as const
+
+/**
+ * A co-signed key's proposal as EIP-712 encodes it, `0x1901`, the domain's
+ * hash and the proposal's: its keccak-256 is the hash the key signs, which
+ * `leanSphincs.sign` signs given these bytes.
+ */
+export const encodeSliceWalletSessionProposal = (proposal: SessionProposal) =>
+  encodeSliceWalletTypedData(sessionProposalTypedData(proposal))
+
+export const hashSliceWalletSessionProposal = (proposal: SessionProposal) =>
+  hashTypedData(sessionProposalTypedData(proposal))
 
 export const hashSliceWalletSessionCoSign = ({
   chainId,
@@ -258,35 +186,4 @@ export const parseSliceWalletUncompressedPublicKey = (publicKey: Hex) => {
     x: bytesToBigInt(bytes.slice(1, 33)),
     y: bytesToBigInt(bytes.slice(33, 65))
   }
-}
-
-/** WebAuthnSigner's install data, after the permission id. */
-const webAuthnSignerDataAbiParameters = [
-  {
-    components: [
-      { name: "pubKeyX", type: "uint256" },
-      { name: "pubKeyY", type: "uint256" }
-    ],
-    name: "WebAuthnSignerData",
-    type: "tuple"
-  },
-  { name: "authenticatorIdHash", type: "bytes32" }
-] as const
-
-/** What WebAuthnSigner keeps of a key: its coordinates and its credential's hash. */
-export const encodeSliceWalletWebAuthnSignerData = ({
-  credentialIdHash,
-  publicKey
-}: {
-  credentialIdHash: Hex
-  publicKey: Hex
-}) => {
-  const { x, y } = parseSliceWalletUncompressedPublicKey(publicKey)
-  if (hexToBytes(credentialIdHash).length !== 32) {
-    throw new Error("WebAuthn credential id hash must be 32 bytes.")
-  }
-  return encodeAbiParameters(webAuthnSignerDataAbiParameters, [
-    { pubKeyX: x, pubKeyY: y },
-    credentialIdHash
-  ])
 }
