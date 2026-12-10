@@ -18,6 +18,7 @@ import {
   createSliceWalletLeanSphincsSigner,
   deriveSliceWalletLeanSphincsSeed,
   getSliceWalletOwnerPrfInput,
+  isSliceWalletPasskeySecretDerived,
   sliceWalletLeanSphincsPrfInput,
   sliceWalletRecoveryGuardianPrfInput
 } from "./leanSphincsSigner"
@@ -152,6 +153,61 @@ describe("leanVM's leanSPHINCS signer", () => {
     )
     expect(() => getSliceWalletOwnerPrfInput("0x01")).toThrow(
       "An owner's salt is 32 bytes."
+    )
+  })
+})
+
+describe("isSliceWalletPasskeySecretDerived", () => {
+  /** A creation's response whose authenticator data names `aaguid`. */
+  const created = (aaguid: Hex, flags = 0x45) => ({
+    response: {
+      getAuthenticatorData: () =>
+        new Uint8Array([
+          ...new Uint8Array(32).fill(7),
+          flags,
+          0,
+          0,
+          0,
+          0,
+          ...hexToBytes(aaguid),
+          0,
+          1,
+          9
+        ]).buffer
+    } as never
+  })
+
+  test("refuses each Nitrokey whose secret is its private key's", () => {
+    for (const aaguid of [
+      "0xec99db19cd1f4c06a2a9940f17a6a30b",
+      "0x2cd2f727f6ca44da8f485c2e5da000a2",
+      "0x9a03e5374cbe4a01b2e2242e0dd9a59b"
+    ] as const)
+      expect(isSliceWalletPasskeySecretDerived(created(aaguid))).toBe(true)
+  })
+
+  test("passes other authenticators and creations that name none", () => {
+    // Google Password Manager stores a random secret when creation asks for
+    // PRF, as Slice ID's always does.
+    expect(
+      isSliceWalletPasskeySecretDerived(
+        created("0xea9b8d664d011d213ceab6b48cb575d4")
+      )
+    ).toBe(false)
+    expect(
+      isSliceWalletPasskeySecretDerived(
+        created("0x00000000000000000000000000000000")
+      )
+    ).toBe(false)
+    // No attested credential data (AT unset), so no AAGUID to read.
+    expect(
+      isSliceWalletPasskeySecretDerived(
+        created("0xec99db19cd1f4c06a2a9940f17a6a30b", 0x05)
+      )
+    ).toBe(false)
+    expect(isSliceWalletPasskeySecretDerived({})).toBe(false)
+    expect(isSliceWalletPasskeySecretDerived({ response: {} as never })).toBe(
+      false
     )
   })
 })

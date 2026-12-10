@@ -1,4 +1,4 @@
-import { type Address, type Hex, hexToBytes, size } from "viem"
+import { type Address, bytesToHex, type Hex, hexToBytes, size } from "viem"
 import {
   requireSliceWalletLeanSphincsProfile,
   sliceWalletLeanSphincsCurrentVerifier
@@ -70,6 +70,41 @@ export const deriveSliceWalletLeanSphincsSeed = async (
       256
     )
   )
+}
+
+/**
+ * Authenticators, by AAGUID, whose PRF secret is computed from the passkey's
+ * own private key instead of drawn at random (Trussed's `fido-authenticator`,
+ * `HMAC(private key, uv)`): Nitrokey 3 xN, Nitrokey 3 AM and Nitrokey
+ * Passkey. Whoever takes such a passkey's elliptic-curve key takes its
+ * leanSPHINCS key too.
+ */
+const derivedSecretAaguids: ReadonlySet<Hex> = new Set([
+  "0xec99db19cd1f4c06a2a9940f17a6a30b",
+  "0x2cd2f727f6ca44da8f485c2e5da000a2",
+  "0x9a03e5374cbe4a01b2e2242e0dd9a59b"
+])
+
+/**
+ * Whether a passkey just created (`PublicKeyCredential`) comes from an
+ * authenticator whose PRF secret is its private key's, by the AAGUID its
+ * authenticator data names: its leanSPHINCS key would protect nothing the
+ * passkey's own key doesn't. A creation that names none (a browser that
+ * zeroes it or gives no authenticator data) passes: a secret's origin
+ * can't be told from its outputs.
+ */
+export const isSliceWalletPasskeySecretDerived = (
+  credential: Partial<Pick<PublicKeyCredential, "response">>
+) => {
+  const response = credential.response as
+    | Partial<AuthenticatorAttestationResponse>
+    | undefined
+  if (typeof response?.getAuthenticatorData !== "function") return false
+  const data = new Uint8Array(response.getAuthenticatorData())
+  // The RP id hash (32 bytes), flags (1) and counter (4), then the attested
+  // credential's AAGUID (16) where the flags set AT (0x40).
+  if (data.length < 53 || ((data[32] ?? 0) & 0x40) === 0) return false
+  return derivedSecretAaguids.has(bytesToHex(data.subarray(37, 53)))
 }
 
 /** The functions `lean-sphincs/signer.wasm` exports. */
