@@ -12,7 +12,7 @@ export type SliceWalletOwnerListRequest = {
   action: "list_permissions"
   cursor: { createdAt: string; id: string } | null
   limit: number
-  signerScheme: "p256" | null
+  signerScheme: "lean-sphincs" | null
   statuses: readonly WalletExecutionPermissionStatus[]
 }
 
@@ -66,7 +66,7 @@ type SliceWalletOwnerPermissionBase = {
 
 export type SliceWalletOwnerPermission = SliceWalletOwnerPermissionBase & {
   grantKind: "checkout" | "management"
-  signerScheme: "p256"
+  signerScheme: "lean-sphincs"
 }
 
 export type SliceWalletOwnerSpendingUsagePeriod =

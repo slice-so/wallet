@@ -180,7 +180,7 @@ const readCoSignerConfiguration = async (
   grantKind: "checkout" | "management"
 ) => {
   const url = sliceApiV1Endpoint(
-    "/wallet-permissions/execution/p256/configuration"
+    "/wallet-permissions/execution/key/configuration"
   )
   url.searchParams.set("chainId", String(chainId))
   const configuration = await readJson<{
@@ -212,7 +212,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
       const body = await readJson<CoSignChallengeWire>(
         await fetchImpl(
           endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(walletPermissionId)}/co-sign/challenge`
+            `/wallet-permissions/execution/key/${encodeURIComponent(walletPermissionId)}/co-sign/challenge`
           ),
           { method: "POST" }
         )
@@ -231,7 +231,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
     }>(
       await fetchImpl(
         endpoint(
-          `/wallet-permissions/execution/p256/${encodeURIComponent(input.walletPermissionId)}/co-sign`
+          `/wallet-permissions/execution/key/${encodeURIComponent(input.walletPermissionId)}/co-sign`
         ),
         {
           body: stringifyUserOperation({
@@ -282,7 +282,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
         await readJson<{ challenge: string; expiresAt: number }>(
           await fetchImpl(
             endpoint(
-              `/wallet-permissions/execution/p256/${encodeURIComponent(walletPermissionId)}/session/challenge`
+              `/wallet-permissions/execution/key/${encodeURIComponent(walletPermissionId)}/session/challenge`
             ),
             { method: "POST" }
           )
@@ -292,7 +292,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
       readJson<SliceWalletCheckoutExecutionPermissionState>(
         await fetchImpl(
           endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+            `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
           ),
           {
             body: JSON.stringify({
@@ -312,7 +312,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
       }>(
         await fetchImpl(
           endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+            `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
           ),
           {
             body: JSON.stringify({
@@ -332,7 +332,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
       readJson<{ finalized: true }>(
         await fetchImpl(
           endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+            `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
           ),
           {
             body: JSON.stringify({
@@ -387,65 +387,62 @@ export const createSliceWalletCheckoutExecutionClient = ({
       }
       const response =
         await readJson<SliceWalletCheckoutExecutionGrantRegistration>(
-          await fetchImpl(
-            endpoint("/wallet-permissions/execution/p256/grant"),
-            {
-              body: stringifyUserOperation({
-                accountAddress: session.account,
-                accountIndex: authorization.accountIndex,
-                ...(authorization.accountFactory === undefined
-                  ? {}
-                  : { accountFactory: authorization.accountFactory }),
-                ...(authorization.accountFactoryData === undefined
-                  ? {}
-                  : { accountFactoryData: authorization.accountFactoryData }),
-                ...(checkout.allowanceUsdMicros === undefined
-                  ? {}
-                  : { allowanceUsdMicros: checkout.allowanceUsdMicros }),
-                ...(checkout.limits === undefined
-                  ? {}
-                  : { limits: checkout.limits }),
-                ...(checkout.termsVersion === undefined
-                  ? {}
-                  : { termsVersion: checkout.termsVersion }),
-                ...(checkout.termsSalt === undefined
-                  ? {}
-                  : { termsSalt: checkout.termsSalt }),
-                ...(checkout.termsHash === undefined
-                  ? {}
-                  : { termsHash: checkout.termsHash }),
-                appOrigin: authorization.appOrigin,
-                chainId: session.chainId,
-                coSignerAddress,
-                ...(authorization.deviceLabel === undefined
-                  ? {}
-                  : { deviceLabel: authorization.deviceLabel }),
-                expiresAt: new Date(session.expiresAt * 1_000).toISOString(),
-                grantKind: "checkout",
-                nonce: executionGrant.nonce,
-                permissionId: session.permissionId,
-                policy: serializeWalletPolicyDescriptor(session.policy),
-                publicKey: session.publicKey,
-                rootCredentialIdHash:
-                  authorization.rootCredential.credentialIdHash,
-                rootPublicKey: authorization.rootCredential.publicKey,
-                ...("rootUserOperation" in authorization
-                  ? {
-                      enableNonce: "0",
-                      rootUserOperation: authorization.rootUserOperation
-                    }
-                  : {
-                      enableNonce: authorization.enableNonce,
-                      enableSignature: authorization.enableSignature
-                    }),
-                signerId: session.signerId,
-                signerProof: executionGrant.signerProof,
-                signerScheme: "p256"
-              }),
-              headers: { "content-type": "application/json" },
-              method: "POST"
-            }
-          )
+          await fetchImpl(endpoint("/wallet-permissions/execution/key/grant"), {
+            body: stringifyUserOperation({
+              accountAddress: session.account,
+              accountIndex: authorization.accountIndex,
+              ...(authorization.accountFactory === undefined
+                ? {}
+                : { accountFactory: authorization.accountFactory }),
+              ...(authorization.accountFactoryData === undefined
+                ? {}
+                : { accountFactoryData: authorization.accountFactoryData }),
+              ...(checkout.allowanceUsdMicros === undefined
+                ? {}
+                : { allowanceUsdMicros: checkout.allowanceUsdMicros }),
+              ...(checkout.limits === undefined
+                ? {}
+                : { limits: checkout.limits }),
+              ...(checkout.termsVersion === undefined
+                ? {}
+                : { termsVersion: checkout.termsVersion }),
+              ...(checkout.termsSalt === undefined
+                ? {}
+                : { termsSalt: checkout.termsSalt }),
+              ...(checkout.termsHash === undefined
+                ? {}
+                : { termsHash: checkout.termsHash }),
+              appOrigin: authorization.appOrigin,
+              chainId: session.chainId,
+              coSignerAddress,
+              ...(authorization.deviceLabel === undefined
+                ? {}
+                : { deviceLabel: authorization.deviceLabel }),
+              expiresAt: new Date(session.expiresAt * 1_000).toISOString(),
+              grantKind: "checkout",
+              nonce: executionGrant.nonce,
+              permissionId: session.permissionId,
+              policy: serializeWalletPolicyDescriptor(session.policy),
+              publicKey: session.publicKey,
+              rootCredentialIdHash:
+                authorization.rootCredential.credentialIdHash,
+              rootPublicKey: authorization.rootCredential.publicKey,
+              ...("rootUserOperation" in authorization
+                ? {
+                    enableNonce: "0",
+                    rootUserOperation: authorization.rootUserOperation
+                  }
+                : {
+                    enableNonce: authorization.enableNonce,
+                    enableSignature: authorization.enableSignature
+                  }),
+              signerId: session.signerId,
+              signerProof: executionGrant.signerProof,
+              signerScheme: "lean-sphincs"
+            }),
+            headers: { "content-type": "application/json" },
+            method: "POST"
+          })
         )
       const registration = parseRegistration(response)
       if (
@@ -474,7 +471,7 @@ export const createSliceWalletCheckoutExecutionClient = ({
       readJson<{ revoked: true }>(
         await fetchImpl(
           endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+            `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
           ),
           {
             body: JSON.stringify({
@@ -511,7 +508,7 @@ export const createSliceWalletManagementExecutionClient = ({
     }>(
       await fetchImpl(
         sliceApiV1Endpoint(
-          `/wallet-permissions/execution/p256/${encodeURIComponent(walletPermissionId)}/management/co-sign`
+          `/wallet-permissions/execution/key/${encodeURIComponent(walletPermissionId)}/management/co-sign`
         ),
         {
           body: stringifyUserOperation({
@@ -556,7 +553,7 @@ export const createSliceWalletManagementExecutionClient = ({
       await readJson<{ challenge: string; expiresAt: number }>(
         await fetchImpl(
           sliceApiV1Endpoint(
-            `/wallet-permissions/execution/p256/${encodeURIComponent(walletPermissionId)}/session/challenge`
+            `/wallet-permissions/execution/key/${encodeURIComponent(walletPermissionId)}/session/challenge`
           ),
           { method: "POST" }
         )
@@ -568,7 +565,7 @@ export const createSliceWalletManagementExecutionClient = ({
     }>(
       await fetchImpl(
         sliceApiV1Endpoint(
-          `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+          `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
         ),
         {
           body: JSON.stringify({
@@ -588,7 +585,7 @@ export const createSliceWalletManagementExecutionClient = ({
     readJson<{ finalized: true }>(
       await fetchImpl(
         sliceApiV1Endpoint(
-          `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+          `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
         ),
         {
           body: JSON.stringify({
@@ -617,10 +614,10 @@ export const createSliceWalletManagementExecutionClient = ({
         await fetchImpl(
           registerThroughSliceId
             ? new URL(
-                "/v1/api/wallet-permissions/execution/p256/grant",
+                "/v1/api/wallet-permissions/execution/key/grant",
                 getSliceServiceOrigin("id")
               )
-            : sliceApiV1Endpoint("/wallet-permissions/execution/p256/grant"),
+            : sliceApiV1Endpoint("/wallet-permissions/execution/key/grant"),
           {
             ...(registerThroughSliceId ? { credentials: "include" } : {}),
             body: JSON.stringify({
@@ -648,7 +645,7 @@ export const createSliceWalletManagementExecutionClient = ({
               enableSignature: authorization.enableSignature,
               signerId: session.signerId,
               signerProof: executionGrant.signerProof,
-              signerScheme: "p256"
+              signerScheme: "lean-sphincs"
             }),
             headers: { "content-type": "application/json" },
             method: "POST"
@@ -681,7 +678,7 @@ export const createSliceWalletManagementExecutionClient = ({
     readJson<{ revoked: true }>(
       await fetchImpl(
         sliceApiV1Endpoint(
-          `/wallet-permissions/execution/p256/${encodeURIComponent(proof.walletPermissionId)}/session`
+          `/wallet-permissions/execution/key/${encodeURIComponent(proof.walletPermissionId)}/session`
         ),
         {
           body: JSON.stringify({

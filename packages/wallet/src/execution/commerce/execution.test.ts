@@ -81,7 +81,7 @@ describe("Slice checkout execution client", () => {
     const url = new URL(requestUrl)
     expect(url.origin).toBe("https://api.slice.so")
     expect(url.pathname).toBe(
-      "/v1/wallet-permissions/execution/p256/configuration"
+      "/v1/wallet-permissions/execution/key/configuration"
     )
     expect(url.searchParams.get("chainId")).toBe("31337")
     // A zero co-signer can never sign: no key names it.
@@ -238,7 +238,7 @@ describe("Slice checkout execution client", () => {
       rootCredentialIdHash: rootCredential.credentialIdHash,
       rootPublicKey: rootCredential.publicKey,
       signerId: signer,
-      signerScheme: "p256"
+      signerScheme: "lean-sphincs"
     })
     expect(body.privateKey).toBeUndefined()
   })
@@ -334,7 +334,7 @@ describe("Slice management execution client", () => {
     }
   })
 
-  it("forwards only the root-authorized account-wide P-256 grant", async () => {
+  it("forwards only the root-authorized account-wide execution key grant", async () => {
     const managementPolicy = createSliceStoreManagementPolicyDescriptor({
       account,
       chainId: 8453,
@@ -395,11 +395,11 @@ describe("Slice management execution client", () => {
     )
     expect(requests).toEqual([
       [
-        `${getSliceServiceOrigin("api")}/v1/wallet-permissions/execution/p256/grant`,
+        `${getSliceServiceOrigin("api")}/v1/wallet-permissions/execution/key/grant`,
         undefined
       ],
       [
-        `${getSliceServiceOrigin("id")}/v1/api/wallet-permissions/execution/p256/grant`,
+        `${getSliceServiceOrigin("id")}/v1/api/wallet-permissions/execution/key/grant`,
         "include"
       ]
     ])
@@ -422,7 +422,7 @@ describe("Slice management execution client", () => {
       enableSignature: "0x01",
       rootCredentialIdHash: rootCredential.credentialIdHash,
       rootPublicKey: rootCredential.publicKey,
-      signerScheme: "p256"
+      signerScheme: "lean-sphincs"
     })
     expect("slicerId" in body).toBe(false)
     expect("slicerAddress" in body).toBe(false)
@@ -486,7 +486,7 @@ describe("Slice management execution client", () => {
     const [sent] = requests
     expect(sent?.method).toBe("POST")
     expect(new URL(sent?.url ?? "").pathname).toBe(
-      "/v1/wallet-permissions/execution/p256/management%201/management/co-sign"
+      "/v1/wallet-permissions/execution/key/management%201/management/co-sign"
     )
     // The key's proposal and the operation it covers, quantities as hex.
     expect(JSON.parse(sent?.body ?? "{}")).toEqual({

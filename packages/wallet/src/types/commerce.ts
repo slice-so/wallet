@@ -43,7 +43,7 @@ export type SliceWalletCheckoutExecutionPermissionSnapshot = {
   expiresAt: string
   remainingMicros: string
   signerAddress: Address
-  signerScheme: "p256"
+  signerScheme: "lean-sphincs"
   permissionId: Hex
   walletPolicy: SerializedWalletPolicyDescriptor
 }
