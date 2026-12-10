@@ -300,7 +300,7 @@ describe("Kernel v4 recovery proposals", () => {
 
   test("charges the account nothing, with limits for every chain", () => {
     expect(sliceWalletRecoveryOperationGas).toEqual({
-      callGasLimit: 2_000_000n,
+      callGasLimit: 300_000n,
       maxFeePerGas: 0n,
       maxPriorityFeePerGas: 0n,
       preVerificationGas: 100_000n,

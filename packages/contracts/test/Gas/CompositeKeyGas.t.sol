@@ -47,7 +47,9 @@ import {IWeightedMessageAccount, WeightedOwnersFixture} from "../WeightedOwners/
 ///         operation, is the operation's.
 ///
 ///         Beside them, a checkout key's payment, its leanSPHINCS session key co-signed by Slice's ECDSA key: its full
-///         validation, and what an estimate with the wallet SDK's stub measures of it.
+///         validation, and what an estimate with the wallet SDK's stub measures of it. And a recovery's execution with
+///         the wallet SDK's fixed gas: the least call gas its rotation runs with, and the least gas limit of the
+///         transaction that sends it, against the SDK's.
 contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint128 private constant VERIFICATION_GAS = 3_000_000;
     uint128 private constant CALL_GAS = 1_000_000;
@@ -71,6 +73,23 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint256 private constant RELAY_VERIFICATION_CAP = 1_600_000;
     /// @dev The most guardians a recovery method names (`sliceWalletRecoveryGuardianLimit`).
     uint256 private constant MAX_GUARDIANS = 16;
+    /// @dev The most guardian approvals a recovery operation carries (`sliceWalletRecoveryApprovalLimit`), and the most
+    ///      owners Slice ID gives a root (`sliceWalletAccountTargetOwnerLimit`).
+    uint24 private constant MAX_RECOVERY_APPROVALS = 7;
+    uint256 private constant MAX_ROOT_OWNERS = 16;
+    /// @dev A recovery request's own nonce key (`getSliceWalletRecoveryNonceKey`), in the two bytes before a
+    ///      permission nonce's sequence, and the salt of the root its rotation installs.
+    uint256 private constant RECOVERY_REQUEST_KEY = 1;
+    bytes32 private constant RECOVERED_ROOT_SALT = keccak256("recovered root");
+    /// @dev The wallet SDK's gas for every recovery operation (`sliceWalletRecoveryOperationGas`): its call gas, and
+    ///      verification for ten approvals at 60,000 and the leanSPHINCS profile's 140,000 each, beside `_op`'s 100,000
+    ///      preVerificationGas and zero fees; and the gas a finish's transaction carries (`sliceWalletRecoveryFinishGas`),
+    ///      for seven approvals' verification, call data and EntryPoint's 64/63 of the call gas.
+    uint128 private constant SDK_RECOVERY_CALL_GAS = 300_000;
+    uint128 private constant SDK_RECOVERY_VERIFICATION_GAS = 2_000_000;
+    uint256 private constant SDK_RECOVERY_FINISH_GAS = 2_878_402;
+    /// @dev EIP-7825's cap on a transaction's gas.
+    uint256 private constant TRANSACTION_GAS_CAP = 1 << 24;
     /// @dev A checkout key: its permission, Slice's ECDSA co-signer, the deadline both sign, and the most the account
     ///      pays for an operation, which the session key signs.
     bytes4 private constant CHECKOUT = 0xc0c0a001;
@@ -93,6 +112,24 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         uint256 signatureBytes;
     }
 
+    /// @dev A recovery execution's figures: EntryPoint's verification measure, the least call gas its rotation runs
+    ///      with, its transaction's gas before its refund and the refund, the least gas limit it runs under, whether it
+    ///      runs under the wallet SDK's finish gas, and its call data: its bytes, nonzero bytes, the signature's bytes,
+    ///      and what a transaction pays for it at the standard rate and at EIP-7623's floor.
+    struct Finish {
+        uint256 verification;
+        uint256 callGas;
+        uint256 transaction;
+        uint256 refund;
+        uint256 leastTransaction;
+        bool runsWithSdkGas;
+        uint256 callDataBytes;
+        uint256 nonzero;
+        uint256 signatureBytes;
+        uint256 standard;
+        uint256 floor;
+    }
+
     LeanSphincsTestSigner private leanA;
     LeanSphincsTestSigner private leanB;
     /// @dev Whether leanSPHINCS signatures are the twin's, any bytes of their length.
@@ -111,6 +148,11 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     LeanSphincsTestSigner private checkoutSession;
     address private checkoutToken;
     address private checkoutProducts;
+    /// @dev The guardians that sign a recovery, in ascending order of their ids: their composite keys, passkeys and
+    ///      leanSPHINCS keys.
+    bytes[] private approverKeys;
+    uint256[] private approverPasskeys;
+    LeanSphincsTestSigner[] private approverLeans;
 
     function setUp() public {
         _deployKernelV4();
@@ -207,6 +249,102 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         guardians[2] = _compositeId(_keyPair(0x6a03, keccak256("guardian C's key")));
         _recoverable(guardians, 2);
         _report("6. guardians: 2 of 3 key pairs (recovery proposal)", _recoveryProposal(), _twoGuardiansSign, 2);
+    }
+
+    /// @dev A recovery's execution, the finish, at its most: the rotation of a root of the most devices, after the
+    ///      proposal's delay, signed by the most approvals of a method naming the most guardians, each a passkey's
+    ///      composite key as Slice ID makes one, at weight 1. Beside it, one approval and two, the rest the same.
+    function test_recoveryExecutionMostApprovals() public {
+        _reportRecoveryExecution(MAX_RECOVERY_APPROVALS);
+    }
+
+    function test_recoveryExecutionOneApproval() public {
+        _reportRecoveryExecution(1);
+    }
+
+    function test_recoveryExecutionTwoApprovals() public {
+        _reportRecoveryExecution(2);
+    }
+
+    /// @dev The call gas of a recovery's rotation, of a root of one device and of one of the most Slice ID gives a
+    ///      root: within the SDK's call gas.
+    function test_recoveryRotationByRootSize() public {
+        uint256[2] memory sizes = [uint256(1), MAX_ROOT_OWNERS];
+        for (uint256 i; i < sizes.length; i++) {
+            PackedUserOperation memory execution = _proposedRecovery(sizes[i], 1);
+            vm.etch(LEAN, ACCEPT_ALL);
+            twin = true;
+            uint256 callGas = _leastCallGas(execution);
+            twin = false;
+            console2.log("6. recovery rotation of a root of %d devices: call gas %d", sizes[i], callGas);
+            assertLe(callGas, SDK_RECOVERY_CALL_GAS);
+        }
+    }
+
+    /// @dev The figures of `approvals`' recovery execution. The transaction's gas, as forge reports it, is 21,000, its
+    ///      call data at the standard rate and the call's gas before the refund, or 21,000 and EIP-7623's floor where
+    ///      that is more; its sender pays that less the refund, at most a fifth of it, and never under the floor.
+    function _reportRecoveryExecution(uint24 approvals) private {
+        Finish memory finish = _measureRecoveryExecution(approvals);
+        uint256 refund = finish.refund < finish.transaction / 5 ? finish.refund : finish.transaction / 5;
+        uint256 charged = finish.transaction - refund;
+        if (charged < 21_000 + finish.floor) charged = 21_000 + finish.floor;
+        console2.log("6. recovery execution: %d approvals of 16 guardians, root of 16 devices", approvals);
+        console2.log("  verification gas %d, call gas %d", finish.verification, finish.callGas);
+        console2.log(
+            "  transaction gas %d, after its refund %d (%s)",
+            finish.transaction,
+            charged,
+            charged == 21_000 + finish.floor ? "EIP-7623's floor" : "call data at the standard rate"
+        );
+        console2.log(
+            "  least gas limit %d; with the SDK's finish gas %d: %s",
+            finish.leastTransaction,
+            SDK_RECOVERY_FINISH_GAS,
+            finish.runsWithSdkGas ? "runs" : "refused"
+        );
+        console2.log(
+            "  call data bytes %d, nonzero %d, signature bytes %d",
+            finish.callDataBytes,
+            finish.nonzero,
+            finish.signatureBytes
+        );
+        console2.log("  call data at the standard rate %d, floor %d", finish.standard, finish.floor);
+        assertLe(finish.transaction, finish.leastTransaction, "the least gas limit covers the gas used");
+        assertEq(finish.runsWithSdkGas, finish.leastTransaction <= SDK_RECOVERY_FINISH_GAS, "the least gas limit");
+        assertTrue(finish.runsWithSdkGas, "the finish runs with the SDK's gas");
+    }
+
+    /// @dev The execution of `approvals`' recovery of a root of the most devices, signed, as `handleOps` runs it
+    ///      alone, a transaction of its own.
+    function _measureRecoveryExecution(uint24 approvals) private returns (Finish memory finish) {
+        PackedUserOperation memory op = _proposedRecovery(MAX_ROOT_OWNERS, approvals);
+        op.signature = _guardiansSign(op);
+        finish.signatureBytes = op.signature.length;
+        bytes memory data = _handleOps(op);
+        finish.callDataBytes = data.length;
+        (finish.nonzero, finish.standard, finish.floor) = _callDataCost(data);
+        uint256 snapshot = vm.snapshotState();
+        (bool taken, uint256 actual, uint256 transaction) = _run(op);
+        assertTrue(taken, "the execution is taken");
+        finish.transaction = transaction;
+        finish.refund = uint256(int256(vm.lastCallGas().gasRefunded));
+        vm.revertToState(snapshot);
+        finish.runsWithSdkGas = _runsUnder(data, SDK_RECOVERY_FINISH_GAS);
+        vm.revertToState(snapshot);
+        finish.leastTransaction = _leastTransactionGas(data);
+        // The twin: the same operation, its leanSPHINCS verifier accepting anything.
+        vm.etch(LEAN, ACCEPT_ALL);
+        uint256 twinActual;
+        (taken, twinActual,) = _run(op);
+        assertTrue(taken, "the twin is taken");
+        vm.revertToState(snapshot);
+        vm.etch(LEAN, ACCEPT_ALL);
+        twin = true;
+        finish.verification = _leastVerification(op, _guardiansSign) + actual - twinActual;
+        finish.callGas = _leastCallGas(op);
+        twin = false;
+        vm.revertToState(snapshot);
     }
 
     // ==================== 7. Account changes ====================
@@ -342,17 +480,13 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         for (uint256 i; i < MAX_GUARDIANS; i++) {
             guardians[i] = _compositeId(_keyPair(0x6b00 + i, keccak256(abi.encode("guardian", i))));
             weights[i] = 1;
-            // WeightedSigner takes its signers in ascending order.
-            for (uint256 j = i; j > 0 && guardians[j] < guardians[j - 1]; j--) {
-                (guardians[j], guardians[j - 1]) = (guardians[j - 1], guardians[j]);
-            }
         }
         KernelInstall[] memory root = _root(_one(_compositeId(keyA)), 1);
         KernelInstall[3] memory recovery = _recoveryPackages(
             address(new ScopedCallPolicy()),
             address(new TimelockPolicy()),
             address(signer),
-            GuardianSignatures.config(guardians, weights, 1, bytes32(0))
+            GuardianSignatures.config(_ascending(guardians), weights, 1, bytes32(0))
         );
         KernelInstall[] memory installs = new KernelInstall[](4);
         (installs[0], installs[1], installs[2], installs[3]) = (root[0], recovery[0], recovery[1], recovery[2]);
@@ -635,6 +769,27 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         return _permissionSignature(2, aFirst ? bytes.concat(a, b) : bytes.concat(b, a));
     }
 
+    /// @dev The approving guardians' signature, each a device's: all but the last approve the proposal, in ascending
+    ///      order, and the last signs the operation.
+    function _guardiansSign(PackedUserOperation memory op) private returns (bytes memory approvals) {
+        bytes32 proposal =
+            GuardianSignatures.proposalDigest(address(signer), op.sender, ID, op.callData, op.nonce, configuration);
+        uint256 last = approverKeys.length - 1;
+        for (uint256 i; i <= last; i++) {
+            approvals = bytes.concat(
+                approvals,
+                _keyApproval(
+                    COMPOSITE_KEY_VERIFIER,
+                    approverKeys[i],
+                    _deviceSignature(
+                        approverPasskeys[i], LEAN, approverLeans[i], i < last ? proposal : _guardianFinal(op)
+                    )
+                )
+            );
+        }
+        return _permissionSignature(2, approvals);
+    }
+
     /// @dev The twin's leanSPHINCS signatures are any bytes of a signature's length, which its verifiers accept.
     function _leanSphincsSignature(LeanSphincsTestSigner key, bytes32 hash)
         internal
@@ -706,13 +861,19 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     /// @dev An account whose root is device A and whose recovery's guardians are `guardians`, under `threshold`.
     function _recoverable(address[] memory guardians, uint24 threshold) private {
+        _recoverable(_one(_deviceOwner(BOB, LEAN, leanA.publicKey())), guardians, threshold);
+    }
+
+    /// @dev An account whose root's owners are `owners`, any one of them signing, and whose recovery's guardians are
+    ///      `guardians`, under `threshold`.
+    function _recoverable(address[] memory owners, address[] memory guardians, uint24 threshold) private {
         uint24[] memory weights = new uint24[](guardians.length);
         for (uint256 i; i < weights.length; i++) {
             weights[i] = 1;
         }
         bytes memory guardianConfig = GuardianSignatures.config(guardians, weights, threshold, bytes32(0));
         KernelInstall[] memory installs = new KernelInstall[](4);
-        installs[0] = _rootInstall(address(validator), _rootData(_one(_deviceOwner(BOB, LEAN, leanA.publicKey())), 1));
+        installs[0] = _rootInstall(address(validator), _rootData(owners, 1));
         timelock = address(new TimelockPolicy());
         KernelInstall[3] memory recovery =
             _recoveryPackages(address(new ScopedCallPolicy()), timelock, address(signer), guardianConfig);
@@ -723,19 +884,108 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     /// @dev The recovery's proposal: the timelock's `createProposal` of the root's rotation.
     function _recoveryProposal() private view returns (PackedUserOperation memory) {
-        address[] memory targets = new address[](2);
-        (targets[0], targets[1]) = (address(validator), address(validator));
-        bytes[] memory data = new bytes[](2);
-        data[0] = abi.encodeCall(WeightedValidator.onUninstall, (""));
-        data[1] = abi.encodeCall(WeightedValidator.onInstall, (_config(CAROL, 1)));
         uint256 nonce = _permissionNonce(PERMISSION, 1, true);
-        bytes memory rotation = _batch(targets, data);
+        bytes memory rotation = _rotation(_config(CAROL, 1));
         return _op(
             account,
             _permissionNonce(PERMISSION, 0, true),
             "",
             _single(timelock, 0, abi.encodeCall(TimelockPolicy.createProposal, (ID, rotation, nonce)))
         );
+    }
+
+    /// @dev The recovery's rotation (`buildRecoveryRotationCalls`): the root's uninstall, then its install of
+    ///      `rootData`.
+    function _rotation(bytes memory rootData) private view returns (bytes memory) {
+        address[] memory targets = new address[](2);
+        (targets[0], targets[1]) = (address(validator), address(validator));
+        bytes[] memory data = new bytes[](2);
+        data[0] = abi.encodeCall(WeightedValidator.onUninstall, (""));
+        data[1] = abi.encodeCall(WeightedValidator.onInstall, (rootData));
+        return _batch(targets, data);
+    }
+
+    /// @dev An account whose root holds `rootOwners` devices and whose recovery names the most guardians, each a
+    ///      passkey's composite key, under the threshold `approvals`, the first `approvals` of them signing. A request
+    ///      as the wallet SDK makes one, on its own nonce key: its proposal of the rotation to one passkey under a new
+    ///      salt, run, and the delay passed. Returns the request's execution with the SDK's gas, unsigned.
+    function _proposedRecovery(uint256 rootOwners, uint24 approvals)
+        private
+        returns (PackedUserOperation memory execution)
+    {
+        address[] memory owners = new address[](rootOwners);
+        for (uint256 i; i < rootOwners; i++) {
+            owners[i] = _deviceOwner(0x7d00 + i, LEAN, keccak256(abi.encode("device", i)));
+        }
+        _recoverable(owners, _passkeyGuardians(approvals), approvals);
+
+        uint256 requestKey = RECOVERY_REQUEST_KEY << 64;
+        execution = _op(
+            account,
+            _permissionNonce(PERMISSION, 1, true) | requestKey,
+            "",
+            _rotation(_config(CAROL, 1, RECOVERED_ROOT_SALT))
+        );
+        execution.accountGasLimits = bytes32(uint256(SDK_RECOVERY_VERIFICATION_GAS) << 128 | SDK_RECOVERY_CALL_GAS);
+        PackedUserOperation memory proposal = _op(
+            account,
+            _permissionNonce(PERMISSION, 0, true) | requestKey,
+            "",
+            _single(
+                timelock, 0, abi.encodeCall(TimelockPolicy.createProposal, (ID, execution.callData, execution.nonce))
+            )
+        );
+        // The proposal's leanSPHINCS signatures are the twin's: its cost isn't measured here.
+        vm.etch(LEAN, ACCEPT_ALL);
+        twin = true;
+        proposal.signature = _guardiansSign(proposal);
+        twin = false;
+        _submit(proposal);
+        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        vm.warp(block.timestamp + 3 days + 1);
+    }
+
+    /// @dev The most guardians, each a passkey's composite key, in ascending order; the first `approvals` of them sign,
+    ///      in ascending order of their ids.
+    function _passkeyGuardians(uint24 approvals) private returns (address[] memory guardians) {
+        guardians = new address[](MAX_GUARDIANS);
+        bytes[] memory keys = new bytes[](approvals);
+        LeanSphincsTestSigner[] memory leans = new LeanSphincsTestSigner[](approvals);
+        for (uint256 i; i < MAX_GUARDIANS; i++) {
+            bytes32 leanKey = keccak256(abi.encode("guardian", i));
+            if (i < approvals) {
+                leans[i] = _leanSphincsKey(leanKey);
+                leanKey = leans[i].publicKey();
+                keys[i] = _deviceKey(0x6c00 + i, LEAN, leanKey);
+            }
+            guardians[i] = _deviceOwner(0x6c00 + i, LEAN, leanKey);
+        }
+        uint256[] memory order = new uint256[](approvals);
+        for (uint256 i; i < approvals; i++) {
+            order[i] = i;
+            for (uint256 j = i; j > 0 && _compositeId(keys[order[j]]) < _compositeId(keys[order[j - 1]]); j--) {
+                (order[j], order[j - 1]) = (order[j - 1], order[j]);
+            }
+        }
+        delete approverKeys;
+        delete approverPasskeys;
+        delete approverLeans;
+        for (uint256 i; i < approvals; i++) {
+            approverKeys.push(keys[order[i]]);
+            approverPasskeys.push(0x6c00 + order[i]);
+            approverLeans.push(leans[order[i]]);
+        }
+        _ascending(guardians);
+    }
+
+    /// @dev `ids`, sorted in ascending order in place, as the wallet SDK installs a configuration's.
+    function _ascending(address[] memory ids) private pure returns (address[] memory) {
+        for (uint256 i = 1; i < ids.length; i++) {
+            for (uint256 j = i; j > 0 && ids[j] < ids[j - 1]; j--) {
+                (ids[j], ids[j - 1]) = (ids[j - 1], ids[j]);
+            }
+        }
+        return ids;
     }
 
     function _root(address[] memory owners, uint24 threshold) private returns (KernelInstall[] memory installs) {
@@ -861,12 +1111,63 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         (taken,) = address(ENTRY_POINT).call(data);
         transaction = vm.lastCallGas().gasTotalUsed;
         if (!taken) return (false, 0, 0);
+        bool success;
+        (success, actual) = _outcome();
+        assertTrue(success, "the operation's calls run");
+    }
+
+    /// @dev Whether `handleOps` with `data`, a transaction of its own with the gas limit `gasLimit`, runs its
+    ///      operation's calls. Forge gives an isolated call's transaction 21,000 and its call data's cost beside the
+    ///      call's gas, so the call gets what the limit leaves after them; a limit under EIP-7623's floor is invalid.
+    function _runsUnder(bytes memory data, uint256 gasLimit) private returns (bool) {
+        (, uint256 standard, uint256 floor) = _callDataCost(data);
+        if (gasLimit < 21_000 + (standard > floor ? standard : floor)) return false;
+        vm.recordLogs();
+        vm.prank(submitter, submitter);
+        (bool taken,) = address(ENTRY_POINT).call{gas: gasLimit - 21_000 - standard}(data);
+        if (!taken) return false;
+        (bool success,) = _outcome();
+        return success;
+    }
+
+    /// @dev The recorded operation's outcome: whether its calls ran, and EntryPoint's `actualGasUsed`.
+    function _outcome() private returns (bool success, uint256 actual) {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].topics[0] != IEntryPoint.UserOperationEvent.selector) continue;
-            bool success;
             (, success,, actual) = abi.decode(logs[i].data, (uint256, bool, uint256, uint256));
-            assertTrue(success, "the operation's calls run");
+        }
+    }
+
+    /// @dev The least `callGasLimit` under which `op`'s calls run, signed again for each: the gas they take.
+    ///      Searched up to `CALL_GAS`, past the SDK's, so a rotation that needs more than the SDK's shows it.
+    function _leastCallGas(PackedUserOperation memory op) private returns (uint256 low) {
+        low = 1;
+        uint256 high = CALL_GAS;
+        while (low < high) {
+            uint256 middle = (low + high) / 2;
+            PackedUserOperation memory probe = _limited(op, VERIFICATION_GAS);
+            probe.accountGasLimits = bytes32(uint256(VERIFICATION_GAS) << 128 | middle);
+            probe.signature = _guardiansSign(probe);
+            uint256 snapshot = vm.snapshotState();
+            bool runs = _runsUnder(_handleOps(probe), TRANSACTION_GAS_CAP);
+            vm.revertToState(snapshot);
+            if (runs) high = middle;
+            else low = middle + 1;
+        }
+    }
+
+    /// @dev The least gas limit of a transaction sending `data` to EntryPoint under which its operation runs.
+    function _leastTransactionGas(bytes memory data) private returns (uint256 low) {
+        low = 21_000;
+        uint256 high = TRANSACTION_GAS_CAP;
+        while (low < high) {
+            uint256 middle = (low + high) / 2;
+            uint256 snapshot = vm.snapshotState();
+            bool runs = _runsUnder(data, middle);
+            vm.revertToState(snapshot);
+            if (runs) high = middle;
+            else low = middle + 1;
         }
     }
 
@@ -879,14 +1180,19 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     /// @dev What a call with `data` spent, from its transaction's gas: less 21,000 and its call data at the standard
     ///      rate, which must have been above EIP-7623's floor.
     function _callGas(bytes memory data, uint256 transaction) private pure returns (uint256 spent) {
-        uint256 zeros;
-        for (uint256 i = 0; i < data.length; i++) {
-            if (data[i] == 0) zeros += 1;
-        }
-        uint256 standard = 4 * zeros + 16 * (data.length - zeros);
-        uint256 floor = 10 * (zeros + 4 * (data.length - zeros));
+        (, uint256 standard, uint256 floor) = _callDataCost(data);
         spent = transaction - 21_000 - standard;
         assertGt(standard + spent, floor, "the floor is under the call's gas");
+    }
+
+    /// @dev `data`'s nonzero bytes, and what a transaction pays for it at the standard rate and at EIP-7623's floor.
+    function _callDataCost(bytes memory data) private pure returns (uint256 nonzero, uint256 standard, uint256 floor) {
+        for (uint256 i = 0; i < data.length; i++) {
+            if (data[i] != 0) nonzero += 1;
+        }
+        uint256 zeros = data.length - nonzero;
+        standard = 4 * zeros + 16 * nonzero;
+        floor = 10 * (zeros + 4 * nonzero);
     }
 
     /// @dev A copy of `op` with verification gas `verification`, unsigned.

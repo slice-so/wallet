@@ -31,7 +31,9 @@ import {
   readSliceWalletRecoveryGuardians,
   type SliceKernelClient,
   type SliceWalletRecoveryGuardians,
-  sliceWalletOwnerKeyPattern
+  sliceWalletLeanSphincsProfile,
+  sliceWalletOwnerKeyPattern,
+  sliceWalletRecoveryApprovalLimit
 } from "./protocol/index"
 import {
   getKernelPermissionValidationId,
@@ -758,15 +760,29 @@ export const decodeSliceWalletRecoveryFinish = (
   }
 }
 
+const finishApprovals = BigInt(sliceWalletRecoveryApprovalLimit)
+
 /**
- * The most gas sending a finish takes: its operation's fixed limits and
- * EntryPoint's overhead around them. Whoever sends it pays at most this.
+ * The most gas sending a finish takes, with the most approvals an operation
+ * carries (`sliceWalletRecoveryApprovalLimit`), each a passkey guardian's:
+ * their verification, 120,000 and 60,000 besides each leanSPHINCS check;
+ * the operation's whole call gas, of which EntryPoint keeps 64/63 on hand
+ * before the rotation runs; the call data at 16 gas a byte, 1,800 bytes and
+ * 330 besides each leanSPHINCS signature; and the transaction's 21,000 with
+ * 100,000 for EntryPoint's own handling. `CompositeKeyGas.t.sol` measures
+ * seven approvals running under 2,728,268. Whoever sends it pays at most
+ * this.
  */
 export const sliceWalletRecoveryFinishGas =
-  sliceWalletRecoveryOperationGas.callGasLimit +
-  sliceWalletRecoveryOperationGas.verificationGasLimit +
-  sliceWalletRecoveryOperationGas.preVerificationGas +
-  300_000n
+  120_000n +
+  finishApprovals * (60_000n + sliceWalletLeanSphincsProfile.verificationGas) +
+  (sliceWalletRecoveryOperationGas.callGasLimit * 64n + 62n) / 63n +
+  16n *
+    (1_800n +
+      finishApprovals *
+        (330n + BigInt(sliceWalletLeanSphincsProfile.signatureBytes))) +
+  21_000n +
+  100_000n
 
 /**
  * Sends a finish on one of its chains from `walletClient`'s account, through

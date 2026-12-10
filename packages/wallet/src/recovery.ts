@@ -561,10 +561,12 @@ export const buildRecoveryNoOpCallData = () =>
  * each a composite key's check by the current deployment's leanSPHINCS
  * verifier (`sliceWalletLeanSphincsProfile`) and 60,000 for the rest of it,
  * more than the most an operation carries
- * (`sliceWalletRecoveryApprovalLimit`).
+ * (`sliceWalletRecoveryApprovalLimit`); and the rotation of a root of the
+ * most owners Slice ID gives one (`sliceWalletAccountTargetOwnerLimit`),
+ * 173,601 measured for 16 (`CompositeKeyGas.t.sol`).
  */
 export const sliceWalletRecoveryOperationGas = {
-  callGasLimit: 2_000_000n,
+  callGasLimit: 300_000n,
   maxFeePerGas: 0n,
   maxPriorityFeePerGas: 0n,
   preVerificationGas: 100_000n,
