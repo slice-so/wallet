@@ -93,14 +93,19 @@ const derivedSecretAaguids: ReadonlySet<Hex> = new Set([
  * zeroes it or gives no authenticator data) passes: a secret's origin
  * can't be told from its outputs.
  */
-export const isSliceWalletPasskeySecretDerived = (
-  credential: Partial<Pick<PublicKeyCredential, "response">>
-) => {
-  const response = credential.response as
-    | Partial<AuthenticatorAttestationResponse>
-    | undefined
-  if (typeof response?.getAuthenticatorData !== "function") return false
-  const data = new Uint8Array(response.getAuthenticatorData())
+export const isSliceWalletPasskeySecretDerived = (credential: {
+  response?: object
+}) => {
+  const { response } = credential
+  if (
+    response === undefined ||
+    !("getAuthenticatorData" in response) ||
+    typeof response.getAuthenticatorData !== "function"
+  )
+    return false
+  // An attestation response's (`AuthenticatorAttestationResponse`).
+  const read = response.getAuthenticatorData as () => ArrayBuffer
+  const data = new Uint8Array(read.call(response))
   // The RP id hash (32 bytes), flags (1) and counter (4), then the attested
   // credential's AAGUID (16) where the flags set AT (0x40).
   if (data.length < 53 || ((data[32] ?? 0) & 0x40) === 0) return false
