@@ -123,10 +123,12 @@ export const sliceWalletRelayLimits = {
    * (`perByteGas` each): the gas a `handleOps` transaction spends on it that
    * EntryPoint doesn't measure, the transaction's 21,000 and EntryPoint's
    * own handling of the operation, as if it were sent alone.
-   * `AccountChangeGas.t.sol` measures 110,574 for an operation of 1,760
-   * bytes, 147,817 for 3,968 and 237,624 for 8,160, all under this.
+   * `AccountChangeGas.t.sol` measures 102,116 for an operation of 1,152
+   * bytes, 161,532 for 4,576 and 243,153 for 8,288, all under this; an
+   * owner's leanSPHINCS change of 15,680 bytes repays the relayer its full
+   * margin only from 21 a byte.
    */
-  preVerificationGas: { fixedGas: 85_000n, perByteGas: 20n },
+  preVerificationGas: { fixedGas: 85_000n, perByteGas: 21n },
   /** The operations one chain's sender holds queued at most: 8 batches. */
   queuedOperations: 64,
   /** The gas the state read that ends a simulation takes at most. */

@@ -98,7 +98,7 @@ contract AccountChangeGasTest is KernelV4Harness {
     ///      (`sliceWalletRelayLimits.preVerificationGas`, copied from
     ///      packages/slicekit-wallet/src/relay/limits.ts).
     uint256 private constant PRE_VERIFICATION_FIXED = 85_000;
-    uint256 private constant PRE_VERIFICATION_PER_BYTE = 20;
+    uint256 private constant PRE_VERIFICATION_PER_BYTE = 21;
     /// @dev An owner's leanSPHINCS signature, besides its passkey's
     ///      (`sliceWalletAccountChangeGas.verificationGasLimit.leanSphincs`).
     uint256 private constant VERIFICATION_LEAN_SPHINCS = 250_000;
@@ -257,7 +257,7 @@ contract AccountChangeGasTest is KernelV4Harness {
         }
     }
 
-    /// @dev `preVerificationGas` (its fixed part and 20 for each of the operation's bytes) covers
+    /// @dev `preVerificationGas` (its fixed part and 21 for each of the operation's bytes) covers
     ///      what EntryPoint doesn't measure of a `handleOps` that carries the operation alone: the
     ///      transaction's 21,000, its call data and EntryPoint's own handling of it, which grows
     ///      with the operation's bytes. A batch shares little of it: the second operation of a
@@ -367,10 +367,8 @@ contract AccountChangeGasTest is KernelV4Harness {
     }
 
     /// @dev A device's change of eight calls sent alone at the price Slice ID signs, its approval
-    ///      some 8 KB: the account repays the relayer more than its transaction costs. At these
-    ///      15,680 bytes EntryPoint charges about 13,000 gas less than the transaction spends (the
-    ///      fixed part and 20 a byte of `preVerificationGas` fall short), so the margin is a little
-    ///      under 15%.
+    ///      some 8 KB: the account repays the relayer the margin on every gas unit its transaction
+    ///      spends. At these 15,680 bytes, 20 a byte of `preVerificationGas` would leave 14.1%.
     function testALeanSphincsOwnersChangeRepaysTheRelayer() public {
         address device = _deviceAccount();
         changing = device;
@@ -388,6 +386,7 @@ contract AccountChangeGasTest is KernelV4Harness {
         console2.log("leanSPHINCS owner: bytes, transaction gas, charged gas", size, transactionGas, used);
         console2.log("  margin, in hundredths of a percent", (repaid - cost) * 10_000 / cost);
         assertGt(repaid, cost);
+        assertGe(repaid - cost, cost * MARGIN_PERCENT / 100);
     }
 
     /// @dev An account whose root's one owner is a device, created with a recovery method of 16

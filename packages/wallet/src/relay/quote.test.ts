@@ -45,7 +45,7 @@ describe("a chain's quote", () => {
       preVerificationGas: {
         fixed: 85_000n,
         perByte:
-          20n +
+          21n +
           ceilDiv(dataFeePerByteWei * 115n, 100n * (baseFeePerGas + priority))
       }
     })
@@ -69,7 +69,7 @@ describe("a chain's quote", () => {
       dataFeePerByteWei: 0n,
       maxPriorityFeePerGas: 11_757n
     })
-    expect(quote?.preVerificationGas).toEqual({ fixed: 85_000n, perByte: 20n })
+    expect(quote?.preVerificationGas).toEqual({ fixed: 85_000n, perByte: 21n })
   })
 
   test("is none where the relayer's price or the operation's is above the chain's caps", () => {
@@ -309,7 +309,7 @@ describe("an operation's gas at a quote", () => {
     // to preVerificationGas it never spends.
     const charged = chargedPrice(100n, gas)
     const relayer = 100n
-    const base = 85_000n + 20n * 1_000n
+    const base = 85_000n + 21n * 1_000n
     const topUp = gas.preVerificationGas - base
     expect(topUp).toBeGreaterThan(0n)
     expect(
@@ -342,7 +342,7 @@ describe("an operation's gas at a quote", () => {
       return gas
     }
     const own = at(0n)
-    expect(own.preVerificationGas).toBe(85_000n + 20n * 1_000n)
+    expect(own.preVerificationGas).toBe(85_000n + 21n * 1_000n)
     // Within the cap: every gas unit of it in preVerificationGas, charged in
     // full at whatever the base fee comes to.
     expect(at(100_000n)).toEqual({
@@ -449,7 +449,7 @@ describe("an operation's gas at a quote", () => {
       callGasLimit: 300_000n,
       maxFeePerGas: quote.maxFeePerGas,
       maxPriorityFeePerGas: quote.maxPriorityFeePerGas,
-      preVerificationGas: 85_000n + 20n * 900n,
+      preVerificationGas: 85_000n + 21n * 900n,
       verificationGasLimit: 160_000n
     })
   })
