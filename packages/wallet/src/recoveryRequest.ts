@@ -23,6 +23,7 @@ import {
 import { call, readContract } from "viem/actions"
 import { getAction } from "viem/utils"
 import { encodeKernelCalls } from "./kernel/execution"
+import { getSliceWalletComparisonCode } from "./passkeyCode"
 import {
   getSliceWalletRecoveryApprovalTypedData,
   getSliceWalletRecoveryFinalizationTypedData,
@@ -617,20 +618,17 @@ export const assertSliceWalletRecoveryApprover = ({
 }
 
 /**
- * A short code both people compare out loud, from the request's operations
- * and who asked: the guardian checks it is approving the recovery the
- * owner started, as the owner sees it.
+ * The code both people compare out loud, 80 bits of the whole request
+ * (`getSliceWalletComparisonCode`): its operations, who asked and the new
+ * passkey's keys and salt. The guardian checks it is approving the recovery
+ * the owner started, as the owner sees it.
  */
 export const getSliceWalletRecoveryRequestCode = (
   request: SliceWalletRecoveryRequest
-) => {
-  const hex = check(
-    bytesToHex(fromBase64Url(encodeSliceWalletRecoveryRequest(request)))
+) =>
+  getSliceWalletComparisonCode(
+    fromBase64Url(encodeSliceWalletRecoveryRequest(request))
   )
-    .slice(2)
-    .toUpperCase()
-  return `${hex.slice(0, 4)}-${hex.slice(4)}`
-}
 
 /**
  * The finish's operation, rebuilt: the account's root rotation to the

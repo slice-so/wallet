@@ -117,9 +117,21 @@ describe("recovery request link", () => {
   })
 
   it("shows a request code both people can compare", () => {
+    // 80 bits: 16 Crockford base32 characters in four groups of four.
     expect(getSliceWalletRecoveryRequestCode(request)).toMatch(
-      /^[0-9A-F]{4}-[0-9A-F]{4}$/
+      /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
     )
+    // Another passkey's key, or another salt, is another code.
+    for (const replacement of [
+      {
+        ...request.replacement,
+        publicKey: `0x04${"24".repeat(64)}${"33".repeat(32)}` as const
+      },
+      { ...request.replacement, salt: `0x${"5b".repeat(32)}` as const }
+    ])
+      expect(
+        getSliceWalletRecoveryRequestCode({ ...request, replacement })
+      ).not.toBe(getSliceWalletRecoveryRequestCode(request))
     expect(
       getSliceWalletRecoveryRequestCode({
         ...request,
