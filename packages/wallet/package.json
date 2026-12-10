@@ -243,7 +243,7 @@
     "@slicekit/commerce": "workspace:*",
     "@typescript/typescript6": "6.0.2",
     "@types/node": "catalog:",
-    "fake-indexeddb": "^6.2.4"
+    "fake-indexeddb": "^6.2.9"
   },
   "repository": {
     "type": "git",
