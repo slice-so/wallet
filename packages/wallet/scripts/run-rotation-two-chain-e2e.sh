@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Recovery on two Anvil chains seeded with Slice's Kernel v4 contracts: by a
-# key, by two wallets, and of guardians set up again on one chain.
+# key, by two wallets, and of guardians set up again on one chain
+# (recovery-two-chain-e2e.ts); then what the recovered passkey's first change
+# takes off besides (recovery-eviction-two-chain-e2e.ts). One spec's name
+# (`recovery`, `recovery-eviction`) runs that spec alone.
 #
 # Two chains with different ids, because the subject is one signature that
 # more than one chain accepts. The run starts both on ports the system
@@ -10,6 +13,14 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${script_dir}/lib/local-chain-run.sh"
+
+case "${1:-}" in
+  "" | recovery | recovery-eviction) ;;
+  *)
+    echo "Unknown spec ${1}: recovery or recovery-eviction." >&2
+    exit 2
+    ;;
+esac
 
 load_env_files
 require_tools anvil bun forge jq
@@ -25,5 +36,8 @@ seed_chain "${rpc_url_a}"
 seed_chain "${rpc_url_b}"
 
 cd "${sdk_wallet_dir}"
-run_step bun --conditions=development scripts/recovery-two-chain-e2e.ts \
-  "${rpc_url_a}" "${rpc_url_b}"
+for spec in recovery recovery-eviction; do
+  [[ -z "${1:-}" || "${1}" == "${spec}" ]] || continue
+  run_step bun --conditions=development "scripts/${spec}-two-chain-e2e.ts" \
+    "${rpc_url_a}" "${rpc_url_b}"
+done

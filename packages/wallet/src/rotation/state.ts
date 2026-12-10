@@ -77,11 +77,18 @@ import {
  * and Multicall3's are read through their own ABIs.
  */
 const kernelStateAbi = parseAbi([
+  "function isModuleInstalled(uint256 moduleType, address module, bytes additionalContext) view returns (bool)",
   "function nonce(uint192 key) view returns (uint256)",
   "function root() view returns (bytes21)",
   "function validNonceFrom() view returns (uint64)",
   "function validationInfo(bytes21 vId) view returns ((uint32 nonce, bool installed, address scopedExecutionHook, address signer, address[] policies))"
 ])
+
+/** One permission of a state, as Kernel and WeightedSigner hold it. */
+type Permission =
+  SliceWalletAccountState["permissions"] extends ReadonlyMap<string, infer Held>
+    ? Held
+    : never
 
 /** TimelockPolicy's `ProposalStatus.Pending`. */
 const timelockProposalPending = 1
@@ -400,6 +407,8 @@ type StateRead = {
     | { type: "timelock"; permissionId: Hex }
     | { type: "timelockEpoch"; permissionId: Hex }
     | { type: "module"; permissionId: Hex }
+    | { type: "signerWeight"; permissionId: Hex }
+    | { type: "executor"; module: Address }
     | { type: "proposal"; callData: Hex; nonce: bigint; permissionId: Hex }
     | { type: "balance" }
     | { type: "deposit" }
@@ -507,7 +516,7 @@ const planStateRead = (
         // What a recovery's signer and policies keep.
         read(
           weightedSigner,
-          { type: "module", permissionId },
+          { permissionId, type: "signerWeight" },
           { abi: weightedSignerAbi, args, functionName: "weightedStorage" }
         ),
         read(
@@ -585,6 +594,18 @@ const planStateRead = (
             )
           )
         ]),
+    // The executors named, after them: a scope without any reads as before.
+    ...(scope.executors ?? []).map((module) =>
+      read(
+        account,
+        { module, type: "executor" },
+        {
+          abi: kernelStateAbi,
+          args: [kernelModuleType.executor, module, "0x"],
+          functionName: "isModuleInstalled"
+        }
+      )
+    ),
     // What the account holds to pay its own operations: never in the digest.
     read(
       sliceWalletSimulationMulticall,
@@ -667,10 +688,8 @@ export const encodeSliceWalletAccountStateRead = ({
       let installNonceFloor: bigint | null = null
       const pendingProposals: SliceWalletAccountState["pendingProposals"][number][] =
         []
-      const permissions = new Map<
-        string,
-        { installed: boolean; policies: readonly Address[]; signer: Address }
-      >()
+      const permissions = new Map<string, Permission>()
+      const executors: Address[] = []
       const root = {
         configuration: zeroHash as Hex,
         installHash: zeroHash as Hex,
@@ -814,6 +833,10 @@ export const encodeSliceWalletAccountStateRead = ({
                   })
                 : null
               permissions.set(kind.permissionId.toLowerCase(), {
+                ...(info === null ||
+                isAddressEqual(info.scopedExecutionHook, zeroAddress)
+                  ? {}
+                  : { hook: info.scopedExecutionHook }),
                 installed: info?.installed ?? false,
                 policies: info?.policies ?? [],
                 signer: info?.signer ?? zeroAddress
@@ -850,6 +873,31 @@ export const encodeSliceWalletAccountStateRead = ({
               )
               continue
             }
+            case "signerWeight": {
+              // What WeightedSigner keeps for the permission: its members
+              // number at most its total weight.
+              const id = kind.permissionId.toLowerCase()
+              const permission = permissions.get(id)
+              const [weight] = decodeFunctionResult({
+                abi: weightedSignerAbi,
+                data,
+                functionName: "weightedStorage"
+              })
+              if (permission?.installed === true && weight > 0)
+                permissions.set(id, { ...permission, signerWeight: weight })
+              break
+            }
+            case "executor":
+              if (
+                deployed &&
+                decodeFunctionResult({
+                  abi: kernelStateAbi,
+                  data,
+                  functionName: "isModuleInstalled"
+                })
+              )
+                executors.push(getAddress(kind.module))
+              break
             case "timelock":
               timelock(kind.permissionId).installed = decodeFunctionResult({
                 abi: timelockPolicyAbi,
@@ -967,6 +1015,9 @@ export const encodeSliceWalletAccountStateRead = ({
         chainId,
         deployed,
         digest: keccak256(encodeAbiParameters([{ type: "bytes[]" }], [parts])),
+        ...(scope.executors === undefined || scope.executors.length === 0
+          ? {}
+          : { executors }),
         funds,
         installNonceFloor,
         installNonces,
@@ -999,6 +1050,9 @@ export const getSliceWalletAccountStateWithoutCode = ({
   return {
     chainId,
     deployed: false,
+    ...(scope.executors === undefined || scope.executors.length === 0
+      ? {}
+      : { executors: [] }),
     installNonceFloor: installNonceKeys.length === 0 ? null : 0n,
     installNonces: new Map(installNonceKeys.map((key) => [key, 0n])),
     nonces: new Map(scope.keys.map((key) => [key, 0n])),

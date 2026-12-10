@@ -1,5 +1,6 @@
 export * from "./account"
 export * from "./accountActivity"
+export * from "./accountEviction"
 export * from "./accountTarget"
 export * from "./accountTargetCalls"
 export * from "./appAccountCalls"

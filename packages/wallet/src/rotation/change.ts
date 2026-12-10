@@ -32,6 +32,7 @@ import {
   getSliceWalletAccountChangeCopyNonce,
   sliceWalletReplayableRotationNonceKey
 } from "../protocol/rotationNonce"
+import type { SliceWalletAccountTargetCall } from "../protocol/types/accountTarget"
 import {
   encodeSliceWalletRootOperationsSignature,
   getSliceWalletRootOperationsApprovalHash,
@@ -56,6 +57,7 @@ import type {
   SliceWalletAccountChangeProofed,
   SliceWalletAccountChangeSkip,
   SliceWalletAccountCreation,
+  SliceWalletAccountEviction,
   SliceWalletReplayableUserOperation
 } from "../types/rotation"
 import { getSliceWalletAccountChangeNonce } from "./accountChanges"
@@ -105,7 +107,9 @@ const copiesBehind = ({
  *
  * - **Each chain's own operation** (`operations`), bound to that chain, its
  *   calls built from the chain's own state
- *   (`buildSliceWalletAccountTargetCalls`, with `own` and the markers), on
+ *   (`buildSliceWalletAccountTargetCalls`, with the chain's `evictions`
+ *   its one operation holds within the relay's gas cap, each whole, `own`
+ *   and the markers), on
  *   the chain-bound rotation key where the chain stands
  *   (`getSliceWalletAccountChangeNonce`), priced at the chain's quote
  *   (`getSliceWalletRelayOperationGas`: its fees with room for the base fee
@@ -218,7 +222,7 @@ export const prepareSliceWalletAccountChange = ({
   ]
   const operations: SliceWalletAccountChangeOperation[] = []
   const skipped: SliceWalletAccountChangeSkip[] = []
-  for (const { chainId, quote, state } of chains) {
+  for (const { chainId, evictions = [], quote, state } of chains) {
     const skip = (reason: SliceWalletAccountChangeSkip["reason"]) => {
       skipped.push({ chainId, reason })
     }
@@ -257,21 +261,61 @@ export const prepareSliceWalletAccountChange = ({
       skip("no_staker")
       continue
     }
+    const limitsOf = (calls: readonly SliceWalletAccountTargetCall[]) =>
+      getSliceWalletAccountChangeGas({
+        calls,
+        chainId,
+        ...(deployment === null
+          ? {}
+          : {
+              deploys: {
+                guardians:
+                  creation.recovery?.recoveryGuardians.guardians.length ?? 0
+              }
+            }),
+        owners:
+          behind === null && state.deployed
+            ? state.root.owners.length
+            : previous.owners.length,
+        proofLevels
+      })
+    const buildOwn = (evicting: readonly SliceWalletAccountEviction[]) =>
+      buildSliceWalletAccountTargetCalls({
+        chainId,
+        creation,
+        evictions: evicting,
+        ...(factoryVersion === undefined ? {} : { factoryVersion }),
+        own,
+        recoveryMethods: named,
+        state,
+        stops,
+        target
+      })
+    // Each eviction rides whole where the chain's one operation still holds
+    // it and its calls' budgets stay under the relay's cap, so it never
+    // costs the change its chain.
+    let evicting: SliceWalletAccountEviction[] = []
+    if (behind === null)
+      for (const eviction of evictions) {
+        const [before = []] = buildOwn(evicting).operations
+        const trial = [...evicting, eviction]
+        const built = buildOwn(trial)
+        const [calls = [], ...more] = built.operations
+        if (
+          built.final &&
+          more.length === 0 &&
+          calls.length === before.length + eviction.calls.length &&
+          limitsOf(calls).callGasLimit <
+            sliceWalletRelayLimits.operation.callGasLimit
+        )
+          evicting = trial
+      }
     // The chain's own calls from its state, or, on top of the copies it
     // lacks, the change itself. Only one operation that ends the change
     // (`final`) is signed: plain steps would ask for another prompt.
     const built =
       behind === null
-        ? buildSliceWalletAccountTargetCalls({
-            chainId,
-            creation,
-            ...(factoryVersion === undefined ? {} : { factoryVersion }),
-            own,
-            recoveryMethods: named,
-            state,
-            stops,
-            target
-          })
+        ? buildOwn(evicting)
         : {
             final: true,
             operations: [
@@ -305,23 +349,7 @@ export const prepareSliceWalletAccountChange = ({
       skip("too_many_calls")
       continue
     }
-    const limits = getSliceWalletAccountChangeGas({
-      calls,
-      chainId,
-      ...(deployment === null
-        ? {}
-        : {
-            deploys: {
-              guardians:
-                creation.recovery?.recoveryGuardians.guardians.length ?? 0
-            }
-          }),
-      owners:
-        behind === null && state.deployed
-          ? state.root.owners.length
-          : previous.owners.length,
-      proofLevels
-    })
+    const limits = limitsOf(calls)
     // Sent alone, the relayer's transaction executes it within its cap.
     if (
       getSliceWalletRelayOperationBatchGas(limits) >

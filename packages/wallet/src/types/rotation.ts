@@ -1,5 +1,8 @@
 import type { Address, Hex } from "viem"
-import type { SliceWalletAccountTargetUserOperation } from "../protocol/index"
+import type {
+  SliceWalletAccountTargetCall,
+  SliceWalletAccountTargetUserOperation
+} from "../protocol/index"
 import type { SliceWalletRelayQuote } from "./relay"
 
 /** An operation's gas limits and fees. */
@@ -133,6 +136,12 @@ export type SliceWalletRotationChainOutcome = {
  * compared.
  */
 export type SliceWalletAccountChangeScope = {
+  /**
+   * Executors whose install on the account is read
+   * (`isModuleInstalled`), read last but the account's funds. Absent or
+   * empty, none is read.
+   */
+  executors?: readonly Address[]
   /** Each recovery permission's guardians, as its install names them. */
   guardians: readonly { guardian: Address; permissionId: Hex }[]
   /**
@@ -178,6 +187,11 @@ export type SliceWalletAccountState = {
    */
   digest: Hex
   /**
+   * The scope's executors the account has installed. Absent where the scope
+   * names none.
+   */
+  executors?: readonly Address[]
+  /**
    * Kernel's floor under every install-nonce key (`validNonceFrom`): 0
    * unless something raised it, and where the account has no code. Null
    * when the scope names no install-nonce key.
@@ -199,10 +213,21 @@ export type SliceWalletAccountState = {
     nonce: bigint
     permissionId: Hex
   }[]
-  /** Each permission of the scope, by lowercase id. */
+  /**
+   * Each permission of the scope, by lowercase id, with its modules as Kernel
+   * holds them: `hook`, its scoped execution hook, where it has one, and
+   * `signerWeight`, the total weight WeightedSigner keeps for an installed
+   * one, which bounds how many members it has.
+   */
   permissions: ReadonlyMap<
     string,
-    { installed: boolean; policies: readonly Address[]; signer: Address }
+    {
+      hook?: Address
+      installed: boolean
+      policies: readonly Address[]
+      signer: Address
+      signerWeight?: number
+    }
   >
   /**
    * Kernel's root validation and WeightedValidator's configuration, as
@@ -239,9 +264,27 @@ export type SliceWalletAccountStateWithoutDigest = Omit<
  */
 export type SliceWalletAccountChangeChain = {
   chainId: number
+  /**
+   * What the chain's operation uninstalls besides the change, in order
+   * (`getSliceWalletAccountEvictions`): each that still fits its one batch.
+   */
+  evictions?: readonly SliceWalletAccountEviction[]
   quote: SliceWalletRelayQuote
   state: SliceWalletAccountStateWithoutDigest
 }
+
+/**
+ * One authority installed on an account that a change uninstalls whole on
+ * one chain: an executor (`ParentExecutor`'s parent link), or a permission
+ * that signs ERC-8395 grants (`GrantSignaturePolicy`), each with the calls
+ * that uninstall it.
+ */
+export type SliceWalletAccountEviction = {
+  calls: readonly SliceWalletAccountTargetCall[]
+} & (
+  | { kind: "parent"; module: Address }
+  | { kind: "grant-signing"; permissionId: Hex }
+)
 
 /** One chain's own operation of an account change, bound to that chain. */
 export type SliceWalletAccountChangeOperation = {

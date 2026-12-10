@@ -30,6 +30,7 @@ import {
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import { readSliceWalletInstallNonceKey } from "../../accountTargetMarkers"
 import { sliceWalletKernelAddresses } from "../../constants"
+import { getSliceWalletEvictableModules } from "../../evictableModules"
 import {
   kernelValidationManagementAbi,
   kernelValidatorLifecycleAbi
@@ -301,12 +302,36 @@ const isAcceptedRotationKeyBurnCall = (call: SliceSmartAccountCall) => {
   }
 }
 
+/**
+ * An uninstall of one of Slice's modules that give the account's authority
+ * to another key or account (`getSliceWalletEvictableModules`): a parent
+ * account's link, or a grant-signing permission's policy. Only removed,
+ * never installed, through this policy.
+ */
+const isAcceptedEvictableModuleUninstall = (
+  chainId: number,
+  moduleType: bigint,
+  module: Address
+) => {
+  const { executors, grantSignaturePolicies } =
+    getSliceWalletEvictableModules(chainId)
+  const modules =
+    moduleType === 2n
+      ? executors
+      : moduleType === 5n
+        ? grantSignaturePolicies
+        : []
+  return modules.some((candidate) => isAddressEqual(candidate, module))
+}
+
 /** Root-authorized recovery administration on the account itself. */
 const isAcceptedAccountValidationManagementCall = ({
   call,
+  chainId,
   sender
 }: {
   call: SliceSmartAccountCall
+  chainId: number
   sender: Address
 }) => {
   if (call.value !== 0n) return false
@@ -325,7 +350,11 @@ const isAcceptedAccountValidationManagementCall = ({
       return isAcceptedInstallNonceSetting({ grants: true, key, sequence })
     }
     if (decoded.functionName === "uninstallModule") {
-      return isAcceptedKernelModule(decoded.args[0], decoded.args[1])
+      const [moduleType, module] = decoded.args
+      return (
+        isAcceptedKernelModule(moduleType, module) ||
+        isAcceptedEvictableModuleUninstall(chainId, moduleType, module)
+      )
     }
     // Every function admitted is named: anything else is refused here.
     if (decoded.functionName !== "installModule") return false
@@ -626,7 +655,7 @@ export const classifySliceSmartAccountCall = (
 ): SmartAccountCallClassification => {
   if (
     allowAccountAdministration &&
-    (isAcceptedAccountValidationManagementCall({ call, sender }) ||
+    (isAcceptedAccountValidationManagementCall({ call, chainId, sender }) ||
       isAcceptedRootLifecycleCall({ call }) ||
       isAcceptedRootOwnerCall({ call, sender }) ||
       isAcceptedRecoveryTimelockCancelCall({ call, sender }) ||

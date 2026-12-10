@@ -41,7 +41,10 @@ import type {
   SliceWalletAccountTargetCreation
 } from "./types/accountTarget"
 import type { SliceWalletRecoveryStopRequest } from "./types/recoveryStop"
-import type { SliceWalletAccountStateWithoutDigest } from "./types/rotation"
+import type {
+  SliceWalletAccountEviction,
+  SliceWalletAccountStateWithoutDigest
+} from "./types/rotation"
 
 type Settings = Pick<SliceWalletAccountTarget, "owners" | "recovery">
 
@@ -245,7 +248,9 @@ const stepsOf = ({
  *    `removeOwner`;
  * 4. the recovery method where it differs: the uninstall of each other
  *    method the chain holds, then the target's install;
- * 5. the passkey's own calls (`own`), then the target's two markers.
+ * 5. each of `evictions` that still fits the batch, in order, whole
+ *    (`getSliceWalletAccountEvictions`);
+ * 6. the passkey's own calls (`own`), then the target's two markers.
  *
  * The chain's state decides every step, whatever version the chain is
  * marked with. The markers end the batch only where the chain's version is
@@ -256,8 +261,8 @@ const stepsOf = ({
  * When all of it fits one batch (`limit`, the relays' cap), `operations` is
  * that one batch and `final` is true; with nothing to send, it is empty.
  * When it does not fit, `operations` holds the steps alone, in the same
- * order, as plain changes: none carries `own` or the markers, and `final`
- * is false. The markers are then built from a later read, which shows the
+ * order, as plain changes: none carries an eviction, `own` or the markers,
+ * and `final` is false. The markers are then built from a later read, which shows the
  * steps applied.
  *
  * Where the account has no code the chain stands as its `creation` says,
@@ -274,6 +279,7 @@ const stepsOf = ({
 export const buildSliceWalletAccountTargetCalls = ({
   chainId,
   creation,
+  evictions = [],
   factoryVersion,
   limit = maxAcceptedSliceCallsPerBatch,
   own = [],
@@ -285,6 +291,8 @@ export const buildSliceWalletAccountTargetCalls = ({
   chainId: number
   /** How the account is created: needed where it has no code. */
   creation?: SliceWalletAccountTargetCreation
+  /** Authority to uninstall where the batch has room, each whole. */
+  evictions?: readonly Pick<SliceWalletAccountEviction, "calls">[]
   factoryVersion?: string
   /** The most calls one operation holds. */
   limit?: number
@@ -347,13 +355,23 @@ export const buildSliceWalletAccountTargetCalls = ({
     throw new Error("The passkey's own calls and the markers exceed a batch.")
   const calls = steps.flat()
   const shape = { calls, marked, markers: markerCalls }
-  // One batch: the steps, the passkey's own calls and the markers together.
-  if (calls.length + last.length <= limit)
+  // One batch: the steps, the evictions it has room for, the passkey's own
+  // calls and the markers together.
+  if (calls.length + last.length <= limit) {
+    const evicted: SliceWalletAccountTargetCall[] = []
+    for (const eviction of evictions)
+      if (
+        calls.length + evicted.length + eviction.calls.length + last.length <=
+        limit
+      )
+        evicted.push(...eviction.calls)
+    const batch = [...calls, ...evicted, ...last]
     return {
       ...shape,
       final: true,
-      operations: calls.length + last.length === 0 ? [] : [[...calls, ...last]]
+      operations: batch.length === 0 ? [] : [batch]
     }
+  }
   // More than one batch holds: the steps alone, as plain changes. The
   // markers come from a later read, which shows the steps applied.
   const operations: SliceWalletAccountTargetCall[][] = []

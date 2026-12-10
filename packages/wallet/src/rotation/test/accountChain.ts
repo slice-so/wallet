@@ -82,7 +82,8 @@ const viewAbi = [
     "function nonce(uint192 key) view returns (uint256)",
     "function root() view returns (bytes21)",
     "function validNonceFrom() view returns (uint64)",
-    "function validationInfo(bytes21 vId) view returns ((uint32 nonce, bool installed, address scopedExecutionHook, address signer, address[] policies))"
+    "function validationInfo(bytes21 vId) view returns ((uint32 nonce, bool installed, address scopedExecutionHook, address signer, address[] policies))",
+    "function isModuleInstalled(uint256 moduleType, address module, bytes additionalContext) view returns (bool)"
   ]),
   getAbiItem({ abi: iEntryPointAbi, name: "balanceOf" }),
   getAbiItem({ abi: multicall3Abi, name: "getEthBalance" }),
@@ -251,12 +252,15 @@ const createAccountModel = (account: Address, chainId: number) => {
   >()
   let timelockEpochs = new Map<string, bigint>()
   let callPolicies = new Map<string, number>()
+  /** Kernel's executors installed, by address. */
+  let executors = new Set<string>()
   let proposals = new Map<string, { epoch: bigint; status: number }>()
   /** The account's ETH and EntryPoint deposit: none unless a test sets them. */
   let funds = { balance: 0n, deposit: 0n }
 
   const snapshot = () => ({
     callPolicies: new Map(callPolicies),
+    executors: new Set(executors),
     funds: { ...funds },
     deployed,
     removedOwners: new Set(removedOwners),
@@ -288,6 +292,7 @@ const createAccountModel = (account: Address, chainId: number) => {
   })
   const restore = (saved: ReturnType<typeof snapshot>) => {
     callPolicies = saved.callPolicies
+    executors = saved.executors
     funds = saved.funds
     deployed = saved.deployed
     removedOwners = saved.removedOwners
@@ -397,6 +402,11 @@ const createAccountModel = (account: Address, chainId: number) => {
         installRoot(moduleData)
         continue
       }
+      if (moduleType === kernelModuleType.executor) {
+        if (executors.has(module.toLowerCase())) revert("AlreadyInitialized")
+        executors.add(module.toLowerCase())
+        continue
+      }
       const permissionId = slice(internalData, 0, 4).toLowerCase() as Hex
       const info = validation(getKernelPermissionValidationId(permissionId))
       const data = size(moduleData) > 32 ? slice(moduleData, 32) : "0x"
@@ -459,6 +469,10 @@ const createAccountModel = (account: Address, chainId: number) => {
     }
   }
   const uninstall = (moduleType: bigint, module: Address, deInitData: Hex) => {
+    if (moduleType === kernelModuleType.executor) {
+      if (!executors.delete(module.toLowerCase())) revert("NotInitialized")
+      return
+    }
     const [, internalData] = decodeAbiParameters(
       [{ type: "bytes" }, { type: "bytes" }],
       deInitData
@@ -702,6 +716,17 @@ const createAccountModel = (account: Address, chainId: number) => {
           : "0x"
       case "root":
         return deployed ? pad(root ?? "0x", { dir: "right", size: 32 }) : "0x"
+      case "isModuleInstalled": {
+        if (!deployed) return "0x"
+        const [moduleType, module] = decoded.args
+        return encodeFunctionResult({
+          abi: viewAbi,
+          functionName: "isModuleInstalled",
+          result:
+            moduleType === kernelModuleType.executor &&
+            executors.has(module.toLowerCase())
+        })
+      }
       case "validationInfo": {
         if (!deployed) return "0x"
         const info = validation(decoded.args[0])
