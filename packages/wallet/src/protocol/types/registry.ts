@@ -27,6 +27,12 @@ export type RegisterSliceWalletCredentialInput = {
   factoryVersion?: string
   publicKey: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
+  /**
+   * The signers of `recoveryGuardians`' key guardians
+   * (`getSliceWalletRecoveryGuardianSigner`): the registry keeps them, and
+   * counts a guardian with none as an Ethereum key.
+   */
+  recoveryGuardianSigners?: readonly Hex[]
   registrationKind: SliceWalletCredentialRegistrationKind
   rootSignature?: Hex
 }

@@ -19,7 +19,7 @@ import { sliceWalletKernelAddresses } from "./constants"
 import { kernelValidatorLifecycleAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionInstalls } from "./kernel/permission"
-import { getSliceWalletOwnerId, getSliceWalletSignerId } from "./ownerKey"
+import { getSliceWalletOwnerSigner, getSliceWalletSignerId } from "./ownerKey"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type {
   SliceKernelClient,
@@ -249,20 +249,28 @@ export const parseSliceWalletRecoveryGuardians = (
 }
 
 /**
- * A guardian's id in WeightedSigner: a recovery code's leanSPHINCS key's, as
- * an ERC-7913 signer under its leanSPHINCS verifier
- * (`encodeSliceWalletSessionSigner`), a passkey's as an owner's
- * (`getSliceWalletOwnerId`), or a wallet's address.
+ * A key guardian's ERC-7913 signer: a recovery code's leanSPHINCS key under
+ * its leanSPHINCS verifier (`encodeSliceWalletSessionSigner`), a passkey's as
+ * an owner's (`getSliceWalletOwnerSigner`). A wallet has none: it is an
+ * Ethereum key known by its address.
+ */
+export const getSliceWalletRecoveryGuardianSigner = (
+  key: Exclude<SliceWalletRecoveryGuardianKey, { kind: "wallet" }>
+): Hex =>
+  key.kind === "passkey"
+    ? getSliceWalletOwnerSigner(key.publicKey)
+    : encodeSliceWalletSessionSigner(key.leanSphincs, key.verifier)
+
+/**
+ * A guardian's id in WeightedSigner: its signer's
+ * (`getSliceWalletRecoveryGuardianSigner`), or a wallet's address.
  */
 export const getSliceWalletRecoveryGuardianId = (
   key: SliceWalletRecoveryGuardianKey
-): Address => {
-  if (key.kind === "wallet") return getAddress(key.address)
-  if (key.kind === "passkey") return getSliceWalletOwnerId(key.publicKey)
-  return getSliceWalletSignerId(
-    encodeSliceWalletSessionSigner(key.leanSphincs, key.verifier)
-  )
-}
+): Address =>
+  key.kind === "wallet"
+    ? getAddress(key.address)
+    : getSliceWalletSignerId(getSliceWalletRecoveryGuardianSigner(key))
 
 /**
  * The guardian set of these keys, each one guardian at its weight (1 when

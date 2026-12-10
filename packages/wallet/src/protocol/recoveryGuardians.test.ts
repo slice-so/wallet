@@ -21,6 +21,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import {
   getSliceWalletOwnerId,
+  getSliceWalletOwnerSigner,
   getSliceWalletOwnerVerifiers,
   getSliceWalletSignerId,
   sliceWalletOwnerVerifiers
@@ -32,6 +33,7 @@ import {
   encodeSliceWalletRecoveryGuardians,
   getSliceWalletRecoveryConfigurationHash,
   getSliceWalletRecoveryGuardianId,
+  getSliceWalletRecoveryGuardianSigner,
   isSameSliceWalletRecoveryGuardians,
   normalizeSliceWalletRecoveryGuardians
 } from "./recovery"
@@ -266,6 +268,12 @@ describe("recovery guardians", () => {
     expect(
       getSliceWalletRecoveryGuardianId({ kind: "recovery-code", leanSphincs })
     ).toBe(id)
+    expect(
+      getSliceWalletRecoveryGuardianSigner({
+        kind: "recovery-code",
+        leanSphincs
+      })
+    ).toBe(signer)
     expect(createSliceWalletRecoveryKeyGuardians({ leanSphincs })).toEqual({
       guardians: [{ address: id, weight: 1 }],
       threshold: 1
@@ -280,6 +288,12 @@ describe("recovery guardians", () => {
     expect(
       getSliceWalletRecoveryGuardianId({ kind: "passkey", publicKey: passkey })
     ).toBe(getSliceWalletOwnerId(passkey))
+    expect(
+      getSliceWalletRecoveryGuardianSigner({
+        kind: "passkey",
+        publicKey: passkey
+      })
+    ).toBe(getSliceWalletOwnerSigner(passkey))
     expect(
       getSliceWalletRecoveryGuardianId({
         address: alice.address.toLowerCase() as Address,
