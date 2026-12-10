@@ -1,5 +1,6 @@
 import {
   iEntryPointAbi,
+  parentExecutorAbi,
   scopedCallPolicyAbi,
   timelockPolicyAbi,
   weightedSignerAbi,
@@ -409,6 +410,7 @@ type StateRead = {
     | { type: "module"; permissionId: Hex }
     | { type: "signerWeight"; permissionId: Hex }
     | { type: "executor"; module: Address }
+    | { type: "executorParent"; module: Address }
     | { type: "proposal"; callData: Hex; nonce: bigint; permissionId: Hex }
     | { type: "balance" }
     | { type: "deposit" }
@@ -606,6 +608,19 @@ const planStateRead = (
         }
       )
     ),
+    ...(!scope.readExecutorParents
+      ? []
+      : (scope.executors ?? []).map((module) =>
+          read(
+            module,
+            { module, type: "executorParent" },
+            {
+              abi: parentExecutorAbi,
+              args: [account],
+              functionName: "parent"
+            }
+          )
+        )),
     // What the account holds to pay its own operations: never in the digest.
     read(
       sliceWalletSimulationMulticall,
@@ -690,6 +705,7 @@ export const encodeSliceWalletAccountStateRead = ({
         []
       const permissions = new Map<string, Permission>()
       const executors: Address[] = []
+      const executorParents = new Map<string, Address>()
       const root = {
         configuration: zeroHash as Hex,
         installHash: zeroHash as Hex,
@@ -725,6 +741,13 @@ export const encodeSliceWalletAccountStateRead = ({
       const parts: Hex[] = [layout]
       for (const [index, { kind, target }] of reads.entries()) {
         const answer = results[index]
+        // A superseded or undeployed executor may have no code on this chain.
+        // Its parent matters only if Kernel actually has it installed.
+        if (
+          kind.type === "executorParent" &&
+          !executors.includes(getAddress(kind.module))
+        )
+          continue
         if (answer === undefined || !answer.success)
           return fail(`A view of the account's state failed (${kind.type}).`)
         const data = answer.returnData
@@ -898,6 +921,15 @@ export const encodeSliceWalletAccountStateRead = ({
               )
                 executors.push(getAddress(kind.module))
               break
+            case "executorParent": {
+              const parent = decodeFunctionResult({
+                abi: parentExecutorAbi,
+                data,
+                functionName: "parent"
+              })
+              executorParents.set(kind.module.toLowerCase(), parent)
+              break
+            }
             case "timelock":
               timelock(kind.permissionId).installed = decodeFunctionResult({
                 abi: timelockPolicyAbi,
@@ -1018,6 +1050,7 @@ export const encodeSliceWalletAccountStateRead = ({
         ...(scope.executors === undefined || scope.executors.length === 0
           ? {}
           : { executors }),
+        ...(scope.readExecutorParents ? { executorParents } : {}),
         funds,
         installNonceFloor,
         installNonces,
@@ -1053,6 +1086,9 @@ export const getSliceWalletAccountStateWithoutCode = ({
     ...(scope.executors === undefined || scope.executors.length === 0
       ? {}
       : { executors: [] }),
+    ...(scope.readExecutorParents
+      ? { executorParents: new Map<string, Address>() }
+      : {}),
     installNonceFloor: installNonceKeys.length === 0 ? null : 0n,
     installNonces: new Map(installNonceKeys.map((key) => [key, 0n])),
     nonces: new Map(scope.keys.map((key) => [key, 0n])),

@@ -65,10 +65,13 @@ export const withSliceWalletAccountEvictionScope = (
   {
     account,
     chainIds,
+    readParents,
     permissionIds = []
   }: {
     account: Address
     chainIds: readonly number[]
+    /** Read the parent of each installed ParentExecutor. */
+    readParents?: boolean
     permissionIds?: readonly Hex[]
   }
 ): SliceWalletAccountChangeScope => {
@@ -90,18 +93,22 @@ export const withSliceWalletAccountEvictionScope = (
         .map((id) => id.toLowerCase() as Hex)
     ])
   ].sort()
-  const fitting = [
-    { ...scope, executors, permissionIds: permissions },
-    { ...scope, executors }
-  ].find((covered) => {
-    try {
-      encodeSliceWalletAccountStateRead({ account, scope: covered })
-      return true
-    } catch (error) {
-      if (error instanceof SliceWalletAccountStateScopeError) return false
-      throw error
+  const links = {
+    ...scope,
+    executors,
+    ...(readParents ? { readExecutorParents: true } : {})
+  }
+  const fitting = [{ ...links, permissionIds: permissions }, links].find(
+    (covered) => {
+      try {
+        encodeSliceWalletAccountStateRead({ account, scope: covered })
+        return true
+      } catch (error) {
+        if (error instanceof SliceWalletAccountStateScopeError) return false
+        throw error
+      }
     }
-  })
+  )
   return fitting ?? scope
 }
 

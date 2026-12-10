@@ -142,6 +142,8 @@ export type SliceWalletAccountChangeScope = {
    * empty, none is read.
    */
   executors?: readonly Address[]
+  /** Read parent(account) for each named ParentExecutor installed on the account. */
+  readExecutorParents?: boolean
   /** Each recovery permission's guardians, as its install names them. */
   guardians: readonly { guardian: Address; permissionId: Hex }[]
   /**
@@ -187,10 +189,11 @@ export type SliceWalletAccountState = {
    */
   digest: Hex
   /**
-   * The scope's executors the account has installed. Absent where the scope
-   * names none.
+   * The scope's installed executors. Absent where the scope names none.
    */
   executors?: readonly Address[]
+  /** Parent by installed executor address (lowercase), when requested. */
+  executorParents?: ReadonlyMap<string, Address>
   /**
    * Kernel's floor under every install-nonce key (`validNonceFrom`): 0
    * unless something raised it, and where the account has no code. Null

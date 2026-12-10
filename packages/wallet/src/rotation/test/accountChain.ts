@@ -1,5 +1,6 @@
 import {
   iEntryPointAbi,
+  parentExecutorAbi,
   scopedCallPolicyAbi,
   timelockPolicyAbi,
   weightedSignerAbi,
@@ -86,6 +87,7 @@ const viewAbi = [
     "function isModuleInstalled(uint256 moduleType, address module, bytes additionalContext) view returns (bool)"
   ]),
   getAbiItem({ abi: iEntryPointAbi, name: "balanceOf" }),
+  getAbiItem({ abi: parentExecutorAbi, name: "parent" }),
   getAbiItem({ abi: multicall3Abi, name: "getEthBalance" }),
   getAbiItem({ abi: iEntryPointAbi, name: "getNonce" }),
   getAbiItem({ abi: weightedValidatorAbi, name: "weightedStorage" }),
@@ -253,14 +255,14 @@ const createAccountModel = (account: Address, chainId: number) => {
   let timelockEpochs = new Map<string, bigint>()
   let callPolicies = new Map<string, number>()
   /** Kernel's executors installed, by address. */
-  let executors = new Set<string>()
+  let executors = new Map<string, Address>()
   let proposals = new Map<string, { epoch: bigint; status: number }>()
   /** The account's ETH and EntryPoint deposit: none unless a test sets them. */
   let funds = { balance: 0n, deposit: 0n }
 
   const snapshot = () => ({
     callPolicies: new Map(callPolicies),
-    executors: new Set(executors),
+    executors: new Map(executors),
     funds: { ...funds },
     deployed,
     removedOwners: new Set(removedOwners),
@@ -404,7 +406,8 @@ const createAccountModel = (account: Address, chainId: number) => {
       }
       if (moduleType === kernelModuleType.executor) {
         if (executors.has(module.toLowerCase())) revert("AlreadyInitialized")
-        executors.add(module.toLowerCase())
+        const [parent] = decodeAbiParameters([{ type: "address" }], moduleData)
+        executors.set(module.toLowerCase(), parent)
         continue
       }
       const permissionId = slice(internalData, 0, 4).toLowerCase() as Hex
@@ -670,7 +673,7 @@ const createAccountModel = (account: Address, chainId: number) => {
 
   /** The chain's own clock: a proposal's timestamps are never the same twice. */
   let clock = 1_000
-  const encodeView = (data: Hex): Hex => {
+  const encodeView = (target: Address, data: Hex): Hex => {
     const decoded = decodeFunctionData({ abi: viewAbi, data })
     const id = (word: Hex) => slice(word, 0, 4).toLowerCase() as Hex
     switch (decoded.functionName) {
@@ -727,6 +730,12 @@ const createAccountModel = (account: Address, chainId: number) => {
             executors.has(module.toLowerCase())
         })
       }
+      case "parent":
+        return encodeFunctionResult({
+          abi: viewAbi,
+          functionName: "parent",
+          result: executors.get(target.toLowerCase()) ?? zeroAddress
+        })
       case "validationInfo": {
         if (!deployed) return "0x"
         const info = validation(decoded.args[0])
@@ -972,7 +981,7 @@ const createAccountModel = (account: Address, chainId: number) => {
                 isAddressEqual(target, account) ||
                 isAddressEqual(target, entryPoint09Address) ||
                 isAddressEqual(target, sliceWalletSimulationMulticall)
-                  ? encodeView(callData)
+                  ? encodeView(target, callData)
                   : ("0x" as Hex),
               success: true
             }
