@@ -223,7 +223,7 @@ describe("Slice wallet root validator state", () => {
         owner.publicKey.toLowerCase() as Hex
       )
       expect(
-        verifySliceWalletRootApproval({
+        await verifySliceWalletRootApproval({
           approval,
           hash: getSliceWalletRootApprovalHash({
             chainId: 8453,
@@ -289,7 +289,7 @@ describe("Slice wallet root validator state", () => {
       verificationGasLimit: 1n
     }
     expect(
-      verifies(
+      await verifies(
         await signer(hash, "user_operation", {
           purpose: "user_operation",
           userOperation
@@ -304,7 +304,7 @@ describe("Slice wallet root validator state", () => {
       types: { Kernel: [{ name: "hash", type: "bytes32" }] }
     }
     expect(
-      verifies(
+      await verifies(
         await signer(hash, "typed_data", { purpose: "typed_data", typedData })
       )
     ).toBe(true)

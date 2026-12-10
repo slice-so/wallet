@@ -37,6 +37,7 @@ import {
   getKernelTypedDataSignHash,
   readKernelTypedDataSignTail
 } from "./kernel/typedDataSign"
+import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import {
   getSliceWalletOwnerId,
   readSliceWalletOwnerKey,
@@ -52,6 +53,7 @@ import type {
   SliceWalletRegisteredRootCredential
 } from "./types/account"
 import type { SliceWalletFrameSession } from "./types/frame"
+import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import type { BuildSliceWalletPermissionEnableTypedDataParameters } from "./types/permission"
 import {
   decodeSliceWalletRootApproval,
@@ -410,14 +412,16 @@ const isHexBytes = (value: string, length?: number): value is Hex =>
  * chain, hash, origin, key or install hash.
  *
  * It reads no chain: whether that owner is the account's root there is
- * the caller's to establish.
+ * the caller's to establish. Its leanSPHINCS signature is checked by its
+ * verifier's signer (`leanSphincs.wasm` where given, as Workers need).
  */
-export const verifySliceWalletRootSignature = ({
+export const verifySliceWalletRootSignature = async ({
   account,
   chainId,
   hash,
   idOrigin,
   installHash,
+  leanSphincs,
   publicKey,
   signature,
   validator
@@ -429,6 +433,7 @@ export const verifySliceWalletRootSignature = ({
   idOrigin: string
   /** The root's install hash the approval was signed under. */
   installHash: Hex
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** The owner's key. */
   publicKey: Hex
   /** The account's own signature, out of any ERC-6492 wrapper. */
@@ -438,7 +443,7 @@ export const verifySliceWalletRootSignature = ({
    * (`readSliceWalletRoot`), or its creation's where it has no code.
    */
   validator: Address
-}): boolean => {
+}): Promise<boolean> => {
   try {
     if (
       !isAddress(account) ||
@@ -461,7 +466,7 @@ export const verifySliceWalletRootSignature = ({
         hash.toLowerCase()
     )
       return false
-    return verifySliceWalletRootApproval({
+    return await verifySliceWalletRootApproval({
       approval: slice(rootSignature, 1),
       hash: getSliceWalletRootMessageApprovalHash({
         hash: getKernelTypedDataSignHash({ account, chainId, ...tail }),
@@ -469,9 +474,11 @@ export const verifySliceWalletRootSignature = ({
         validator
       }),
       idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       publicKey
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // Bytes that decode as no approval, or an origin that is none, verify
     // nothing.
     return false
@@ -561,6 +568,7 @@ export const verifySliceWalletPermissionAuthorization = async ({
   enableNonce,
   enableSignature,
   idOrigin,
+  leanSphincs,
   readIndexedRoot,
   rootCredential,
   session
@@ -574,6 +582,7 @@ export const verifySliceWalletPermissionAuthorization = async ({
   enableNonce: string
   enableSignature: Hex
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** Slice's index of the account's root, where the caller holds it. */
   readIndexedRoot?: SliceWalletIndexedRootReader
   rootCredential: SliceWalletRegisteredRootCredential
@@ -595,6 +604,7 @@ export const verifySliceWalletPermissionAuthorization = async ({
     challenge: hashTypedData(typedData as Parameters<typeof hashTypedData>[0]),
     client,
     idOrigin,
+    ...(leanSphincs === undefined ? {} : { leanSphincs }),
     ...(readIndexedRoot === undefined ? {} : { readIndexedRoot }),
     rootCredential
   })
@@ -610,7 +620,8 @@ export const verifySliceWalletPermissionAuthorization = async ({
  * throws where it isn't one). With `nonce`, `challenge` is an operation's
  * hash and the approval an operation's, bound to the chain unless the nonce
  * is replayable; without, a message's, as Kernel checks an enable or
- * ERC-1271 signature.
+ * ERC-1271 signature. Its leanSPHINCS signature is checked by its verifier's
+ * signer (`leanSphincs.wasm` where given, as Workers need).
  */
 export const verifySliceWalletRootAuthorization = async ({
   account,
@@ -622,6 +633,7 @@ export const verifySliceWalletRootAuthorization = async ({
   challenge,
   client,
   idOrigin,
+  leanSphincs,
   nonce,
   readIndexedRoot,
   rootCredential
@@ -635,6 +647,7 @@ export const verifySliceWalletRootAuthorization = async ({
   challenge: Hex
   client: BuildSliceWalletPermissionEnableTypedDataParameters["client"]
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** The operation's nonce, when `challenge` is an operation's hash. */
   nonce?: bigint
   /** Slice's index of the account's root, where the caller holds it. */
@@ -662,6 +675,7 @@ export const verifySliceWalletRootAuthorization = async ({
       validator
     }),
     idOrigin,
+    ...(leanSphincs === undefined ? {} : { leanSphincs }),
     publicKey: rootCredential.publicKey
   })
 }

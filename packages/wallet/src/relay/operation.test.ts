@@ -121,7 +121,7 @@ describe("a chain's own operation of a change", () => {
       signer: signerOf(first),
       userOperation: signed.userOperation
     }
-    const parsed = parseSliceWalletRelayOperation({
+    const parsed = await parseSliceWalletRelayOperation({
       account,
       idOrigin,
       operation: request,
@@ -135,7 +135,7 @@ describe("a chain's own operation of a change", () => {
     expect(readSliceWalletRelayOperation(wireOf(request))).toEqual(request)
     // And the copy signed with it is admitted as one.
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: {
@@ -181,15 +181,15 @@ describe("a chain's own operation of a change", () => {
         passkeys,
         row
       })
-    expect(parse(request)).toEqual({
+    expect(await parse(request)).toEqual({
       operation: { ...request, kind: "change" }
     })
     // Still for its one chain alone, and a priority fee with no fee is none.
-    expect(parse({ ...request, chainIds: [chainId, 10] })).toEqual({
+    expect(await parse({ ...request, chainIds: [chainId, 10] })).toEqual({
       refused: "not_admitted"
     })
     expect(
-      parse({
+      await parse({
         ...request,
         userOperation: { ...request.userOperation, maxPriorityFeePerGas: 1n }
       })
@@ -212,7 +212,7 @@ describe("a chain's own operation of a change", () => {
       })
     })
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: deploying,
@@ -232,7 +232,7 @@ describe("a chain's own operation of a change", () => {
       })
     })
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: direct,
@@ -261,27 +261,29 @@ describe("a chain's own operation of a change", () => {
         passkeys: options.passkeys ?? passkeys,
         row: options.row === undefined ? row : options.row
       })
-    expect(parse({ ...own, chainIds: [chainId, 10] })).toEqual({
+    expect(await parse({ ...own, chainIds: [chainId, 10] })).toEqual({
       refused: "not_admitted"
     })
-    expect(parse(own, { row: null })).toEqual({ refused: "target_missing" })
+    expect(await parse(own, { row: null })).toEqual({
+      refused: "target_missing"
+    })
     const later = await changeOperation({
       by: first,
       userOperation: changeOf({
         calls: [addOwnerOf(third), ...markersOf(targetAt(2))]
       })
     })
-    expect(parse(later)).toEqual({ refused: "target_mismatch" })
+    expect(await parse(later)).toEqual({ refused: "target_mismatch" })
     // Claimed by another passkey than the one that signed it.
-    expect(parse({ ...own, signer: signerOf(second) })).toEqual({
+    expect(await parse({ ...own, signer: signerOf(second) })).toEqual({
       refused: "signature_invalid"
     })
-    expect(parse(own, { passkeys: [rowOf(second)] })).toEqual({
+    expect(await parse(own, { passkeys: [rowOf(second)] })).toEqual({
       refused: "signer_unknown"
     })
-    expect(parse(own, { passkeys: [rowOf(first, { removed: true })] })).toEqual(
-      { refused: "signer_removed" }
-    )
+    expect(
+      await parse(own, { passkeys: [rowOf(first, { removed: true })] })
+    ).toEqual({ refused: "signer_removed" })
     // A transfer out of the account is no account change.
     const transfer = await changeOperation({
       by: first,
@@ -295,10 +297,10 @@ describe("a chain's own operation of a change", () => {
         ]
       })
     })
-    expect(parse(transfer)).toEqual({ refused: "not_admitted" })
+    expect(await parse(transfer)).toEqual({ refused: "not_admitted" })
     // Its fee within the chain's caps, its gas within the relay's.
     expect(
-      parse({
+      await parse({
         ...own,
         userOperation: {
           ...own.userOperation,
@@ -307,13 +309,13 @@ describe("a chain's own operation of a change", () => {
       })
     ).toEqual({ refused: "fee_above_cap" })
     expect(
-      parse({
+      await parse({
         ...own,
         userOperation: { ...own.userOperation, callGasLimit: 1_300_001n }
       })
     ).toEqual({ refused: "gas_above_cap" })
     expect(
-      parse({
+      await parse({
         ...own,
         userOperation: {
           ...own.userOperation,
@@ -333,7 +335,7 @@ describe("a catch-up copy", () => {
     // The copy of the first change, admitted beside a later stored target.
     const copy = await signedCopy({ by: first, version: 1 })
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: copy,
@@ -356,7 +358,7 @@ describe("a catch-up copy", () => {
     })
     if (moved === undefined) throw new Error("Unsigned.")
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: { ...copy, userOperation: moved.userOperation },
@@ -382,7 +384,7 @@ describe("a catch-up copy", () => {
     })
     if (unmoved === undefined) throw new Error("Unsigned.")
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: { ...copy, userOperation: unmoved.userOperation },
@@ -392,7 +394,7 @@ describe("a catch-up copy", () => {
     ).toEqual({ refused: "not_admitted" })
     // A copy above the stored target's version names no stored target.
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: await signedCopy({ by: first, version: 2 }),
@@ -448,7 +450,7 @@ describe("a catch-up copy", () => {
       })
     ).toEqual({ refused: "gas_above_cap" })
     // Its transaction within the relayer's: 1,300,000, 800,000 and
-    // EntryPoint's 200,000 fit 2,500,000.
+    // EntryPoint's 200,000 fit 2,470,000.
     expect(
       await copyAt({
         callGasLimit: operation.callGasLimit,
@@ -457,7 +459,7 @@ describe("a catch-up copy", () => {
     ).toMatchObject({ operation: { kind: "copy", version: 1 } })
     const stop = stopOperation(await signStop({ by: first }))
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: {
@@ -503,7 +505,7 @@ describe("a catch-up copy", () => {
       userOperation: signed.userOperation
     }
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: copy,
@@ -534,7 +536,7 @@ describe("a catch-up copy", () => {
     })
     if (bare === undefined) throw new Error("Unsigned.")
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: { ...copy, userOperation: bare.userOperation },
@@ -560,15 +562,17 @@ describe("a catch-up copy", () => {
       await wire(first, 1),
       await wire(first, 2)
     ]
-    const read = (given: readonly unknown[]) =>
-      getSliceWalletRelayStoredCopies({
-        account,
-        chainIds: [chainId],
-        entries: given,
-        idOrigin,
-        row
-      }).map(({ signer, version }) => [version, signer.credentialIdHash])
-    expect(read(entries)).toEqual([
+    const read = async (given: readonly unknown[]) =>
+      (
+        await getSliceWalletRelayStoredCopies({
+          account,
+          chainIds: [chainId],
+          entries: given,
+          idOrigin,
+          row
+        })
+      ).map(({ signer, version }) => [version, signer.credentialIdHash])
+    expect(await read(entries)).toEqual([
       [1, first.credentialIdHash],
       [2, first.credentialIdHash],
       [3, second.credentialIdHash]
@@ -576,13 +580,13 @@ describe("a catch-up copy", () => {
     // Another copy of a version held already, and an entry that is none,
     // are left out.
     expect(
-      read([entries[1], await wire(second, 1), { signer: "nobody" }])
+      await read([entries[1], await wire(second, 1), { signer: "nobody" }])
     ).toEqual([[1, first.credentialIdHash]])
     // More entries than the target has versions are no account's list.
-    expect(read([...entries, entries[0]])).toEqual([])
+    expect(await read([...entries, entries[0]])).toEqual([])
     // With no target stored there are no copies to send.
     expect(
-      getSliceWalletRelayStoredCopies({
+      await getSliceWalletRelayStoredCopies({
         account,
         chainIds: [chainId],
         entries,
@@ -597,7 +601,7 @@ describe("a one-prompt stop", () => {
   test("is any owner's, at no fee, and a recovery request's own operation is refused", async () => {
     const stop = await signStop({ by: second })
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: stopOperation(stop),
@@ -622,7 +626,7 @@ describe("a one-prompt stop", () => {
       value: 0n
     }
     expect(
-      parseSliceWalletRelayOperation({
+      await parseSliceWalletRelayOperation({
         account,
         idOrigin,
         operation: {
@@ -648,9 +652,7 @@ describe("a key move's own operations", () => {
       publicKey: encodeSliceWalletOwnerKey({
         leanSphincs: next.leanSphincsKey,
         passkey: readSliceWalletOwnerKey(first.publicKey).passkey,
-        verifiers: getSliceWalletOwnerVerifiers(
-          "slice-kernel-v4-ep09-rehearsal"
-        )
+        verifiers: getSliceWalletOwnerVerifiers("slice-kernel-v4-ep09-r1")
       })
     }
     const target = {
@@ -680,7 +682,7 @@ describe("a key move's own operations", () => {
         passkeys,
         row: storedRow(row, operation)
       })
-    expect(parse(own, target)).toMatchObject({
+    expect(await parse(own, target)).toMatchObject({
       operation: { kind: "change", signer: signerOf(first) }
     })
     // Where the stored target removes the old key and names the passkey no
@@ -692,6 +694,8 @@ describe("a key move's own operations", () => {
         calls: [removeOwnerOf(first), ...markersOf(removal)]
       })
     })
-    expect(parse(removing, removal)).toEqual({ refused: "signer_unknown" })
+    expect(await parse(removing, removal)).toEqual({
+      refused: "signer_unknown"
+    })
   })
 })

@@ -272,14 +272,14 @@ describe("verifying the evidence of a fee-paying stop", () => {
   const verify = (evidence: Evidence) =>
     verifySliceWalletRecoveryStopEvidence({ evidence, idOrigin })
 
-  test("takes each owner's own signature, for the chain it names", () => {
-    expect(verify(firstEvidence)).toBe(true)
-    expect(verify(addedEvidence)).toBe(true)
+  test("takes each owner's own signature, for the chain it names", async () => {
+    expect(await verify(firstEvidence)).toBe(true)
+    expect(await verify(addedEvidence)).toBe(true)
   })
 
-  test("refuses another passkey's signature, another chain or another install hash", () => {
+  test("refuses another passkey's signature, another chain or another install hash", async () => {
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         userOperation: {
           ...firstEvidence.userOperation,
@@ -289,21 +289,21 @@ describe("verifying the evidence of a fee-paying stop", () => {
     ).toBe(false)
     // The key the entry names is the one that must have signed.
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         signer: { ...firstEvidence.signer, publicKey: added.publicKey }
       })
     ).toBe(false)
     // Bound to its chain: on another, it is another operation.
-    expect(verify({ ...firstEvidence, chainId: 8453 })).toBe(false)
+    expect(await verify({ ...firstEvidence, chainId: 8453 })).toBe(false)
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         signer: { ...firstEvidence.signer, installHash: recoveredInstallHash }
       })
     ).toBe(false)
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         userOperation: { ...firstEvidence.userOperation, signature: "0x" }
       })
@@ -316,7 +316,7 @@ describe("verifying the evidence of a fee-paying stop", () => {
       calls: [...burns, otherBurn, otherBurn]
     })
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         userOperation: {
           ...firstEvidence.userOperation,
@@ -326,14 +326,14 @@ describe("verifying the evidence of a fee-paying stop", () => {
     ).toBe(false)
     // Every field the hash covers is signed: the fee among them.
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         userOperation: { ...firstEvidence.userOperation, maxFeePerGas: 1n }
       })
     ).toBe(false)
     // A validly signed change that is no stop.
     expect(
-      verify(
+      await verify(
         await signEvidence({ by: first, calls: [...burns, ownerAddition] })
       )
     ).toBe(false)
@@ -452,17 +452,19 @@ describe("an entry of an account's stored stops", () => {
       entry: Parameters<typeof verifySliceWalletRecoveryStopEntry>[0]["entry"]
     ) => verifySliceWalletRecoveryStopEntry({ entry, idOrigin })
     expect(
-      [firstStop, addedStop, firstEvidence, addedEvidence].map(verify)
+      await Promise.all(
+        [firstStop, addedStop, firstEvidence, addedEvidence].map(verify)
+      )
     ).toEqual([true, true, true, true])
     expect(
-      verifySliceWalletRecoveryStopEntry({
+      await verifySliceWalletRecoveryStopEntry({
         entry: firstStop,
         idOrigin: "https://id.example.com"
       })
     ).toBe(false)
     // Another passkey's signature of each form.
     expect(
-      verify({
+      await verify({
         signer: firstStop.signer,
         userOperation: {
           ...firstStop.userOperation,
@@ -471,7 +473,7 @@ describe("an entry of an account's stored stops", () => {
       })
     ).toBe(false)
     expect(
-      verify({
+      await verify({
         ...firstEvidence,
         userOperation: {
           ...firstEvidence.userOperation,
@@ -480,9 +482,9 @@ describe("an entry of an account's stored stops", () => {
       })
     ).toBe(false)
     // A validly signed change of the account that is no entry.
-    expect(verify(await signEvidence({ by: first, calls: markers }))).toBe(
-      false
-    )
+    expect(
+      await verify(await signEvidence({ by: first, calls: markers }))
+    ).toBe(false)
   })
 
   test("ends the requests its call data burns twice, and no other", () => {

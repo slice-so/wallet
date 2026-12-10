@@ -466,7 +466,7 @@ const relay = async (
   request: SliceWalletRelayOperationRequest
 ) => {
   const { chainId, client } = chain
-  const parsed = parseSliceWalletRelayOperation({
+  const parsed = await parseSliceWalletRelayOperation({
     account,
     idOrigin,
     operation: request,
@@ -498,7 +498,7 @@ const relay = async (
   })
   const plan = planSliceWalletRelay({
     account,
-    copies: getSliceWalletRelayStoredCopies({
+    copies: await getSliceWalletRelayStoredCopies({
       account,
       chainIds: [chainId],
       entries: copyEntries,

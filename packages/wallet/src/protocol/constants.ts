@@ -71,7 +71,7 @@ export const sliceWalletKernelAddresses = {
   immutableEcdsaImplementation:
     baseManifest.contracts.kernelImmutableEcdsa.address,
   implementation: baseManifest.contracts.kernelImplementation.address,
-  leanSphincsVerifier: baseManifest.contracts.leanSphincsVerifier.address,
+  leanSphincsAdapter: baseManifest.contracts.leanSphincsAdapter.address,
   p256KeyVerifier: baseManifest.contracts.p256KeyVerifier.address,
   p256Verifier: baseManifest.contracts.p256Verifier.address,
   rateLimitPolicy: baseManifest.contracts.rateLimitPolicy.address,

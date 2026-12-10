@@ -216,7 +216,7 @@ test("offers Faster checkout with proposed limits and never a key", () => {
 test("binds the key Slice ID installs, with its terms, to the exact payment operation", () => {
   const { request, userOperation } = checkoutCeremonyFixture()
   const expiresAt = Math.floor(Date.now() / 1000) + 3600
-  const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
   const policy = createSliceCheckoutPolicyDescriptor({
     account: request.account,
     chainId: request.chainId,
@@ -413,7 +413,7 @@ test("rejects a malformed replacement", () => {
 test("binds a key made under the account's held terms by their hash alone", () => {
   const { request, userOperation } = checkoutCeremonyFixture()
   const expiresAt = Math.floor(Date.now() / 1000) + 3600
-  const publicKey = encodeSliceWalletSessionSigner(`0x${"12".repeat(32)}`)
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"12".repeat(36)}`)
   const policy = createSliceCheckoutPolicyDescriptor({
     account: request.account,
     chainId: request.chainId,

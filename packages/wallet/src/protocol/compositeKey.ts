@@ -16,15 +16,17 @@ import {
   slice
 } from "viem"
 import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
+import { getSliceWalletLeanSphincsProfile } from "./leanSphincs"
 import {
-  getSliceWalletLeanSphincsProfile,
+  SliceWalletLeanSphincsLoadError,
   verifySliceWalletLeanSphincs
-} from "./leanSphincs"
+} from "./leanSphincsLoader"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
 import type {
   SliceWalletCompositeKey,
   SliceWalletCompositeSignatureEntry
 } from "./types/compositeKey"
+import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import {
   encodeSliceWalletKeyApproval,
   normalizeSliceWalletSecp256k1Signature
@@ -264,17 +266,19 @@ const recoverSecp256k1 = (digest: Hex, signature: Hex) => {
 }
 
 /** Whether `member` signed `digest`, checked by the kind of key it is. */
-const verifiesMember = ({
+const verifiesMember = async ({
   digest,
   idOrigin,
+  leanSphincs,
   member,
   signature
 }: {
   digest: Hex
   idOrigin: string | undefined
+  leanSphincs: Pick<SliceWalletLeanSphincsOptions, "wasm"> | undefined
   member: Hex
   signature: Hex
-}) => {
+}): Promise<boolean> => {
   if (size(member) === addressBytes) {
     const signer = recoverSecp256k1(digest, signature)
     return signer !== null && isAddressEqual(signer, member)
@@ -291,6 +295,7 @@ const verifiesMember = ({
     )
   if (getSliceWalletLeanSphincsProfile(verifier) !== undefined)
     return verifySliceWalletLeanSphincs({
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       message: digest,
       publicKey: slice(member, addressBytes),
       signature,
@@ -301,6 +306,7 @@ const verifiesMember = ({
       hash: digest,
       ...(idOrigin === undefined ? {} : { idOrigin }),
       key: slice(member, addressBytes),
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       signature,
       verifier
     })
@@ -319,11 +325,14 @@ const verifiesMember = ({
  * verifier Slice knows is a leanSPHINCS key of its size; one under a
  * released profile's CompositeKeyVerifier is checked as this one is. A
  * member under any other verifier fails, and so does anything malformed.
+ * leanSPHINCS members are checked by their verifier's signer
+ * (`leanSphincs.wasm` where given, as Workers need).
  */
-export const verifySliceWalletCompositeSignature = ({
+export const verifySliceWalletCompositeSignature = async ({
   hash,
   idOrigin,
   key,
+  leanSphincs,
   signature,
   verifier = sliceWalletOwnerVerifiers.composite
 }: {
@@ -331,22 +340,32 @@ export const verifySliceWalletCompositeSignature = ({
   /** Slice ID's origin, where passkeys sign. */
   idOrigin?: string
   key: Hex
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   signature: Hex
   verifier?: Address
-}): boolean => {
+}): Promise<boolean> => {
   try {
     const { members, threshold } = readSliceWalletCompositeKey(key)
     const entries = readSliceWalletCompositeSignature(signature)
     if (entries.length !== threshold) return false
     const digest = getSliceWalletCompositeKeyDigest({ hash, verifier })
-    return entries.every(({ index, signature: signed }) => {
+    for (const { index, signature: signed } of entries) {
       const member = members[index]
-      return (
-        member !== undefined &&
-        verifiesMember({ digest, idOrigin, member, signature: signed })
+      if (
+        member === undefined ||
+        !(await verifiesMember({
+          digest,
+          idOrigin,
+          leanSphincs,
+          member,
+          signature: signed
+        }))
       )
-    })
-  } catch {
+        return false
+    }
+    return true
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     return false
   }
 }

@@ -71,7 +71,7 @@ const managementSession = (owner: Address): SliceWalletFrameSession => {
     startsAt: 1_800_000_000
   })
   // Its leanSPHINCS signer.
-  const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+  const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(36)}`)
   const signerId = getSliceWalletSignerId(publicKey)
   return {
     account: owner,

@@ -5,7 +5,10 @@ import {
   keccak256,
   stringToHex
 } from "viem"
-import type { SliceWalletRecoveryGuardians } from "./protocol/index"
+import {
+  SliceWalletLeanSphincsLoadError,
+  type SliceWalletRecoveryGuardians
+} from "./protocol/index"
 import {
   assembleSliceWalletRecoverySignerSignatures,
   parseSliceWalletRecoveryApprovalCode,
@@ -80,7 +83,11 @@ export const openSliceWalletRecoveryCollection = async ({
   const has = (guardian: Address) =>
     entries.some((entry) => isAddressEqual(entry.approval.guardian, guardian))
   for (const code of readCodes(storage, key)) {
-    const approval = await parse(code).catch(() => null)
+    // A signer that couldn't load throws: no kept code is dropped unchecked.
+    const approval = await parse(code).catch((error: Error) => {
+      if (error instanceof SliceWalletLeanSphincsLoadError) throw error
+      return null
+    })
     if (approval !== null && !has(approval.guardian))
       entries.push({ approval, code })
   }

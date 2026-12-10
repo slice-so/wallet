@@ -9,7 +9,7 @@ import {ParentExecutor} from "../../src/executors/ParentExecutor.sol";
 import {GrantSignaturePolicy, GrantLimits} from "../../src/policies/GrantSignaturePolicy.sol";
 import {DelegationVerifier} from "../../src/verification/DelegationVerifier.sol";
 import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {GrantSigningFixture} from "../GrantSignaturePolicy/GrantSigningFixture.sol";
 
@@ -29,7 +29,8 @@ interface IServiceAccountKernel {
 ///      approval, then an explicit-mode `TypedDataSign` tail, in ERC-6492 while the account has no code.
 contract ServiceAccountTest is GrantSigningFixture {
     address private constant LEAN = LeanSphincs.VERIFIER;
-    /// @dev `sliceWalletRetiredServiceAccountKey`: a leanSPHINCS key nobody holds a secret for.
+    /// @dev `sliceWalletRetiredServiceAccountKey`: a leanSPHINCS key nobody holds a secret for, this hash followed
+    ///      by four zero bytes to a key's 36.
     bytes32 private constant RETIRED_KEY = keccak256("Slice service account root: no secret");
     /// @dev `maximumSliceIdRootSignatureBytes`: what Slice ID reserves for a grant's account signature.
     uint256 private constant ROOT_SIGNATURE_RESERVE = 16_384;
@@ -45,7 +46,7 @@ contract ServiceAccountTest is GrantSigningFixture {
     function setUp() public {
         _deployKernelV4();
         _owners();
-        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        vm.etch(LEAN, type(LeanSphincsAdapter).runtimeCode);
         vm.etch(DELEGATION_VERIFIER, address(new DelegationVerifier()).code);
         server = _leanSphincsKey(keccak256("server key"));
         nextServer = _leanSphincsKey(keccak256("next server key"));
@@ -161,7 +162,7 @@ contract ServiceAccountTest is GrantSigningFixture {
         bytes memory old = _rootSignature(_permissionId(server), server, grant);
         KernelInstall[] memory retired = new KernelInstall[](1);
         address[] memory owners = new address[](1);
-        owners[0] = _keyId(LEAN, abi.encodePacked(RETIRED_KEY));
+        owners[0] = _keyId(LEAN, abi.encodePacked(RETIRED_KEY, bytes4(0)));
         uint24[] memory weights = new uint24[](1);
         weights[0] = 1;
         retired[0] = _rootInstall(address(validator), abi.encode(owners, weights, uint24(1), bytes32(0)));

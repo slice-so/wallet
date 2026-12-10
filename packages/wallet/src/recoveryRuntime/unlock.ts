@@ -53,8 +53,8 @@ const defaultAccount = (
 /**
  * Unlocks a recovery key in this browser. The key stays in the returned
  * closure: it is never persisted, and no request carries it. `leanSphincs`,
- * leanVM's signer, derives and signs with its leanSPHINCS key. The key only
- * signs; `payer`, a key the host keeps in the page, sends every
+ * the leanSPHINCS signer, derives and signs with its leanSPHINCS key. The
+ * key only signs; `payer`, a key the host keeps in the page, sends every
  * transaction.
  */
 export const unlockSliceWalletRecoveryKey = async ({

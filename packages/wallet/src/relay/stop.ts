@@ -4,6 +4,7 @@ import {
   getKernelReplayableRootNonceKey,
   splitKernelNonce
 } from "../protocol/kernel"
+import type { SliceWalletLeanSphincsOptions } from "../protocol/types/leanSphincs"
 import {
   parseSliceWalletRecoveryStop,
   verifySliceWalletRecoveryStop
@@ -49,16 +50,19 @@ export const isSliceWalletRelayStopNonce = (nonce: bigint) => {
  * account the operation is, and whether the account holds its signer, are
  * `parseSliceWalletRelayOperation`'s checks, for every kind.
  */
-export const readSliceWalletRelayStopOperation = ({
+export const readSliceWalletRelayStopOperation = async ({
   idOrigin,
+  leanSphincs,
   operation: { signer, userOperation }
 }: {
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   operation: Pick<SliceWalletRelayOperationRequest, "signer" | "userOperation">
-}):
+}): Promise<
   | { kind: "stop"; request: SliceWalletRecoveryStopRequest }
   | { refused: "signature_invalid" }
-  | null => {
+  | null
+> => {
   let stop: SliceWalletRecoveryStop
   try {
     const wire = serializeSliceWalletAccountTargetProof({
@@ -74,7 +78,11 @@ export const readSliceWalletRelayStopOperation = ({
     // Anything that is not a stop is another kind's, or nobody's.
     return null
   }
-  return verifySliceWalletRecoveryStop({ idOrigin, stop })
+  return (await verifySliceWalletRecoveryStop({
+    idOrigin,
+    ...(leanSphincs === undefined ? {} : { leanSphincs }),
+    stop
+  }))
     ? { kind: "stop", request: stop.request }
     : { refused: "signature_invalid" }
 }

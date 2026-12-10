@@ -21,7 +21,7 @@ const startsAt = 1_800_000_000
 
 /** A pending store-management key on Base, as the app's frame makes it. */
 const managementKey = (
-  key: Hex = `0x${"44".repeat(32)}`
+  key: Hex = `0x${"44".repeat(36)}`
 ): SliceWalletFrameSession => {
   // Its signer: the leanSPHINCS verifier, then `key`.
   const publicKey = encodeSliceWalletSessionSigner(key)
@@ -112,7 +112,7 @@ describe("a store-management key's end", () => {
     expect(
       isSliceWalletManagementEndUpdate(
         withSliceWalletManagementEnd(
-          managementKey(`0x${"45".repeat(32)}`),
+          managementKey(`0x${"45".repeat(36)}`),
           startsAt + 7 * day
         ),
         key
@@ -192,7 +192,7 @@ describe("an execution key's descriptor", () => {
     const key = managementKey()
     const descriptor = serializeSliceWalletExecutionSessionDescriptor(key, "0")
     // A key of the right size, its id and permission id its own.
-    const publicKey: Hex = `0x${"77".repeat(20)}${"44".repeat(32)}`
+    const publicKey: Hex = `0x${"77".repeat(20)}${"44".repeat(36)}`
     const signerId = getSliceWalletSignerId(publicKey)
     expect(() =>
       parseSliceWalletExecutionSessionDescriptor({

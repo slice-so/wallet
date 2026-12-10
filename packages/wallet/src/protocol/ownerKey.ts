@@ -40,7 +40,7 @@ import type {
  * verifiers: a key keeps them whatever later deployments name. Every key
  * under the first released profile's (r1's) verifiers with no salt is written
  * short, as every r1 owner was recorded: its passkey's key then its
- * leanSPHINCS key (97 bytes), r1's verifiers implied. Any other is written as
+ * leanSPHINCS key (101 bytes), r1's verifiers implied. Any other is written as
  * the signer itself. Each owner has one form, so keys compare as bytes.
  */
 const passkeyBytes = 65
@@ -51,7 +51,7 @@ const verifiersOf = (profileId: string): SliceWalletOwnerVerifiers => {
   const { addresses } = resolveSliceWalletDeploymentProfile(profileId)
   return Object.freeze({
     composite: addresses.compositeKeyVerifier,
-    leanSphincs: addresses.leanSphincsVerifier,
+    leanSphincs: addresses.leanSphincsAdapter,
     passkey: addresses.p256KeyVerifier
   })
 }
@@ -102,7 +102,7 @@ const sameVerifiers = (
 /**
  * Whether an owner's key names `verifiers` (a profile's,
  * `getSliceWalletOwnerVerifiers`): false for one a later profile replaces,
- * whose passkey keeps signing under its own until its key moves (an
+ * whose passkey keeps signing under its own until its key is replaced (an
  * account change of `kind: "key"`). It throws for anything but an owner's
  * key.
  */
@@ -123,7 +123,7 @@ const checkParts = ({
   verifiers
 }: SliceWalletOwnerKeyParts) => {
   const leanSphincsProfile = isSliceWalletProfileContract(
-    "leanSphincsVerifier",
+    "leanSphincsAdapter",
     verifiers.leanSphincs
   )
     ? requireSliceWalletLeanSphincsProfile(verifiers.leanSphincs)

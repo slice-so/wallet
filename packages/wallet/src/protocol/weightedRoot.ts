@@ -29,6 +29,7 @@ import {
   decodeKernelNonce,
   isKernelReplayableValidationMode
 } from "./kernel/nonce"
+import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import {
   getSliceWalletOwnerCompositeKey,
   getSliceWalletOwnerId,
@@ -41,6 +42,7 @@ import {
   isSliceWalletP256LowSSignature,
   normalizeSliceWalletP256Scalars
 } from "./p256Server"
+import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import {
   encodeSliceWalletKeyApproval,
   getSliceWalletWeightedDomain,
@@ -549,18 +551,21 @@ export const decodeSliceWalletRootApproval = (approval: Hex) => {
  * (`encodeSliceWalletRootApproval`), its passkey's made at `idOrigin`: what
  * the root and the verifiers check on chain, and the origin they can't. It
  * reads no chain, and says nothing of whether the owner holds a root
- * anywhere.
+ * anywhere. Its leanSPHINCS signature is checked by its verifier's signer
+ * (`leanSphincs.wasm` where given, as Workers need).
  */
-export const verifySliceWalletRootApproval = ({
+export const verifySliceWalletRootApproval = async ({
   approval,
   hash,
   idOrigin,
+  leanSphincs,
   publicKey
 }: {
   approval: Hex
   /** What the root checks (`getSliceWalletRootApprovalHash`). */
   hash: Hex
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** The owner's key. */
   publicKey: Hex
 }) => {
@@ -568,15 +573,17 @@ export const verifySliceWalletRootApproval = ({
     const { signature, signer } = readSliceWalletKeyApproval(approval)
     return (
       signer.toLowerCase() === getSliceWalletOwnerSigner(publicKey) &&
-      verifySliceWalletCompositeSignature({
+      (await verifySliceWalletCompositeSignature({
         hash,
         idOrigin,
         key: getSliceWalletOwnerCompositeKey(publicKey),
+        ...(leanSphincs === undefined ? {} : { leanSphincs }),
         signature,
         verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
-      })
+      }))
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     return false
   }
 }

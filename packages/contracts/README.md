@@ -42,7 +42,7 @@ flowchart LR
   subgraph M[Members]
     EOA["EOA · ecrecover"]
     P256[P256KeyVerifier]
-    LSV[LeanSphincsVerifier]
+    LSV[LeanSphincsAdapter]
     CKV["CompositeKeyVerifier · k of n"]
     V7913[Any ERC-7913 verifier]
   end
@@ -133,7 +133,7 @@ Non-EOA keys are verified via `IERC7913SignatureVerifier.verify(key, hash, signa
 | Verifier | Key format | Signature format | Notes |
 | --- | --- | --- | --- |
 | **`P256KeyVerifier`** | `x(32) ‖ y(32)` | 64 B (`r ‖ s` over `SHA-256(hash)` for browser keys) or `r(32) ‖ s(32) ‖ authDataLen(2) ‖ authData ‖ clientDataSuffix` (passkeys with UV) | Rebuilds `{"type":"webauthn.get","challenge":"<base64url(hash)>"...}` to keep counterfactual proofs compact. Requires low-`s` (`s ≤ n/2`). |
-| **`LeanSphincsVerifier`** | `PK.seed(16) ‖ PK.root(16)` (32 B) | 7,740 B over 32 B hash (~140k gas) | Reference verifier for leanSPHINCS's testnet variant; a new verifier replaces it once the final scheme lands. See [`src/verifiers/README.md`](./src/verifiers/README.md) and formal proofs in [`packages/formal`](../formal/README.md). |
+| **`LeanSphincsAdapter`** | `P(18) ‖ root(18)` (36 B) | 5,646 B over the 32 B hash followed by four zero bytes (~110k gas) | ERC-7913 adapter over the leanSPHINCS verifier (`ethereum/lean-sphincs`). See [`src/verifiers/README.md`](./src/verifiers/README.md). |
 | **`CompositeKeyVerifier`** | `threshold(1) ‖ count(1) ‖ count × (len(2) ‖ member) ‖ salt` | `threshold` entries of `index(1) ‖ len(2) ‖ sig` in ascending index order | Each member is a 20 B EOA or `verifier(20) ‖ key` (nestable). Members sign EIP-712 `CompositeKeyApproval(bytes32 hash)` under domain `CompositeKeyVerifier` v1 (no chain ID), checked in order, failing fast. |
 
 A key's ID commits to its verifier's address, so multi-chain keys require the verifier at the same CREATE2 address on every chain (missing code refuses approvals). Adding a new key type requires only a new verifier and `addOwner`—no account or module upgrade (`test/LeanSphincs/LeanSphincsKernel.t.sol`, `test_aNewVerifierReplacesTheOldOneWithoutANewAccount`).
@@ -211,10 +211,10 @@ All Slice contracts deploy via the canonical CREATE2 deployer (`0x4e59b44847b379
 **Chain rollout order:**
 1. **Upstream contracts:** EntryPoint v0.9, P-256 verifiers (`p256Verifier`, `soladyP256Verifier`), pinned Kernel v4 release, and ZeroDev modules (anyone can deploy missing Kernel/ZeroDev contracts by sending `salt(0) ‖ init_code` to CREATE2).
 2. **Slice Staker:** `script/DeploySliceStaker.s.sol` (`SLICE_STAKER_OWNER`, `SLICE_STAKER_STAKE_WEI`, `SLICE_STAKER_UNSTAKE_DELAY_SEC ≥ 86400`), then owner calls `approveFactory(KernelFactory, true)` and stakes on EntryPoint v0.9.
-3. **Slice contracts:** `script/DeploySliceWalletContracts.s.sol` (calls CREATE2 directly; individual scripts also exist for `AuthorizationRevocationRegistry`, `SlicerRegistryHook`, `TimelockPolicy`, `DelegationVerifier`, and `LeanSphincsVerifier`).
-4. **Outside verifiers:** `script/DeployOutsideVerifiers.s.sol` deploys each verifier of [`deployments/outside-verifiers.json`](./deployments/outside-verifiers.json) from its maker's init code through the CREATE2 deployer, under its salt label, and refuses code at its address whose hash isn't the entry's runtime code hash. Entries marked `development_only` stand in on development chains (31337) alone, where the local and staging seeds deploy them, and are never deployed or recorded elsewhere. To add a verifier, add an entry (`key`, `name`, `source`, `salt_label`, `development_only`, `init_code`, `runtime_code_hash`, `expected_address`) and record its address with `scripts/deploy-wallet-contracts.sh --generate-only`; the deploy command then deploys it on every chain where it has no code and records its runtime hash only where the code matches.
+3. **Slice contracts:** `script/DeploySliceWalletContracts.s.sol` (calls CREATE2 directly; individual scripts also exist for `AuthorizationRevocationRegistry`, `SlicerRegistryHook`, `TimelockPolicy`, and `DelegationVerifier`).
+4. **Outside verifiers:** `script/DeployOutsideVerifiers.s.sol` deploys each verifier of [`deployments/outside-verifiers.json`](./deployments/outside-verifiers.json) from its maker's init code through the CREATE2 deployer, under its salt label, and refuses code at its address whose hash isn't the entry's runtime code hash. Entries marked `development_only` are deployed on development chains (31337) alone, where the local and staging seeds deploy them, and are never deployed or recorded elsewhere. To add a verifier, add an entry (`key`, `name`, `source`, `salt_label`, `development_only`, `init_code`, `runtime_code_hash`, `expected_address`) and record its address with `scripts/deploy-wallet-contracts.sh --generate-only`; the deploy command then deploys it on every chain where it has no code and records its runtime hash only where the code matches.
 
-`@slicekit/wallet` (`scripts/lib/chainAdmission.ts`) admits a chain once all required runtime hashes are recorded (`LeanSphincsVerifier` is currently optional), both P-256 verifiers pass the canary check, and Slice Staker has its recorded owner, `KernelFactory` approval, and stake.
+`@slicekit/wallet` (`scripts/lib/chainAdmission.ts`) admits a chain once all required runtime hashes are recorded (`LeanSphincsAdapter` and the leanSPHINCS verifier are currently optional), both P-256 verifiers pass the canary check, and Slice Staker has its recorded owner, `KernelFactory` approval, and stake.
 
 ### Pinned upstream manifests
 
@@ -223,7 +223,7 @@ All Slice contracts deploy via the canonical CREATE2 deployer (`0x4e59b44847b379
 | [`deployments/kernel-v0.4.0.json`](./deployments/kernel-v0.4.0.json) | `KernelUUPS`, `KernelImmutableECDSA`, `KernelFactory` | solc 0.8.33, via-IR, 200 runs, Prague, no CBOR metadata (upstream `foundry.toml`) |
 | [`deployments/zerodev-modules.json`](./deployments/zerodev-modules.json) | `WebAuthnSigner` | solc 0.8.30, via-IR, 20,000 runs, Osaka, CBOR metadata (must build from `a868ce8b` tree) |
 | [`deployments/zerodev-modules.json`](./deployments/zerodev-modules.json) | `RateLimitPolicy`, `TimestampPolicy` | solc 0.8.24, via-IR, 200 runs, Paris, no CBOR metadata |
-| [`deployments/outside-verifiers.json`](./deployments/outside-verifiers.json) | Verifiers this project doesn't build, as their makers publish them (`leanSphincsRehearsalVerifier`, development chains only) | The maker's; each entry pins its runtime code hash |
+| [`deployments/outside-verifiers.json`](./deployments/outside-verifiers.json) | Verifiers this project doesn't build, as their makers publish them (`leanSphincsVerifier`, development chains only) | The maker's; each entry pins its runtime code hash |
 
 Foundry tests compile vendored sources with this project's `foundry.toml` settings, so test gas numbers reflect this build.
 

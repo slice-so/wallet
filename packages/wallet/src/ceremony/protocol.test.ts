@@ -33,7 +33,7 @@ const coSigner = "0x2000000000000000000000000000000000000002" as Address
 const token = "0x3000000000000000000000000000000000000003" as Address
 const spender = "0x4000000000000000000000000000000000000004" as Address
 // A session key's leanSPHINCS signer: its verifier, then its key.
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
 const rootCredential = {
   credentialIdHash: `0x${"44".repeat(32)}` as Hex,
   // The root owner's key: a passkey's, then its leanSPHINCS key.

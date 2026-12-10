@@ -51,7 +51,7 @@ const batchFetch =
 describe("recovery account enumeration", () => {
   it("derives the original family after a recovery key replacement", async () => {
     const originalGuardians = createSliceWalletRecoveryKeyGuardians({
-      leanSphincs: `0x${"44".repeat(32)}`
+      leanSphincs: `0x${"44".repeat(36)}`
     })
     const account = await predictSliceWalletKernelAccountAddress({
       chainId: base.id,

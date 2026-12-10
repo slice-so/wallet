@@ -40,4 +40,4 @@ const client = createWalletClient({
 
 ## License
 
-[MIT](./LICENSE-MIT) OR [Apache-2.0](./LICENSE-APACHE), at your option. The prebuilt `lean-sphincs/signer.wasm` is leanVM's, under its [MIT license](./lean-sphincs/LICENSE-MIT).
+[MIT](./LICENSE-MIT) OR [Apache-2.0](./LICENSE-APACHE), at your option. The prebuilt `lean-sphincs/signer.wasm` is Symbolic Software's `leansphincs-rs` with RustCrypto's `zeroize`, under their [MIT license](./lean-sphincs/LICENSE-MIT).

@@ -8,7 +8,7 @@ import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {ScopedCallPolicy} from "../../src/policies/ScopedCallPolicy.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {GuardianSignatures} from "./GuardianSignatures.sol";
 import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
@@ -25,7 +25,7 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
     ScopedCallPolicy private calls;
     KernelInstall[] private packages;
     address private account;
-    LeanSphincsVerifier private leanVerifier;
+    LeanSphincsAdapter private leanVerifier;
     /// @dev The recovery code guardian's leanSPHINCS key.
     LeanSphincsTestSigner private lean;
 
@@ -170,7 +170,7 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
     /// @dev Creates the account with the recovery code guardian alone, returning the guardians' configuration hash.
     function _createWithRecoveryCode() private returns (bytes32) {
         vm.pauseGasMetering();
-        leanVerifier = new LeanSphincsVerifier();
+        leanVerifier = new LeanSphincsAdapter();
         lean = new LeanSphincsTestSigner(keccak256("recovery code"));
         vm.resumeGasMetering();
         address[] memory guardians = new address[](1);

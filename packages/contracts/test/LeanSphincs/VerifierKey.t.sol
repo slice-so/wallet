@@ -2,7 +2,7 @@
 pragma solidity ^0.8.30;
 
 import {Test} from "forge-std/Test.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {WeightedThresholdBase} from "../../src/base/WeightedThresholdBase.sol";
 import {IERC7913SignatureVerifier} from "../../src/interfaces/IERC7913SignatureVerifier.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
@@ -55,13 +55,13 @@ contract VerifierKeyTest is Test {
     bytes32 private constant HASH = keccak256("approved");
 
     WeightedApprovals private approvals;
-    LeanSphincsVerifier private verifier;
+    LeanSphincsAdapter private verifier;
     LeanSphincsTestSigner private signer;
     bytes private signature;
 
     function setUp() public {
         approvals = new WeightedApprovals();
-        verifier = new LeanSphincsVerifier();
+        verifier = new LeanSphincsAdapter();
         signer = new LeanSphincsTestSigner(keccak256("leanSPHINCS test key"));
         signature = signer.sign(HASH);
         approvals.set(_id(address(verifier), _key()), 1);
@@ -114,7 +114,7 @@ contract VerifierKeyTest is Test {
     /// @dev One rule for every key: the low 20 bytes of the hash of its ERC-7913 signer, the verifier and then the key.
     function test_itsIdIsTheDocumentedOne() public view {
         bytes memory erc7913Signer = abi.encodePacked(address(verifier), signer.publicKey());
-        assertEq(erc7913Signer.length, 52);
+        assertEq(erc7913Signer.length, 56);
         assertEq(_id(address(verifier), _key()), address(uint160(uint256(keccak256(erc7913Signer)))));
         assertEq(approvals.weights(address(uint160(uint256(keccak256(erc7913Signer))))), 1);
     }
@@ -223,7 +223,7 @@ contract VerifierKeyTest is Test {
     function test_aVerifierOutOfGasReadsAsWrong() public view {
         bytes memory call_ =
             abi.encodeCall(WeightedApprovals.verify, (HASH, _approval(address(verifier), _key(), signature), 1));
-        (bool ok, bytes memory answer) = address(approvals).staticcall{gas: 120_000}(call_);
+        (bool ok, bytes memory answer) = address(approvals).staticcall{gas: 75_000}(call_);
         assertTrue(ok);
         assertFalse(abi.decode(answer, (bool)));
         (ok, answer) = address(approvals).staticcall{gas: 1_000_000}(call_);

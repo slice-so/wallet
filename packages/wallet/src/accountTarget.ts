@@ -15,6 +15,7 @@ import {
   type SliceWalletAccountTargetRemoved,
   type SliceWalletAccountTargetRow,
   type SliceWalletAccountTargetSigner,
+  type SliceWalletLeanSphincsOptions,
   type SliceWalletRegisteredRootCredential,
   sliceWalletKernelAddresses
 } from "./protocol/index"
@@ -500,10 +501,11 @@ export const resolveSliceWalletAccountTargetOnChain = ({
  * `state` must cover the row's target, its signer and `acting`
  * (`getSliceWalletAccountTargetScope`).
  */
-export const resolveSliceWalletAccountTargetAction = ({
+export const resolveSliceWalletAccountTargetAction = async ({
   acting,
   creation,
   idOrigin,
+  leanSphincs,
   recoveryMethods,
   row,
   state
@@ -512,12 +514,20 @@ export const resolveSliceWalletAccountTargetAction = ({
   /** How the account is created, to read a chain without code. */
   creation?: SliceWalletAccountTargetCreation
   idOrigin: string
+  /** The leanSPHINCS signer's compiled module, on Workers. */
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** The methods the chain may hold besides the target's. */
   recoveryMethods?: readonly SliceWalletAccountTargetRecovery[]
   row: SliceWalletAccountTargetRow
   state: SliceWalletAccountStateWithoutDigest
-}): SliceWalletAccountTargetAction => {
-  if (!verifySliceWalletAccountTargetProof({ idOrigin, ...row }))
+}): Promise<SliceWalletAccountTargetAction> => {
+  if (
+    !(await verifySliceWalletAccountTargetProof({
+      idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
+      ...row
+    }))
+  )
     return { apply: false, reason: "proof_invalid" }
   return resolveSliceWalletAccountTargetOnChain({
     acting,

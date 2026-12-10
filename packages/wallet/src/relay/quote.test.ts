@@ -379,7 +379,7 @@ describe("an operation's gas at a quote", () => {
     const quote = getSliceWalletRelayQuote({
       baseFeePerGas: 2_000_000n,
       chainId,
-      dataFeePerByteWei: 1_500_000_000n,
+      dataFeePerByteWei: 2_000_000_000n,
       maxPriorityFeePerGas: 1_000_000n
     })
     if (quote === null) throw new Error("The chain can't be priced.")

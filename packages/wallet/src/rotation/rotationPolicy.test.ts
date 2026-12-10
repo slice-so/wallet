@@ -115,7 +115,7 @@ const rootRotation = [
       // An owner's key is its passkey's, then its leanSPHINCS key.
       args: [
         encodeSliceWalletRootInstallData({
-          owners: [{ publicKey: `0x04${"22".repeat(96)}` }],
+          owners: [{ publicKey: `0x04${"22".repeat(100)}` }],
           salt: `0x${"5a".repeat(32)}`
         })
       ],
@@ -230,8 +230,8 @@ describe("replayable rotation admission", () => {
         onInstall(
           encodeSliceWalletRootInstallData({
             owners: [
-              { publicKey: `0x04${"22".repeat(96)}` },
-              { publicKey: `0x04${"33".repeat(96)}` }
+              { publicKey: `0x04${"22".repeat(100)}` },
+              { publicKey: `0x04${"33".repeat(100)}` }
             ],
             salt: `0x${"5a".repeat(32)}`
           })

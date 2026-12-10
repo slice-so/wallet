@@ -13,7 +13,7 @@ import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {IWeightedRoot} from "../utils/WeightedRootHarness.sol";
@@ -101,7 +101,7 @@ contract AccountChangeGasTest is KernelV4Harness {
     uint256 private constant PRE_VERIFICATION_PER_BYTE = 21;
     /// @dev An owner's leanSPHINCS signature, besides its passkey's
     ///      (`sliceWalletAccountChangeGas.verificationGasLimit.leanSphincs`).
-    uint256 private constant VERIFICATION_LEAN_SPHINCS = 250_000;
+    uint256 private constant VERIFICATION_LEAN_SPHINCS = 220_000;
     /// @dev A device's passkey, which signs with the device's leanSPHINCS key (`lean`).
     uint256 private constant DEVICE_KEY = 0xDE71CE;
     address private constant LEAN = LeanSphincs.VERIFIER;
@@ -367,8 +367,8 @@ contract AccountChangeGasTest is KernelV4Harness {
     }
 
     /// @dev A device's change of eight calls sent alone at the price Slice ID signs, its approval
-    ///      some 8 KB: the account repays the relayer the margin on every gas unit its transaction
-    ///      spends. At these 15,680 bytes, 20 a byte of `preVerificationGas` would leave 14.1%.
+    ///      some 6 KB: the account repays the relayer the margin on every gas unit its transaction
+    ///      spends. At these 13,568 bytes, 20 a byte of `preVerificationGas` would leave 16.1%.
     function testALeanSphincsOwnersChangeRepaysTheRelayer() public {
         address device = _deviceAccount();
         changing = device;
@@ -392,7 +392,7 @@ contract AccountChangeGasTest is KernelV4Harness {
     /// @dev An account whose root's one owner is a device, created with a recovery method of 16
     ///      guardians and holding 1 ETH.
     function _deviceAccount() private returns (address deployed) {
-        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        vm.etch(LEAN, type(LeanSphincsAdapter).runtimeCode);
         lean = _leanSphincsKey(keccak256("device"));
         address[] memory owners = new address[](1);
         uint24[] memory weights = new uint24[](1);

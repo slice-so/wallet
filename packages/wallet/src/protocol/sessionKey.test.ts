@@ -3,7 +3,6 @@ import {
   type Address,
   bytesToHex,
   concat,
-  getAddress,
   type Hex,
   hexToBytes,
   keccak256,
@@ -13,10 +12,6 @@ import {
   stringToBytes,
   toHex
 } from "viem"
-import {
-  resolveSliceWalletDeploymentProfile,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-} from "./kernel/deploymentProfiles"
 import { sliceWalletLeanSphincsSignatureBytes } from "./leanSphincs"
 import { createSliceWalletLeanSphincsSigner } from "./leanSphincsSigner"
 import { leanSphincs } from "./leanSphincsUtils"
@@ -54,9 +49,9 @@ const proposal = {
 
 describe("a co-signed key's signer", () => {
   test("is the leanSPHINCS verifier, then the key, lowercase; its id the contract's", () => {
-    const publicKey = `0x${"AB".repeat(32)}` as Hex
+    const publicKey = `0x${"AB".repeat(36)}` as Hex
     const signer = encodeSliceWalletSessionSigner(publicKey)
-    expect(size(signer)).toBe(52)
+    expect(size(signer)).toBe(56)
     expect(signer).toBe(signer.toLowerCase() as Hex)
     expect(slice(signer, 0, 20)).toBe(
       sliceWalletOwnerVerifiers.leanSphincs.toLowerCase() as Hex
@@ -78,11 +73,11 @@ describe("a co-signed key's signer", () => {
   test("refuses a key of another size, another verifier and a P-256 key", () => {
     expect(() =>
       encodeSliceWalletSessionSigner(`0x${"ab".repeat(33)}`)
-    ).toThrow("32 bytes")
+    ).toThrow("36 bytes")
     for (const signer of [
-      concat([`0x${"99".repeat(20)}`, `0x${"ab".repeat(32)}`]),
+      concat([`0x${"99".repeat(20)}`, `0x${"ab".repeat(36)}`]),
       `0x04${"11".repeat(64)}`,
-      `0x${"ab".repeat(52)}`
+      `0x${"ab".repeat(56)}`
     ] as Hex[]) {
       expect(() => readSliceWalletSessionSigner(signer)).toThrow(
         "leanSPHINCS key under its verifier"
@@ -91,8 +86,8 @@ describe("a co-signed key's signer", () => {
     }
   })
 
-  test("makes a 64-byte private key holding the key its signer names", () => {
-    expect(key.privateKey).toHaveLength(64)
+  test("makes a 68-byte private key holding the key its signer names", () => {
+    expect(key.privateKey).toHaveLength(68)
     expect(bytesToHex(key.privateKey.subarray(32))).toBe(
       readSliceWalletSessionSigner(key.publicKey).publicKey
     )
@@ -143,7 +138,7 @@ describe("a co-signed key's signatures", () => {
       signer: key.publicKey
     })
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash,
         signature,
         signer: key.publicKey
@@ -151,7 +146,7 @@ describe("a co-signed key's signatures", () => {
     ).toBe(true)
     // The fee ceiling is part of what the key signs.
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash: hashSliceWalletSessionProposal({
           ...proposal,
           maxAccountFee: proposal.maxAccountFee + 1n
@@ -162,7 +157,7 @@ describe("a co-signed key's signatures", () => {
     ).toBe(false)
     // A signer under another verifier is no session key's.
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash,
         signature,
         signer: concat([`0x${"99".repeat(20)}`, slice(key.publicKey, 20)])
@@ -224,32 +219,32 @@ describe("CosignedSessionSigner's signature", () => {
       signer: key.publicKey,
       validUntil: proposal.validUntil
     })
-    expect(size(encoded)).toBe(7_881)
-    expect(slice(encoded, 0, 2)).toBe(toHex(52, { size: 2 }))
-    expect(slice(encoded, 2, 54)).toBe(key.publicKey)
-    expect(slice(encoded, 54, 7_794)).toBe(sessionSignature)
-    expect(slice(encoded, 7_794, 7_859)).toBe(coSignature)
-    expect(slice(encoded, 7_859, 7_865)).toBe(
+    expect(size(encoded)).toBe(5_791)
+    expect(slice(encoded, 0, 2)).toBe(toHex(56, { size: 2 }))
+    expect(slice(encoded, 2, 58)).toBe(key.publicKey)
+    expect(slice(encoded, 58, 5_704)).toBe(sessionSignature)
+    expect(slice(encoded, 5_704, 5_769)).toBe(coSignature)
+    expect(slice(encoded, 5_769, 5_775)).toBe(
       toHex(proposal.validUntil, { size: 6 })
     )
-    expect(slice(encoded, 7_865)).toBe(
+    expect(slice(encoded, 5_775)).toBe(
       toHex(proposal.maxAccountFee, { size: 16 })
     )
   })
 
   test("has a stub of its size, under a signer no key installs, admitting any fee", () => {
     const stub = getSliceWalletCosignedSessionStubSignature()
-    expect(size(stub)).toBe(7_881)
+    expect(size(stub)).toBe(5_791)
     // The verifier, so an estimate's top-up is its check's; then a key no one holds.
-    expect(slice(stub, 2, 54)).toBe(
+    expect(slice(stub, 2, 58)).toBe(
       concat([
         sliceWalletOwnerVerifiers.leanSphincs,
-        toHex(1n, { size: 32 })
+        toHex(1n, { size: 36 })
       ]).toLowerCase() as Hex
     )
-    expect(slice(stub, 7_865)).toBe(toHex(maxUint128, { size: 16 }))
+    expect(slice(stub, 5_775)).toBe(toHex(maxUint128, { size: 16 }))
     // Hash bytes where the signature goes, nonzero as a real one's mostly are.
-    expect(slice(stub, 54, 86)).toBe(
+    expect(slice(stub, 58, 90)).toBe(
       keccak256(stringToBytes("Slice co-signed session key stub"))
     )
   })
@@ -268,26 +263,21 @@ describe("a session key's verifier", () => {
           sliceWalletOwnerVerifiers.leanSphincs
         )
       )
-    ).toBe(1 + 2 + 52 + 2 + sliceWalletLeanSphincsSignatureBytes)
+    ).toBe(1 + 2 + 56 + 2 + sliceWalletLeanSphincsSignatureBytes)
     expect(
       getSliceWalletCosignedSessionVerificationGas(
         sliceWalletOwnerVerifiers.leanSphincs
       )
-    ).toBe(170_000n)
+    ).toBe(140_000n)
     expect(
       getSliceWalletAppGrantVerificationGas(
         sliceWalletOwnerVerifiers.leanSphincs
       )
-    ).toBe(160_000n)
+    ).toBe(130_000n)
   })
 
   test("is the one its key signs under, the one its signer names", async () => {
-    const verifier = getAddress(
-      resolveSliceWalletDeploymentProfile(
-        sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-      ).addresses.leanSphincsVerifier
-    )
-    expect(verifier).not.toBe(sliceWalletOwnerVerifiers.leanSphincs)
+    const verifier = sliceWalletOwnerVerifiers.leanSphincs
     const own = await createSliceWalletLeanSphincsSigner(
       await Bun.file(
         new URL("../../lean-sphincs/signer.wasm", import.meta.url)

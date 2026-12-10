@@ -272,7 +272,7 @@ contract AccountTargetMarkerTest is KernelV4Harness {
 
     /// @dev An owner's key as the SDK holds it: a passkey's `0x04 ‖ x ‖ y`, then its leanSPHINCS key.
     function _key(uint256 x, uint256 y, uint256 leanSphincs) private pure returns (bytes memory) {
-        return abi.encodePacked(bytes1(0x04), x, y, leanSphincs);
+        return abi.encodePacked(bytes1(0x04), x, y, bytes4(0), leanSphincs);
     }
 
     /// @dev What `@slicekit/wallet` hashes and builds for a target, as these tests write it: the
@@ -282,22 +282,22 @@ contract AccountTargetMarkerTest is KernelV4Harness {
     function testTheWalletSdksTargetHashAndMarkersAreTheOnesAChainRecords() public view {
         address account = 0x2222222222222222222222222222222222222222;
         Passkey memory root = Passkey(bytes32(uint256(type(uint256).max) / 255 * 0xaa), _key(3, 4, 5));
-        Passkey memory second = Passkey(bytes32(uint256(type(uint256).max) / 255 * 0xbb), _key(5, 6, 7));
+        Passkey memory second = Passkey(bytes32(uint256(type(uint256).max) / 255 * 0xbb), _key(6, 7, 8));
         assertEq(VERSION_KEY, 0x020000000000000000000000000000000000000000000000);
 
         // A target that names one owner and nothing else, at version 1.
         Passkey[] memory owners = new Passkey[](1);
         owners[0] = root;
         bytes32 bare = _targetHash(account, 1, owners, bytes32(0), new Removed[](0));
-        assertEq(bare, 0xa43083268f65ed7608596ebdc665cbd0415bc32dcb31fcfce205d08256ec309b);
-        assertEq(_targetKey(bare), 0x03a43083268f65ed7608596ebdc665cbd0415bc32dcb31fc);
+        assertEq(bare, 0x0bd6a2c59420da68231296db645033c24204c2ce27d32227cc54711b6bf46b1e);
+        assertEq(_targetKey(bare), 0x030bd6a2c59420da68231296db645033c24204c2ce27d322);
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (VERSION_KEY, 1)),
             hex"7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
         );
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (_targetKey(bare), 1)),
-            hex"7adc576e000000000000000003a43083268f65ed7608596ebdc665cbd0415bc32dcb31fc0000000000000000000000000000000000000000000000000000000000000001"
+            hex"7adc576e0000000000000000030bd6a2c59420da68231296db645033c24204c2ce27d3220000000000000000000000000000000000000000000000000000000000000001"
         );
 
         // Version 7: two owners, a recovery of two guardians and three removals, each list in its
@@ -317,15 +317,15 @@ contract AccountTargetMarkerTest is KernelV4Harness {
         removed[2] = Removed(bytes32(uint256(type(uint256).max) / 255 * 0x12), _key(0x12, 0x12, 0x12), 6);
         bytes32 full =
             _targetHash(account, 7, owners, keccak256(abi.encode(recoveryId, guardians, weights, uint24(2))), removed);
-        assertEq(full, 0x2f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf41a9006d85a34e17fd);
-        assertEq(_targetKey(full), 0x032f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf);
+        assertEq(full, 0xdec83a1904d7385d7a773cb94a3992174b84a74cbd857613e48e8da37cac2809);
+        assertEq(_targetKey(full), 0x03dec83a1904d7385d7a773cb94a3992174b84a74cbd8576);
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (VERSION_KEY, 7)),
             hex"7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007"
         );
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (_targetKey(full), 1)),
-            hex"7adc576e0000000000000000032f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf0000000000000000000000000000000000000000000000000000000000000001"
+            hex"7adc576e000000000000000003dec83a1904d7385d7a773cb94a3992174b84a74cbd85760000000000000000000000000000000000000000000000000000000000000001"
         );
     }
 

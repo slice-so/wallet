@@ -18,7 +18,7 @@ import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {DelegationVerifier} from "../../src/verification/DelegationVerifier.sol";
 import {CompositeKeyVerifier} from "../../src/verifiers/CompositeKeyVerifier.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {P256KeyVerifier} from "../../src/verifiers/P256KeyVerifier.sol";
 import {Staker} from "../../src/Staker.sol";
 
@@ -43,7 +43,7 @@ contract OpcodesTest is Test {
             address(new CosignedSessionSigner()),
             address(new GrantSignaturePolicy()),
             address(new P256KeyVerifier()),
-            address(new LeanSphincsVerifier()),
+            address(new LeanSphincsAdapter()),
             address(new CompositeKeyVerifier()),
             address(new Staker(address(this)))
         ];
@@ -71,7 +71,7 @@ contract OpcodesTest is Test {
             type(CosignedSessionSigner).creationCode,
             type(GrantSignaturePolicy).creationCode,
             type(P256KeyVerifier).creationCode,
-            type(LeanSphincsVerifier).creationCode,
+            type(LeanSphincsAdapter).creationCode,
             type(CompositeKeyVerifier).creationCode,
             type(Staker).creationCode
         ];

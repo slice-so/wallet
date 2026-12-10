@@ -234,10 +234,10 @@ const createRotation = (
 ): StoredGenericGrantRotation => ({
   phase,
   predecessor: createRotationGrant(
-    encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
+    encodeSliceWalletSessionSigner(`0x${"55".repeat(36)}`)
   ),
   replacement: createRotationGrant(
-    encodeSliceWalletSessionSigner(`0x${"66".repeat(32)}`)
+    encodeSliceWalletSessionSigner(`0x${"66".repeat(36)}`)
   ),
   version: 1
 })
@@ -1665,7 +1665,7 @@ describe("generic grants at runtime", () => {
         }
       ]
     })
-    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(36)}`)
     const signerId = getSliceWalletSessionSignerId(publicKey)
     const grantPolicy = { ...policy, validAfter: now - 1 }
     const permissionId = getWalletPermissionId(grantPolicy, signerId)
@@ -2079,7 +2079,7 @@ describe("store-management offers at runtime", () => {
       startsAt: 1_800_000_000
     })
     // A store-management key's leanSPHINCS signer.
-    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+    const publicKey = encodeSliceWalletSessionSigner(`0x${"44".repeat(36)}`)
     const signerId = getSliceWalletSignerId(publicKey)
     const management = {
       account: wallet,

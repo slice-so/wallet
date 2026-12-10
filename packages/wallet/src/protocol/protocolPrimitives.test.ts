@@ -32,7 +32,7 @@ const recipient = "0x1111111111111111111111111111111111111111"
 const signerId = "0x4444444444444444444444444444444444444444"
 const recoverySigner = "0x7777777777777777777777777777777777777777"
 // Every session key is a leanSPHINCS signer.
-const sessionPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`)
+const sessionPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(36)}`)
 const grantKinds = ["generic", "management", "checkout"] as const
 
 // Kernel v4 install packages are pinned through the digest of each encoded
@@ -50,10 +50,10 @@ const expectedPermissionVectors = {
       "0x77b0a59c1db5b3e51309552817380414cc56c0a7c6c54e56d64545104a55a690",
       // CosignedSessionSigner at 0xf357D7…580E83, with the key's ERC-7913
       // signer and its co-signer.
-      "0x0dad01e5f5426dd92ea747eb7cd7819bfc6ecc124c5944b24e03813967cd6da5"
+      "0x62725e0aa879c41b8b47d0e29806a2c3a2e4ee7604efca545bbd339510a289ef"
     ],
     typedDataHash:
-      "0x26811273585ba345d5ee1397bee9bad59b04ab093a942774f208865b7d7f6f71"
+      "0xc6cc0eac608764844efb29f690d058019b37ef394a869875ec1297d6247b2b45"
   },
   generic: {
     permissionId: "0x8ab806e2",
@@ -67,11 +67,11 @@ const expectedPermissionVectors = {
       "0xfed86e3dd4ffa57655f69dbf0b3d1fe753283112603e808cf8109d9d2931c7ec",
       "0xd7a7343d7ee4c49d7b163540777cb5553b872e30b883034c2e241086163741a1",
       "0x1e59a83cf9a2eb572c8a36d8e628a4068db4065c46a7f66b16ca22a8a0d583e4",
-      "0x78e16805823ffd60b2ad96e3cdbc5eb94c114e41e855df4493906dba768284df",
+      "0xa8b5672d1d61ccd2a25007af6731ab9368b2130d845c6944eff679638a78afb5",
       "0xd6bca3a3ee1eea1e5c1a102438674a616d37a24cad558f4c978ae111b8c11afb"
     ],
     typedDataHash:
-      "0xefb4a331a6b62b064d0370b59f4fe43c0ee62325fe2f7e2a22e4770b80faedfd"
+      "0x3f1f3121ef2507dc0da0f894b0fd192585e5c09780b830f189ae818e3fe5fbab"
   },
   management: {
     permissionId: "0x42979a97",
@@ -82,11 +82,11 @@ const expectedPermissionVectors = {
       // CosignedSessionSigner with the key and its co-signer, then
       // SlicerRegistryHook: no DenySignaturePolicy, as the signer refuses
       // account messages itself.
-      "0xc0bbcde42824c372e2bd0a10bfd887c739b88e7c37d70428a7838d4939bec164",
+      "0x9ec2f7a0c8d03db0aa1014127827968745a9d9cfe8ff9eaab76e4efd2e47a69c",
       "0x5c9448438bee374ade83818fbe3670a2a8db0072d58d966133036aca15c67c55"
     ],
     typedDataHash:
-      "0x6aa541af3a2c42916007e238b1b10dfab396780ccf6c274e00852b0ea039644a"
+      "0xa584d40241fcf7cf15809c17000ee3ed4b5271bfc8f9b188bb403d9a00856e3b"
   }
 } as const satisfies Record<
   WalletGrantKind,
@@ -214,21 +214,21 @@ describe("Kernel v4 protocol primitive vectors", () => {
         chainId: base.id,
         credential
       })
-    ).toBe("0xF50c77D3D90D5f0d7699f02cb554157B06F1DD95")
+    ).toBe("0xBa7Ee9cEC25270EabE38d3828bb353598c2945E8")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         index: 3n
       })
-    ).toBe("0x3275C13d418d01fd8B9D95c2191DBc2A7679dA2b")
+    ).toBe("0x8E300d7105524904D1c73eab6efb3Bc5a4bA937b")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x82D82Fd7545b8D30a95df0aabD6857c636278EC7")
+    ).toBe("0xa4887C6B4F47e704E00368aeABC0b13861dFf525")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
@@ -236,13 +236,13 @@ describe("Kernel v4 protocol primitive vectors", () => {
         index: 3n,
         initConfig: recovery.initConfig
       })
-    ).toBe("0xF7EFc915f6af06F1CaCA28a3e96B8538a1614577")
+    ).toBe("0x97FD5B1bE55C33e8a38949BDeb5A49acb4F88737")
     // Each one worked out from the contracts' rules too.
     for (const [index, packages, address] of [
-      [0n, [], "0xF50c77D3D90D5f0d7699f02cb554157B06F1DD95"],
-      [3n, [], "0x3275C13d418d01fd8B9D95c2191DBc2A7679dA2b"],
-      [0n, recovery.initConfig, "0x82D82Fd7545b8D30a95df0aabD6857c636278EC7"],
-      [3n, recovery.initConfig, "0xF7EFc915f6af06F1CaCA28a3e96B8538a1614577"]
+      [0n, [], "0xBa7Ee9cEC25270EabE38d3828bb353598c2945E8"],
+      [3n, [], "0x8E300d7105524904D1c73eab6efb3Bc5a4bA937b"],
+      [0n, recovery.initConfig, "0xa4887C6B4F47e704E00368aeABC0b13861dFf525"],
+      [3n, recovery.initConfig, "0x97FD5B1bE55C33e8a38949BDeb5A49acb4F88737"]
     ] as const)
       expect(
         deriveTestAccountAddress({

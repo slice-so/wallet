@@ -15,13 +15,17 @@ import { readContract } from "viem/actions"
 import { getAction } from "viem/utils"
 import { verifySliceWalletCompositeSignature } from "./compositeKey"
 import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
-import { verifySliceWalletLeanSphincs } from "./leanSphincs"
+import {
+  SliceWalletLeanSphincsLoadError,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincsLoader"
 import { getSliceWalletSignerId } from "./ownerKey"
 import {
   normalizeSliceWalletRecoveryGuardians,
   sliceWalletRecoveryGuardianLimit
 } from "./recovery"
 import type { SliceKernelClient } from "./types/kernel"
+import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import type {
   SliceWalletRecoveryApprovalOperation,
   SliceWalletRecoveryGuardianSignature,
@@ -126,19 +130,23 @@ export const getSliceWalletRecoveryFinalizationTypedData = ({
  *   leanSPHINCS verifier;
  * - a passkey's, under a released profile's P-256 verifier.
  * A guardian made under an earlier profile's verifiers keeps answering
- * until a recovery-method change moves its key.
+ * until a recovery-method change replaces its key.
  * A passkey signs at `idOrigin` with user verification: without `idOrigin`
  * an approval a passkey signs can't be checked and comes from no one. A key
- * under any other verifier comes from no one here.
+ * under any other verifier comes from no one here. leanSPHINCS keys are
+ * checked by their verifier's signer (`leanSphincs.wasm` where given, as
+ * Workers need).
  */
 export const recoverSliceWalletRecoveryApprovalSigner = async ({
   approval,
   idOrigin,
+  leanSphincs,
   typedData
 }: {
   approval: Hex
   /** Slice ID's origin, where guardians' passkeys sign. */
   idOrigin?: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   typedData:
     | ReturnType<typeof getSliceWalletRecoveryApprovalTypedData>
     | ReturnType<typeof getSliceWalletRecoveryFinalizationTypedData>
@@ -161,19 +169,22 @@ export const recoverSliceWalletRecoveryApprovalSigner = async ({
     const key = slice(signer, 20)
     const hash = hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
     const origin = idOrigin === undefined ? {} : { idOrigin }
+    const options = leanSphincs === undefined ? {} : { leanSphincs }
     const verified = isSliceWalletProfileContract(
       "compositeKeyVerifier",
       verifier
     )
-      ? verifySliceWalletCompositeSignature({
+      ? await verifySliceWalletCompositeSignature({
           hash,
           ...origin,
           key,
+          ...options,
           signature,
           verifier
         })
-      : isSliceWalletProfileContract("leanSphincsVerifier", verifier)
-        ? verifySliceWalletLeanSphincs({
+      : isSliceWalletProfileContract("leanSphincsAdapter", verifier)
+        ? await verifySliceWalletLeanSphincs({
+            ...options,
             message: hash,
             publicKey: key,
             signature,
@@ -187,7 +198,8 @@ export const recoverSliceWalletRecoveryApprovalSigner = async ({
             idOrigin
           })
     return verified ? getSliceWalletSignerId(signer) : null
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     return null
   }
 }

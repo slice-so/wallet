@@ -6,16 +6,15 @@ import {ERC7913} from "../utils/ERC7913.sol";
 
 /// @title LeanSphincs
 /// @author jacopo.eth
-/// @notice Verifies leanSPHINCS signatures through LeanSphincsVerifier, at its address on every chain.
+/// @notice Verifies leanSPHINCS signatures through LeanSphincsAdapter, at its address on every chain.
 library LeanSphincs {
-    /// @dev LeanSphincsVerifier's address: `script/DeployLeanSphincsVerifier.s.sol` deploys it there on any chain.
-    address internal constant VERIFIER = 0x911A26244ad217f5992b6540c8171560f86c878b;
+    /// @dev LeanSphincsAdapter's address: `script/DeploySliceWalletContracts.s.sol` deploys it there on any chain.
+    address internal constant VERIFIER = 0x5599f306ad5897a92309c9673FC55EB94514b39B;
 
-    /// @notice Whether `signature` signs `hash` under `publicKey` (`PK.seed(16) ‖ PK.root(16)`). False where the
-    ///         verifier isn't deployed.
-    function verify(bytes32 publicKey, bytes32 hash, bytes memory signature) internal view returns (bool) {
-        return ERC7913.verifies(
-            VERIFIER, abi.encodeCall(IERC7913SignatureVerifier.verify, (abi.encodePacked(publicKey), hash, signature))
-        );
+    /// @notice Whether `signature` signs `hash` under `publicKey` (`P(18) ‖ root(18)`). False where the adapter or
+    ///         the leanSPHINCS verifier isn't deployed.
+    function verify(bytes memory publicKey, bytes32 hash, bytes memory signature) internal view returns (bool) {
+        return
+            ERC7913.verifies(VERIFIER, abi.encodeCall(IERC7913SignatureVerifier.verify, (publicKey, hash, signature)));
     }
 }

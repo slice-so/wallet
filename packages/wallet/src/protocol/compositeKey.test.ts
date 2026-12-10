@@ -25,6 +25,7 @@ import {
   readSliceWalletCompositeSignature,
   verifySliceWalletCompositeSignature
 } from "./compositeKey"
+import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import { sliceWalletOwnerVerifiers } from "./ownerKey"
 import {
   getTestLeanSphincsSeed,
@@ -169,7 +170,7 @@ describe("composite keys", () => {
         "0x02",
         "0x0014",
         alice.member,
-        "0x0034",
+        "0x0038",
         lean.member,
         salt
       ]).toLowerCase() as Hex
@@ -280,11 +281,11 @@ describe("composite keys", () => {
           { index: 0, signature: signed }
         ])
       })
-    expect(verifiesUnder(key)).toBe(true)
+    expect(await verifiesUnder(key)).toBe(true)
     // The digest names no key: the same member's signature counts under
     // another key that holds it at the same index.
     expect(
-      verifiesUnder(
+      await verifiesUnder(
         encodeSliceWalletCompositeKey({
           members: [alice.member, bob.member],
           threshold: 1
@@ -360,21 +361,21 @@ describe("composite keys", () => {
       })
     // A recovery code's pair, an address and a leanSPHINCS key.
     expect(
-      verifies([
+      await verifies([
         { index: 0, signature: signatures.alice },
         { index: 1, signature: signatures.lean }
       ])
     ).toBe(true)
     // A passkey guardian's pair, a passkey and a leanSPHINCS key.
     expect(
-      verifies([
+      await verifies([
         { index: 1, signature: signatures.lean },
         { index: 2, signature: signatures.passkey }
       ])
     ).toBe(true)
     // An address's signature as EIP-2098 writes it holds too.
     expect(
-      verifies([
+      await verifies([
         {
           index: 0,
           signature: serializeCompactSignature(
@@ -385,16 +386,18 @@ describe("composite keys", () => {
       ])
     ).toBe(true)
     // Fewer or more members than the threshold, or another hash.
-    expect(verifies([{ index: 0, signature: signatures.alice }])).toBe(false)
+    expect(await verifies([{ index: 0, signature: signatures.alice }])).toBe(
+      false
+    )
     expect(
-      verifies([
+      await verifies([
         { index: 0, signature: signatures.alice },
         { index: 1, signature: signatures.lean },
         { index: 2, signature: signatures.passkey }
       ])
     ).toBe(false)
     expect(
-      verifies(
+      await verifies(
         [
           { index: 0, signature: signatures.alice },
           { index: 1, signature: signatures.lean }
@@ -404,20 +407,20 @@ describe("composite keys", () => {
     ).toBe(false)
     // A signature put under another member, or a member past the last.
     expect(
-      verifies([
+      await verifies([
         { index: 0, signature: signatures.lean },
         { index: 1, signature: signatures.alice }
       ])
     ).toBe(false)
     expect(
-      verifies([
+      await verifies([
         { index: 0, signature: signatures.alice },
         { index: 3, signature: signatures.lean }
       ])
     ).toBe(false)
     // An address's `v` must be 27 or 28, as ecrecover takes it.
     expect(
-      verifies([
+      await verifies([
         {
           index: 0,
           signature: concat([
@@ -430,7 +433,7 @@ describe("composite keys", () => {
     ).toBe(false)
     // A passkey is checked only at an origin, and only at its own.
     expect(
-      verifies(
+      await verifies(
         [
           { index: 1, signature: signatures.lean },
           { index: 2, signature: signatures.passkey }
@@ -439,7 +442,7 @@ describe("composite keys", () => {
       )
     ).toBe(false)
     expect(
-      verifies(
+      await verifies(
         [
           { index: 1, signature: signatures.lean },
           { index: 2, signature: signatures.passkey }
@@ -449,13 +452,38 @@ describe("composite keys", () => {
     ).toBe(false)
     // Bytes that are no signature verify nothing.
     expect(
-      verifySliceWalletCompositeSignature({
+      await verifySliceWalletCompositeSignature({
         hash,
         idOrigin,
         key: composite,
         signature: "0x0100"
       })
     ).toBe(false)
+  })
+
+  test("throw, not refuse, where a leanSPHINCS member's signer can't load", async () => {
+    const composite = encodeSliceWalletCompositeKey({
+      members: [alice.member, lean.member],
+      threshold: 2
+    })
+    const hash = keccak256(toHex("approved"))
+    const digest = getSliceWalletCompositeKeyDigest({ hash })
+    const signature = encodeSliceWalletCompositeSignature([
+      { index: 0, signature: await alice.sign(digest) },
+      { index: 1, signature: lean.sign(digest) }
+    ])
+    // An empty module, as a Worker passing the wrong one would.
+    const wasm = new WebAssembly.Module(
+      Uint8Array.of(0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00)
+    )
+    await expect(
+      verifySliceWalletCompositeSignature({
+        hash,
+        key: composite,
+        leanSphincs: { wasm },
+        signature
+      })
+    ).rejects.toBeInstanceOf(SliceWalletLeanSphincsLoadError)
   })
 
   test("verify a member that is a composite key itself, and refuse unknown verifiers", async () => {
@@ -485,11 +513,11 @@ describe("composite keys", () => {
         key: outer,
         signature: encodeSliceWalletCompositeSignature([{ index, signature }])
       })
-    expect(verifies(0, innerSignature)).toBe(true)
-    expect(verifies(1, await alice.sign(digest))).toBe(true)
+    expect(await verifies(0, innerSignature)).toBe(true)
+    expect(await verifies(1, await alice.sign(digest))).toBe(true)
     // The inner key's members signing the outer digest directly don't.
     expect(
-      verifies(
+      await verifies(
         0,
         encodeSliceWalletCompositeSignature([
           { index: 0, signature: await bob.sign(digest) },
@@ -498,6 +526,6 @@ describe("composite keys", () => {
       )
     ).toBe(false)
     // A verifier no deployment names checks nothing.
-    expect(verifies(2, "0x00")).toBe(false)
+    expect(await verifies(2, "0x00")).toBe(false)
   })
 })

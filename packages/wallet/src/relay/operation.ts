@@ -3,6 +3,7 @@ import { getSliceWalletExecutionSafetyEnvelope } from "../executionSafety"
 import { parseSliceWalletAccountTargetProof } from "../protocol/accountTarget"
 import type { SliceWalletAccountTargetRow } from "../protocol/index"
 import { decodeKernelNonce, kernelValidationMode } from "../protocol/kernel"
+import type { SliceWalletLeanSphincsOptions } from "../protocol/types/leanSphincs"
 import {
   parseSliceWalletRecoveryStop,
   verifySliceWalletRecoveryStop
@@ -128,23 +129,26 @@ export const readSliceWalletRelayOperation = (
  * It says nothing of any chain: `planSliceWalletRelay` does, from a read of
  * each.
  */
-export const parseSliceWalletRelayOperation = ({
+export const parseSliceWalletRelayOperation = async ({
   account,
   idOrigin,
+  leanSphincs,
   operation,
   passkeys,
   row
 }: {
   account: Address
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   operation: SliceWalletRelayOperationRequest
   /** The registry's rows of the account's passkeys. */
   passkeys: readonly SliceWalletRelayPasskey[]
   /** The account's stored target and its proof, or null for none. */
   row: SliceWalletAccountTargetRow | null
-}):
+}): Promise<
   | { operation: SliceWalletRelayOperation }
-  | { refused: SliceWalletRelayOperationRefusal } => {
+  | { refused: SliceWalletRelayOperationRefusal }
+> => {
   const refuse = (refused: SliceWalletRelayOperationRefusal) => ({ refused })
   const { chainIds, signer, userOperation } = operation
   const limits = sliceWalletRelayLimits.operation
@@ -200,42 +204,49 @@ export const parseSliceWalletRelayOperation = ({
   // Each kind the relayer sends runs on keys of its own and is read on its
   // own; an operation that is none of them is refused here, before anything
   // the kinds share.
-  const readKind = ():
-    | NonNullable<ReturnType<typeof readSliceWalletRelayChangeOperation>>
-    | NonNullable<ReturnType<typeof readSliceWalletRelayCopyOperation>>
-    | NonNullable<ReturnType<typeof readSliceWalletRelayStopOperation>>
-    | { refused: SliceWalletRelayOperationRefusal } => {
+  const options = leanSphincs === undefined ? {} : { leanSphincs }
+  const readKind = async (): Promise<
+    | NonNullable<
+        Awaited<ReturnType<typeof readSliceWalletRelayChangeOperation>>
+      >
+    | NonNullable<Awaited<ReturnType<typeof readSliceWalletRelayCopyOperation>>>
+    | NonNullable<Awaited<ReturnType<typeof readSliceWalletRelayStopOperation>>>
+    | { refused: SliceWalletRelayOperationRefusal }
+  > => {
     const [only, ...others] = chainIds
     if (change)
       return only === undefined || others.length > 0
         ? refuse("not_admitted")
-        : (readSliceWalletRelayChangeOperation({
+        : ((await readSliceWalletRelayChangeOperation({
             account,
             chainId: only,
             idOrigin,
+            ...options,
             operation: { signer, userOperation },
             row
-          }) ?? refuse("not_admitted"))
+          })) ?? refuse("not_admitted"))
     if (copy)
       return (
-        readSliceWalletRelayCopyOperation({
+        (await readSliceWalletRelayCopyOperation({
           account,
           chainIds,
           idOrigin,
+          ...options,
           operation: { signer, userOperation },
           row
-        }) ?? refuse("not_admitted")
+        })) ?? refuse("not_admitted")
       )
     if (isSliceWalletRelayStopNonce(userOperation.nonce))
       return (
-        readSliceWalletRelayStopOperation({
+        (await readSliceWalletRelayStopOperation({
           idOrigin,
+          ...options,
           operation: { signer, userOperation }
-        }) ?? refuse("not_admitted")
+        })) ?? refuse("not_admitted")
       )
     return refuse("not_admitted")
   }
-  const kind = readKind()
+  const kind = await readKind()
   if ("refused" in kind) return { refused: kind.refused }
 
   const held = passkeys.find(
@@ -286,19 +297,21 @@ export const parseSliceWalletRelayOperation = ({
  *
  * At most one copy for each version up to the stored target's.
  */
-export const getSliceWalletRelayStoredCopies = ({
+export const getSliceWalletRelayStoredCopies = async ({
   account,
   chainIds,
   entries,
   idOrigin,
+  leanSphincs,
   row
 }: {
   account: Address
   chainIds: readonly number[]
   entries: readonly unknown[]
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   row: SliceWalletAccountTargetRow | null
-}): Extract<SliceWalletRelayOperation, { kind: "copy" }>[] => {
+}): Promise<Extract<SliceWalletRelayOperation, { kind: "copy" }>[]> => {
   const stored = storedTargetOf(account, row)
   if (stored === null || entries.length > stored.version) return []
   const copies = new Map<
@@ -314,10 +327,11 @@ export const getSliceWalletRelayStoredCopies = ({
       // Another form of entry, or none.
       continue
     }
-    const read = readSliceWalletRelayCopyOperation({
+    const read = await readSliceWalletRelayCopyOperation({
       account,
       chainIds,
       idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       operation: signed,
       row
     })
@@ -353,27 +367,36 @@ export const getSliceWalletRelayStoredCopies = ({
  * At most `sliceWalletRelayLimits.storedStops` entries: more is no
  * account's list, and none is read.
  */
-export const getSliceWalletRelayStoredStops = ({
+export const getSliceWalletRelayStoredStops = async ({
   account,
   entries,
-  idOrigin
+  idOrigin,
+  leanSphincs
 }: {
   account: Address
   entries: readonly unknown[]
   idOrigin: string
-}): SliceWalletRecoveryStop[] => {
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
+}): Promise<SliceWalletRecoveryStop[]> => {
   if (entries.length > sliceWalletRelayLimits.storedStops) return []
-  return entries.flatMap((entry) => {
-    let stop: SliceWalletRecoveryStop
-    try {
-      stop = parseSliceWalletRecoveryStop(entry)
-    } catch {
-      // Another form of entry, or none.
-      return []
-    }
-    return isAddressEqual(stop.userOperation.sender, account) &&
-      verifySliceWalletRecoveryStop({ idOrigin, stop })
-      ? [stop]
-      : []
-  })
+  const stops = await Promise.all(
+    entries.map(async (entry) => {
+      let stop: SliceWalletRecoveryStop
+      try {
+        stop = parseSliceWalletRecoveryStop(entry)
+      } catch {
+        // Another form of entry, or none.
+        return []
+      }
+      return isAddressEqual(stop.userOperation.sender, account) &&
+        (await verifySliceWalletRecoveryStop({
+          idOrigin,
+          ...(leanSphincs === undefined ? {} : { leanSphincs }),
+          stop
+        }))
+        ? [stop]
+        : []
+    })
+  )
+  return stops.flat()
 }

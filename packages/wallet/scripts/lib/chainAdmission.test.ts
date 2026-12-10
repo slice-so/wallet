@@ -17,6 +17,7 @@ const runtimeCodeHashes = {
   kernelFactory: "0x1234",
   kernelImmutableEcdsa: "0x1234",
   kernelImplementation: "0x1234",
+  leanSphincsAdapter: "0x1234",
   leanSphincsVerifier: "0x1234",
   p256KeyVerifier: "0x1234",
   p256Verifier: "0x1234",
@@ -276,23 +277,25 @@ describe("Kernel v4 chain admission", () => {
     ).toBe(true)
   })
 
-  test("admits checkout and store-management keys and app grants only where their leanSPHINCS verifier is deployed", () => {
-    const withoutVerifier = {
-      ...admitted,
-      runtimeCodeHashes: { ...runtimeCodeHashes, leanSphincsVerifier: null }
+  test("admits checkout and store-management keys and app grants only where their leanSPHINCS verifier and its adapter are deployed", () => {
+    for (const name of ["leanSphincsAdapter", "leanSphincsVerifier"]) {
+      const withoutVerifier = {
+        ...admitted,
+        runtimeCodeHashes: { ...runtimeCodeHashes, [name]: null }
+      }
+      expect(
+        hasVerifiedCheckoutAuthorityDeployment(withoutVerifier, requirement)
+      ).toBe(false)
+      expect(
+        hasVerifiedManagementAuthorityDeployment(withoutVerifier, requirement)
+      ).toBe(false)
+      expect(
+        hasVerifiedGenericAuthorityDeployment(withoutVerifier, requirement)
+      ).toBe(false)
+      // Owners don't wait for it.
+      expect(
+        hasCompleteSliceWalletAdmissionEvidence(withoutVerifier, requirement)
+      ).toBe(true)
     }
-    expect(
-      hasVerifiedCheckoutAuthorityDeployment(withoutVerifier, requirement)
-    ).toBe(false)
-    expect(
-      hasVerifiedManagementAuthorityDeployment(withoutVerifier, requirement)
-    ).toBe(false)
-    expect(
-      hasVerifiedGenericAuthorityDeployment(withoutVerifier, requirement)
-    ).toBe(false)
-    // Owners don't wait for it.
-    expect(
-      hasCompleteSliceWalletAdmissionEvidence(withoutVerifier, requirement)
-    ).toBe(true)
   })
 })

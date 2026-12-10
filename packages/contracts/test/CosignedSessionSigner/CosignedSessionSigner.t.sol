@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {PackedUserOperation} from "../../src/account-abstraction/interfaces/PackedUserOperation.sol";
 import {IERC7913SignatureVerifier} from "../../src/interfaces/IERC7913SignatureVerifier.sol";
 import {CosignedSessionSigner} from "../../src/signers/CosignedSessionSigner.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 
 /// @dev An ERC-7913 verifier double: a key's signature of `hash` is keccak256(key, hash).
@@ -458,7 +458,7 @@ contract CosignedSessionSignerTest is Test {
     }
 }
 
-/// @notice End-to-end check with a real leanSPHINCS session key through Slice's `LeanSphincsVerifier` (no double).
+/// @notice End-to-end check with a real leanSPHINCS session key through Slice's `LeanSphincsAdapter` (no double).
 contract CosignedSessionSignerLeanSphincsTest is Test {
     bytes32 private constant PERMISSION_ID = bytes32(bytes4(0x01020304));
     address private constant KERNEL = address(0x1234);
@@ -476,7 +476,7 @@ contract CosignedSessionSignerLeanSphincsTest is Test {
         vm.pauseGasMetering();
         sessionKey = new LeanSphincsTestSigner(keccak256("session"));
         vm.resumeGasMetering();
-        sessionSigner = abi.encodePacked(address(new LeanSphincsVerifier()), sessionKey.publicKey());
+        sessionSigner = abi.encodePacked(address(new LeanSphincsAdapter()), sessionKey.publicKey());
         vm.prank(KERNEL);
         signer.onInstall(abi.encodePacked(PERMISSION_ID, abi.encode(sessionSigner, vm.addr(COSIGNER_PRIVATE_KEY))));
     }
@@ -490,7 +490,7 @@ contract CosignedSessionSignerLeanSphincsTest is Test {
             )
         );
         vm.resumeGasMetering();
-        assertEq(sessionSignature.length, 7_740);
+        assertEq(sessionSignature.length, 5_646);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(COSIGNER_PRIVATE_KEY, signer.hashCoSign(USER_OP_HASH, VALID_UNTIL));
         bytes memory tail = abi.encodePacked(r, s, v, bytes6(VALID_UNTIL), bytes16(MAX_ACCOUNT_FEE));
         bytes memory prefix = abi.encodePacked(uint16(sessionSigner.length), sessionSigner);
@@ -509,7 +509,7 @@ contract CosignedSessionSignerLeanSphincsTest is Test {
         assertEq(abi.decode(validation, (uint256)), uint256(VALID_UNTIL) << 160);
         emit log_named_uint("signer gas: a leanSPHINCS session key and the co-signature", used);
         emit log_named_uint("signature bytes", prefix.length + sessionSignature.length + tail.length);
-        assertLt(used, 170_000);
+        assertLt(used, 140_000);
 
         sessionSignature[100] ^= 0x01;
         vm.prank(KERNEL);

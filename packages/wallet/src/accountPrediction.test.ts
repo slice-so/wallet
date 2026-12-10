@@ -22,7 +22,7 @@ import {
 import {
   kernelFactoryAbi,
   resolveSliceWalletDeployment,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+  sliceWalletKernelV4Ep09R1DeploymentProfileId
 } from "./protocol/kernel"
 import { decompressKernelErc6492BootstrapCalldata } from "./protocol/kernel/calldataCompression"
 import { deriveTestAccountAddress } from "./protocol/test/kernelAddress"
@@ -51,10 +51,10 @@ const parameters = {
 }
 
 const vectors = [
-  [0n, "0xb232108c3bE6BBEBC6CE89CE92F7a58BCdfa7C91"],
-  [1n, "0xE22365423a1922F92983C409Bc6294ba87143823"],
-  [7n, "0x59bCE4d9FE23cD4243e1B69Dbd887525e459C556"],
-  [31n, "0x0EFA6f678Cc3653266bE6558b12BB879045a506f"]
+  [0n, "0xaaD972C427aEfcC0cc2307B15E1C28F01146200D"],
+  [1n, "0xA592625C7399917E1b2aaDc1d1dDcfe0C547CEE5"],
+  [7n, "0x40d979cC92A716e69823876E5C753563f4d0b13D"],
+  [31n, "0xBf588D9a1d4062dE249d1C3B13873f88Ad1a5BB4"]
 ] as const
 
 const client = createPublicClient({
@@ -142,7 +142,7 @@ describe("KernelUUPS v4 account prediction", () => {
     const created = {
       ...parameters,
       chainId: 31337,
-      factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+      factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId
     }
     const { account } = await deriveSliceWalletRecoveryBootstrap(created)
     const { factoryVersion: _named, ...unnamed } = created
@@ -152,17 +152,16 @@ describe("KernelUUPS v4 account prediction", () => {
         account,
         accountIndex: 0
       })
-    // The two profiles create alike (their root, factory and recovery
-    // modules are one): the one recorded answers, else the first released.
+    // The one recorded answers, else the first released.
     expect(await resolve(created)).toMatchObject({
       account,
-      factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+      factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId
     })
     expect(await resolve(unnamed)).toMatchObject({
       account,
       factoryVersion: "slice-kernel-v4-ep09-r1"
     })
-    // Base runs no development profile: the released one there answers.
+    // On Base, too, the released one answers.
     expect(await resolve({ ...created, chainId: 8453 })).toMatchObject({
       account,
       factoryVersion: "slice-kernel-v4-ep09-r1"

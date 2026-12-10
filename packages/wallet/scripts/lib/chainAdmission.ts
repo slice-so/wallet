@@ -42,8 +42,9 @@ const requiredWalletContractNames = [
   "kernelFactory",
   "kernelImmutableEcdsa",
   "kernelImplementation",
-  // leanSPHINCS pending: LeanSphincsVerifier isn't required; an owner key
-  // without a leanSPHINCS key signs with its passkey alone.
+  // leanSPHINCS pending: LeanSphincsAdapter and the leanSPHINCS verifier
+  // aren't required; an owner key without a leanSPHINCS key signs with its
+  // passkey alone.
   "p256KeyVerifier",
   "p256Verifier",
   "scopedCallPolicy",
@@ -100,7 +101,12 @@ export const hasCompleteSliceWalletAdmissionEvidence = (
   deployment.verification.verifiedAtBlock !== null
 
 // Checkout and store-management keys and app grants are leanSPHINCS keys:
-// they sign through LeanSphincsVerifier, so a chain without it takes none.
+// they sign through LeanSphincsAdapter, which calls the leanSPHINCS
+// verifier, so a chain without both takes none.
+const hasLeanSphincs = (deployment: AdmissionEvidence) =>
+  hasRuntime(deployment, "leanSphincsAdapter") &&
+  hasRuntime(deployment, "leanSphincsVerifier")
+
 export const hasVerifiedGenericAuthorityDeployment = (
   deployment: AdmissionEvidence,
   sliceStaker: SliceStakerAdmissionRequirement
@@ -108,7 +114,7 @@ export const hasVerifiedGenericAuthorityDeployment = (
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
   hasRuntime(deployment, "rateLimitPolicy") &&
   hasRuntime(deployment, "denySignaturePolicy") &&
-  hasRuntime(deployment, "leanSphincsVerifier")
+  hasLeanSphincs(deployment)
 
 export const hasVerifiedCheckoutAuthorityDeployment = (
   deployment: AdmissionEvidence,
@@ -116,7 +122,7 @@ export const hasVerifiedCheckoutAuthorityDeployment = (
 ) =>
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
   hasRuntime(deployment, "cosignedSessionSigner") &&
-  hasRuntime(deployment, "leanSphincsVerifier")
+  hasLeanSphincs(deployment)
 
 export const hasVerifiedManagementAuthorityDeployment = (
   deployment: AdmissionEvidence,
@@ -124,5 +130,5 @@ export const hasVerifiedManagementAuthorityDeployment = (
 ) =>
   hasCompleteSliceWalletAdmissionEvidence(deployment, sliceStaker) &&
   hasRuntime(deployment, "cosignedSessionSigner") &&
-  hasRuntime(deployment, "leanSphincsVerifier") &&
+  hasLeanSphincs(deployment) &&
   hasRuntime(deployment, "slicerRegistryHook")

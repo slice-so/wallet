@@ -6,7 +6,7 @@ import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
 import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {CallRecorder} from "../utils/KernelV4Harness.sol";
 import {Erc7562Trace} from "../utils/Erc7562Trace.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
@@ -18,7 +18,7 @@ import {WeightedOwnersFixture} from "../WeightedOwners/WeightedOwnersFixture.sol
 ///         signature holds both keys' signatures of the same hash, the operation's final one, fees included. Neither
 ///         key is an owner, so no number of keys of one kind acts, whatever devices the root holds.
 contract LeanSphincsKernelTest is WeightedOwnersFixture {
-    LeanSphincsVerifier private verifier;
+    LeanSphincsAdapter private verifier;
     LeanSphincsTestSigner private leanSphincs;
     CallRecorder private recorder;
     KernelInstall[] private packages;
@@ -28,7 +28,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
     function setUp() public {
         _deployKernelV4();
         _owners();
-        verifier = new LeanSphincsVerifier();
+        verifier = new LeanSphincsAdapter();
         leanSphincs = _leanSphincsKey(keccak256("leanSPHINCS account key"));
         recorder = new CallRecorder();
         bytes memory data = _rootOf(_device(BOB, leanSphincs), bytes32(0));
@@ -233,7 +233,12 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
     function test_twoPasskeysAreRefusedWithoutALeanSphincsKey() public {
         kernelFactory.deploy(packages, 0);
         vm.prank(account);
-        validator.addOwner(_deviceOwner(CAROL, address(verifier), keccak256("second device's leanSPHINCS key")), 1);
+        validator.addOwner(
+            _deviceOwner(
+                CAROL, address(verifier), abi.encodePacked(keccak256("second device's leanSPHINCS key"), bytes4(0))
+            ),
+            1
+        );
         PackedUserOperation memory op = _op(account, 0, "", _record());
         bytes32 finalHash = _final(op, configuration);
 
@@ -297,7 +302,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
     ///      the account's that swaps the device for the same passkey beside the new key.
     function test_aNewVerifierReplacesTheOldOneWithoutANewAccount() public {
         kernelFactory.deploy(packages, 0);
-        LeanSphincsVerifier newVerifier = new LeanSphincsVerifier();
+        LeanSphincsAdapter newVerifier = new LeanSphincsAdapter();
         LeanSphincsTestSigner newKey = _leanSphincsKey(keccak256("the final parameters' key"));
         address newDevice = _deviceOwner(BOB, address(newVerifier), newKey.publicKey());
         PackedUserOperation memory op = _op(account, 0, "", _swap(_device(BOB, leanSphincs), newDevice));
@@ -447,7 +452,10 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         // The trace holds every step of a leanSPHINCS check: reading it isn't what this test measures.
         vm.pauseGasMetering();
         Vm.DebugStep[] memory steps = _traceValidation(op);
-        address[4] memory modules = [address(validator), COMPOSITE_KEY_VERIFIER, address(verifier), P256_KEY_VERIFIER];
+        address leanVerifier =
+            vm.parseJsonAddress(vm.readFile("deployments/addresses.json"), ".contracts.leanSphincsVerifier.address");
+        address[5] memory modules =
+            [address(validator), COMPOSITE_KEY_VERIFIER, leanVerifier, P256_KEY_VERIFIER, address(verifier)];
         for (uint256 i = 0; i < modules.length; i++) {
             Erc7562Trace.Report memory report = Erc7562Trace.inspect(steps, account, modules[i]);
             assertFalse(report.touchedUnassociatedStorage);
@@ -458,7 +466,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         }
         // The trace holds every module's frames, so the checks above had something to look at.
         assertGt(Erc7562Trace.inspect(steps, account, address(validator)).reads, 0);
-        uint256[4] memory counted;
+        uint256[5] memory counted;
         for (uint256 i = 0; i < steps.length; i++) {
             for (uint256 j = 1; j < modules.length; j++) {
                 if (steps[i].contractAddr == modules[j]) counted[j]++;
@@ -467,6 +475,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         assertGt(counted[1], 100);
         assertGt(counted[2], 10_000);
         assertGt(counted[3], 100);
+        assertGt(counted[4], 100);
     }
 
     function test_gasOfBothApprovals() public {

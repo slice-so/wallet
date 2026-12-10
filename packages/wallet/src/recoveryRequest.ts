@@ -32,6 +32,7 @@ import {
   readSliceWalletRecoveryGuardians,
   type SliceKernelClient,
   type SliceWalletRecoveryGuardians,
+  sliceWalletLeanSphincsKeyBytes,
   sliceWalletLeanSphincsProfile,
   sliceWalletOwnerKeyPattern,
   sliceWalletRecoveryApprovalLimit
@@ -210,7 +211,11 @@ export const decodeSliceWalletRecoveryRequest = (
     const configuration = read.hex(32)
     const nonce = read.uint(32)
     const credentialIdHash = read.hex(32)
-    const publicKey = read.hex(version === requestVersions.paired ? 97 : 65)
+    const publicKey = read.hex(
+      version === requestVersions.paired
+        ? 65 + sliceWalletLeanSphincsKeyBytes
+        : 65
+    )
     const salt = read.hex(32)
     const finalizer = getAddress(read.hex(20))
     const chainCount = Number(read.uint(1))
@@ -768,7 +773,7 @@ const finishApprovals = BigInt(sliceWalletRecoveryApprovalLimit)
  * before the rotation runs; the call data at 16 gas a byte, 1,800 bytes and
  * 330 besides each leanSPHINCS signature; and the transaction's 21,000 with
  * 100,000 for EntryPoint's own handling. `CompositeKeyGas.t.sol` measures
- * seven approvals running under 2,728,268. Whoever sends it pays at most
+ * nine approvals running under 2,562,697. Whoever sends it pays at most
  * this.
  */
 export const sliceWalletRecoveryFinishGas =

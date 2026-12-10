@@ -52,7 +52,7 @@ export const deriveTestAccountAddress = ({
   const key = concat([
     "0x0202",
     ...member(concat([verifiers.p256KeyVerifier, slice(publicKey, 1, 65)])),
-    ...member(concat([verifiers.leanSphincsVerifier, slice(publicKey, 65)]))
+    ...member(concat([verifiers.leanSphincsAdapter, slice(publicKey, 65)]))
   ])
   const root: Install = {
     internalData: "0x",

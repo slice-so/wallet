@@ -3,7 +3,7 @@ pragma solidity ^0.8.30;
 
 import {IERC7913SignatureVerifier} from "../../src/interfaces/IERC7913SignatureVerifier.sol";
 import {CompositeKeyVerifier} from "../../src/verifiers/CompositeKeyVerifier.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {WeightedOwnersFixture} from "../WeightedOwners/WeightedOwnersFixture.sol";
 
@@ -84,7 +84,7 @@ contract CompositeKeyVerifierTest is WeightedOwnersFixture {
 
     /// @dev A device: a passkey and a leanSPHINCS key, 2 of 2, with their own verifiers and real signatures.
     function test_aDeviceSignsWithBothItsKeys() public {
-        LeanSphincsVerifier lean = new LeanSphincsVerifier();
+        LeanSphincsAdapter lean = new LeanSphincsAdapter();
         LeanSphincsTestSigner leanKey = _leanSphincsKey(keccak256("device"));
         bytes memory key =
             _key(2, _members(_passkeyMember(BOB), _leanSphincsMember(address(lean), leanKey.publicKey())));

@@ -119,7 +119,7 @@ describe("shared browser and hosted checkout signer", () => {
       })
     )
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash: signed.proposalHash,
         signature: signed.signature,
         signer: key.publicKey
@@ -256,7 +256,7 @@ describe("shared browser and hosted store-management signer", () => {
       })
     )
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash: signed.proposalHash,
         signature: signed.signature,
         signer: key.publicKey

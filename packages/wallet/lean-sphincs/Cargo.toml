@@ -7,9 +7,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-# Ethereum's leanSPHINCS signer, unmodified.
+# Symbolic Software's leanSPHINCS signer, unmodified.
 [dependencies]
-lean_sphincs = { git = "https://github.com/leanEthereum/leanVM", rev = "58e2919feb0bdcd2acfc9919c8c4fdd6fe3250d3" }
+leansphincs = { git = "https://github.com/symbolicsoft/leansphincs-rs", rev = "466894536bf9032231f72fb170184fa564bf1796", default-features = false, features = ["signing"] }
 
 [profile.release]
 opt-level = 3

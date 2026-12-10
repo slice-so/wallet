@@ -32,6 +32,7 @@ import {
   http,
   keccak256,
   nonceManager,
+  pad,
   parseEventLogs,
   stringToHex,
   zeroAddress
@@ -56,6 +57,7 @@ import {
   parseSliceWalletAccountTarget,
   sliceRecoveryTimelockDelaySec,
   sliceWalletKernelAddresses,
+  sliceWalletLeanSphincsKeyBytes,
   sliceWalletLeanSphincsVerifiers
 } from "../src/protocol/index"
 import {
@@ -246,7 +248,10 @@ const grant = getSliceWalletGrantRoot({
     maxSessionSeconds: 3_600
   },
   signer: encodeSliceWalletSessionSigner(
-    keccak256(stringToHex("a grant key")),
+    pad(keccak256(stringToHex("a grant key")), {
+      dir: "right",
+      size: sliceWalletLeanSphincsKeyBytes
+    }),
     sliceWalletLeanSphincsVerifiers[0] ?? fail("no leanSPHINCS verifier.")
   )
 })

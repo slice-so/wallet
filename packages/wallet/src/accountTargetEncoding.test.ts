@@ -71,18 +71,18 @@ const idOrigin = "https://id.slice.so"
 /** The account, owners and lists of these vectors. */
 const account = "0x2222222222222222222222222222222222222222" as const
 /**
- * An owner's key: a passkey's `0x04 ‖ x ‖ y`, then a leanSPHINCS key, each a
- * 32-byte word ending in the byte given.
+ * An owner's key: a passkey's `0x04 ‖ x ‖ y`, then a leanSPHINCS key, x and
+ * y 32-byte words and the key 36 bytes, each ending in the byte given.
  */
 const ownerKeyOf = (x: string, y: string, leanSphincs: string) =>
-  `0x04${"00".repeat(31)}${x}${"00".repeat(31)}${y}${"00".repeat(31)}${leanSphincs}` as const
+  `0x04${"00".repeat(31)}${x}${"00".repeat(31)}${y}${"00".repeat(35)}${leanSphincs}` as const
 const root = {
   credentialIdHash: `0x${"aa".repeat(32)}`,
   publicKey: ownerKeyOf("03", "04", "05")
 } as const
 const second = {
   credentialIdHash: `0x${"bb".repeat(32)}`,
-  publicKey: ownerKeyOf("05", "06", "07")
+  publicKey: ownerKeyOf("06", "07", "08")
 } as const
 const keyOf = (byte: string) => ownerKeyOf(byte, byte, byte)
 const recoveryGuardians = {
@@ -128,9 +128,9 @@ const full: SliceWalletAccountTarget = {
   version: 7
 }
 const bareHash =
-  "0xa43083268f65ed7608596ebdc665cbd0415bc32dcb31fcfce205d08256ec309b"
+  "0x0bd6a2c59420da68231296db645033c24204c2ce27d32227cc54711b6bf46b1e"
 const fullHash =
-  "0x2f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf41a9006d85a34e17fd"
+  "0xdec83a1904d7385d7a773cb94a3992174b84a74cbd857613e48e8da37cac2809"
 
 describe("an account's target", () => {
   test("hashes its encoding as written out here", () => {
@@ -274,7 +274,7 @@ describe("an account's target", () => {
             "0x02020054",
             sliceWalletOwnerVerifiers.passkey,
             slice(publicKey, 1, 65),
-            "0x0034",
+            "0x0038",
             sliceWalletOwnerVerifiers.leanSphincs,
             slice(publicKey, 65)
           ])
@@ -282,16 +282,16 @@ describe("an account's target", () => {
         12
       )
     expect(ownerIdOf(root.publicKey)).toBe(
-      "0x366dc85c10d8195863e6ef5eaf22466924a40f0b"
+      "0x8036cb66eb93c10da0465bd6ae3af07551fa5bc2"
     )
     expect(getSliceWalletOwnerId(root.publicKey).toLowerCase()).toBe(
-      "0x366dc85c10d8195863e6ef5eaf22466924a40f0b"
+      "0x8036cb66eb93c10da0465bd6ae3af07551fa5bc2"
     )
     expect(ownerIdOf(second.publicKey)).toBe(
-      "0x4292109389e9c2d6e2829ddf08f9548d4dd79ec3"
+      "0x80565a6c603fda5401e358a61aa90e05bfd15e41"
     )
     expect(getSliceWalletOwnerId(second.publicKey).toLowerCase()).toBe(
-      "0x4292109389e9c2d6e2829ddf08f9548d4dd79ec3"
+      "0x80565a6c603fda5401e358a61aa90e05bfd15e41"
     )
     expect(canonical).toEqual({
       account,
@@ -425,7 +425,7 @@ describe("an account's target", () => {
     )
     refuses(
       { ...bare, owners: [{ ...root, publicKey: `0x04${"00".repeat(63)}` }] },
-      "not 97 bytes"
+      "not 101 bytes"
     )
     refuses({ ...bare, owners: [root, root] }, "same passkey twice")
     // The same key under another credential, and the same credential
@@ -510,10 +510,10 @@ describe("a target's markers", () => {
       "0x020000000000000000000000000000000000000000000000"
     )
     expect(toHex(getSliceWalletAccountTargetKey(bareHash), { size: 24 })).toBe(
-      "0x03a43083268f65ed7608596ebdc665cbd0415bc32dcb31fc"
+      "0x030bd6a2c59420da68231296db645033c24204c2ce27d322"
     )
     expect(toHex(getSliceWalletAccountTargetKey(fullHash), { size: 24 })).toBe(
-      "0x032f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf"
+      "0x03dec83a1904d7385d7a773cb94a3992174b84a74cbd8576"
     )
     expect(
       buildSliceWalletAccountTargetMarkerCalls({
@@ -528,7 +528,7 @@ describe("a target's markers", () => {
         value: 0n
       },
       {
-        data: "0x7adc576e000000000000000003a43083268f65ed7608596ebdc665cbd0415bc32dcb31fc0000000000000000000000000000000000000000000000000000000000000001",
+        data: "0x7adc576e0000000000000000030bd6a2c59420da68231296db645033c24204c2ce27d3220000000000000000000000000000000000000000000000000000000000000001",
         to: account,
         value: 0n
       }
@@ -541,7 +541,7 @@ describe("a target's markers", () => {
       }).map(({ data }) => data)
     ).toEqual([
       "0x7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007",
-      "0x7adc576e0000000000000000032f84dd183cfb548ced6149e2389c02c8a65d6f39feb2cf0000000000000000000000000000000000000000000000000000000000000001"
+      "0x7adc576e000000000000000003dec83a1904d7385d7a773cb94a3992174b84a74cbd85760000000000000000000000000000000000000000000000000000000000000001"
     ])
     expect(() => getSliceWalletAccountTargetKey("0x1234")).toThrow("32 bytes")
     expect(() =>
@@ -871,9 +871,9 @@ describe("a target's proof", async () => {
     })
   )
 
-  test("shows who signed the target, alone or with one approval of several operations", () => {
+  test("shows who signed the target, alone or with one approval of several operations", async () => {
     for (const proof of [replayable, bound, ...several])
-      expect(verifies(proof)).toBe(true)
+      expect(await verifies(proof)).toBe(true)
     expect(replayable.chainId).toBeNull()
     // Each operation of several carries its own proof to the one root.
     expect(
@@ -885,14 +885,14 @@ describe("a target's proof", async () => {
     )
   })
 
-  test("is plain JSON, read back to the same proof", () => {
+  test("is plain JSON, read back to the same proof", async () => {
     for (const proof of [replayable, ...several]) {
       const stored = JSON.parse(
         JSON.stringify(serializeSliceWalletAccountTargetProof(proof))
       )
       const read = parseSliceWalletAccountTargetProof(stored)
       expect(read).toEqual(proof)
-      expect(verifies(read)).toBe(true)
+      expect(await verifies(read)).toBe(true)
     }
     expect(serializeSliceWalletAccountTargetProof(bound)).toEqual({
       chainId: 8453,
@@ -919,36 +919,43 @@ describe("a target's proof", async () => {
   })
 
   test("serves one target: its version, its hash and its account", async () => {
-    expect(verifies(replayable, { ...target, version: 8 })).toBe(false)
+    expect(await verifies(replayable, { ...target, version: 8 })).toBe(false)
     expect(
-      verifies(replayable, { ...target, removed: target.removed.slice(1) })
+      await verifies(replayable, {
+        ...target,
+        removed: target.removed.slice(1)
+      })
     ).toBe(false)
-    expect(verifies(replayable, { ...target, recovery: null })).toBe(false)
-    expect(verifies(replayable, { ...target, owners: [second] })).toBe(false)
+    expect(await verifies(replayable, { ...target, recovery: null })).toBe(
+      false
+    )
+    expect(await verifies(replayable, { ...target, owners: [second] })).toBe(
+      false
+    )
     expect(
-      verifies(replayable, {
+      await verifies(replayable, {
         ...target,
         account: "0x3333333333333333333333333333333333333333"
       })
     ).toBe(false)
     // A target that is not one proves nothing, and throws nothing.
-    expect(verifies(replayable, { ...target, version: 0 })).toBe(false)
+    expect(await verifies(replayable, { ...target, version: 0 })).toBe(false)
     // An operation whose batch does not end with the markers.
     const unmarked = operation(getKernelReplayableRootNonceKey() << 64n, {
       callData: encodeKernelCalls([change, change])
     })
     expect(targetHash).toBe(hashSliceWalletAccountTarget(target))
-    expect(verifies(await proofOf(null, unmarked))).toBe(false)
+    expect(await verifies(await proofOf(null, unmarked))).toBe(false)
     // The signed operation of a change is its signer's whatever it does.
     expect(
-      verifySliceWalletSignedOperation({
+      await verifySliceWalletSignedOperation({
         idOrigin,
         operation: await proofOf(null, unmarked)
       })
     ).toBe(true)
   })
 
-  test("is refused when anything its hash covers changed", () => {
+  test("is refused when anything its hash covers changed", async () => {
     const changed = (
       proof: SliceWalletAccountTargetProof,
       userOperation: Partial<SliceWalletAccountTargetUserOperation>
@@ -958,26 +965,26 @@ describe("a target's proof", async () => {
         userOperation: { ...proof.userOperation, ...userOperation }
       })
     for (const proof of [replayable, bound, ...several]) {
-      expect(changed(proof, { callGasLimit: 700_001n })).toBe(false)
-      expect(changed(proof, { maxFeePerGas: 1n })).toBe(false)
-      expect(changed(proof, { nonce: proof.userOperation.nonce + 1n })).toBe(
-        false
-      )
+      expect(await changed(proof, { callGasLimit: 700_001n })).toBe(false)
+      expect(await changed(proof, { maxFeePerGas: 1n })).toBe(false)
+      expect(
+        await changed(proof, { nonce: proof.userOperation.nonce + 1n })
+      ).toBe(false)
     }
     const [, own] = several
     if (own === undefined) throw new Error("Missing operation.")
     // A deployment or a paymaster the owner did not sign.
-    expect(changed(own, { factoryData: "0x1234abce" })).toBe(false)
-    expect(changed(own, { paymasterData: "0xfeee" })).toBe(false)
-    expect(changed(own, { paymasterPostOpGasLimit: 30_001n })).toBe(false)
+    expect(await changed(own, { factoryData: "0x1234abce" })).toBe(false)
+    expect(await changed(own, { paymasterData: "0xfeee" })).toBe(false)
+    expect(await changed(own, { paymasterPostOpGasLimit: 30_001n })).toBe(false)
     const { factory, factoryData, ...undeploying } = own.userOperation
     expect(factory === undefined || factoryData === undefined).toBe(false)
-    expect(verifies({ ...own, userOperation: undeploying })).toBe(false)
+    expect(await verifies({ ...own, userOperation: undeploying })).toBe(false)
     // A chain-bound signature is its chain's, and no replayable one.
-    expect(verifies({ ...bound, chainId: 10 })).toBe(false)
-    expect(verifies({ ...bound, chainId: null })).toBe(false)
-    expect(verifies({ ...own, chainId: 8453 })).toBe(false)
-    expect(verifies({ ...replayable, chainId: 8453 })).toBe(false)
+    expect(await verifies({ ...bound, chainId: 10 })).toBe(false)
+    expect(await verifies({ ...bound, chainId: null })).toBe(false)
+    expect(await verifies({ ...own, chainId: 8453 })).toBe(false)
+    expect(await verifies({ ...replayable, chainId: 8453 })).toBe(false)
   })
 
   test("is refused for another signer, another install, another root or another way of signing", async () => {
@@ -985,7 +992,7 @@ describe("a target's proof", async () => {
     // Another key behind the same name.
     for (const proof of [replayable, ...several])
       expect(
-        verifies({
+        await verifies({
           ...proof,
           signer: {
             ...signer,
@@ -997,7 +1004,7 @@ describe("a target's proof", async () => {
     // earlier signature is void.
     for (const proof of [replayable, bound, ...several])
       expect(
-        verifies({
+        await verifies({
           ...proof,
           signer: { ...signer, installHash: `0x${"c1".repeat(32)}` }
         })
@@ -1005,7 +1012,7 @@ describe("a target's proof", async () => {
     // The right passkey at another origin.
     const unsigned = operation(getKernelReplayableRootNonceKey() << 64n)
     expect(
-      verifies(
+      await verifies(
         buildSliceWalletAccountTargetProof({
           chainId: null,
           signer,
@@ -1034,7 +1041,7 @@ describe("a target's proof", async () => {
         userOperation: { ...proof.userOperation, signature }
       })
     expect(
-      withSignature(
+      await withSignature(
         own,
         encodeSliceWalletRootOperationsSignature({
           approvals: approval,
@@ -1047,7 +1054,7 @@ describe("a target's proof", async () => {
     // The right proof, under a proposals' root its own proposal hash
     // doesn't reach.
     expect(
-      withSignature(
+      await withSignature(
         own,
         encodeSliceWalletRootOperationsSignature({
           approvals: approval,
@@ -1059,7 +1066,7 @@ describe("a target's proof", async () => {
     ).toBe(false)
     const otherRoot = `0x${"99".repeat(32)}` as const
     expect(
-      withSignature(
+      await withSignature(
         own,
         encodeSliceWalletRootOperationsSignature({
           approvals: await approve(
@@ -1075,7 +1082,7 @@ describe("a target's proof", async () => {
       )
     ).toBe(false)
     expect(
-      withSignature(
+      await withSignature(
         copy,
         encodeSliceWalletRootOperationsSignature({
           approvals: await approve(leafOf(copyOperation, null)),
@@ -1087,10 +1094,13 @@ describe("a target's proof", async () => {
     ).toBe(false)
     // A truncated prefix, and two approvals where one is.
     expect(
-      withSignature(copy, copy.userOperation.signature.slice(0, 70) as Hex)
+      await withSignature(
+        copy,
+        copy.userOperation.signature.slice(0, 70) as Hex
+      )
     ).toBe(false)
     expect(
-      withSignature(
+      await withSignature(
         copy,
         encodeSliceWalletRootOperationsSignature({
           approvals: `${approval}${approval.slice(2)}`,
@@ -1128,7 +1138,7 @@ describe("a target's proof", async () => {
       [getKernelReplayableRootNonceKey() << 64n, 8453]
     ] as const) {
       const other = operation(nonce)
-      expect(verifies(await proofOf(chainId, other))).toBe(false)
+      expect(await verifies(await proofOf(chainId, other))).toBe(false)
     }
   })
 
@@ -1174,7 +1184,7 @@ describe("a target's proof", async () => {
     }, "not 32 bytes")
     refuses((proof) => {
       proof.signer.publicKey = "0x04"
-    }, "not 97 bytes")
+    }, "not 101 bytes")
     refuses((proof) => {
       proof.userOperation = []
     }, "not an object")

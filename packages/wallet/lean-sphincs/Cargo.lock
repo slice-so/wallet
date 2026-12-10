@@ -3,21 +3,22 @@
 version = 4
 
 [[package]]
-name = "keccak256"
+name = "leansphincs"
 version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanVM?rev=58e2919feb0bdcd2acfc9919c8c4fdd6fe3250d3#58e2919feb0bdcd2acfc9919c8c4fdd6fe3250d3"
-
-[[package]]
-name = "lean_sphincs"
-version = "0.1.0"
-source = "git+https://github.com/leanEthereum/leanVM?rev=58e2919feb0bdcd2acfc9919c8c4fdd6fe3250d3#58e2919feb0bdcd2acfc9919c8c4fdd6fe3250d3"
+source = "git+https://github.com/symbolicsoft/leansphincs-rs?rev=466894536bf9032231f72fb170184fa564bf1796#466894536bf9032231f72fb170184fa564bf1796"
 dependencies = [
- "keccak256",
+ "zeroize",
 ]
 
 [[package]]
 name = "slice_id_lean_sphincs"
 version = "0.0.0"
 dependencies = [
- "lean_sphincs",
+ "leansphincs",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"

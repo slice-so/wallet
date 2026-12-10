@@ -14,11 +14,9 @@ import {
   encodeKernelPermissionUninstallCalls,
   getKernelPermissionInstalls
 } from "./protocol/kernel"
-import { sliceWalletKernelV4Ep09RehearsalDeploymentProfileId } from "./protocol/kernel/deploymentProfiles"
 import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerId,
-  getSliceWalletOwnerVerifiers,
   readSliceWalletOwnerKey
 } from "./protocol/ownerKey"
 import { createRecoveryPermission } from "./protocol/recovery"
@@ -497,18 +495,14 @@ describe("the target a change leads to", () => {
     ).toThrow("in place already")
   })
 
-  // The Foundation's verifier as one profile change: each passkey's
-  // leanSPHINCS key moves to the later profile's verifier, the same passkey
-  // signing under a new owner key, in one change every chain takes.
+  // A passkey's new leanSPHINCS key as one change: the same passkey signing
+  // under a new owner key, in one change every chain takes.
   test("moves a passkey to a new key, removing the old one for good on every chain", async () => {
     const moved = {
       credentialIdHash: first.credentialIdHash,
       publicKey: encodeSliceWalletOwnerKey({
-        leanSphincs: `0x${"5a".repeat(32)}`,
-        passkey: readSliceWalletOwnerKey(first.publicKey).passkey,
-        verifiers: getSliceWalletOwnerVerifiers(
-          sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-        )
+        leanSphincs: `0x${"5a".repeat(36)}`,
+        passkey: readSliceWalletOwnerKey(first.publicKey).passkey
       })
     }
     const next = applySliceWalletAccountTargetChange({

@@ -131,7 +131,7 @@ describe("adding a passkey on two chains with one approval", () => {
       signer: credentialOf(first)
     })
     expect(
-      verifySliceWalletAccountTargetProof({ idOrigin, proof, target })
+      await verifySliceWalletAccountTargetProof({ idOrigin, proof, target })
     ).toBe(true)
     const row = { proof, target }
 
@@ -148,16 +148,18 @@ describe("adding a passkey on two chains with one approval", () => {
         passkeys,
         row
       })
-    const admitted = admit(local1, [chainId])
+    const admitted = await admit(local1, [chainId])
     expect(admitted).toMatchObject({ operation: { kind: "change" } })
-    expect(admit(rollup1, [rollup])).toMatchObject({
+    expect(await admit(rollup1, [rollup])).toMatchObject({
       operation: { kind: "change" }
     })
-    expect(admit(copy, [chainId, rollup])).toMatchObject({
+    expect(await admit(copy, [chainId, rollup])).toMatchObject({
       operation: { kind: "copy", version: 1 }
     })
     // Taken to the other chain, its signature is for none there.
-    expect(admit(local1, [rollup])).toEqual({ refused: "signature_invalid" })
+    expect(await admit(local1, [rollup])).toEqual({
+      refused: "signature_invalid"
+    })
     if (!("operation" in admitted)) return fail()
 
     // The local plan is the operation alone; the rollup's deploys itself.

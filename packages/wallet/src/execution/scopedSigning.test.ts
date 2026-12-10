@@ -129,7 +129,7 @@ describe("transport-neutral scoped signing", () => {
     const { signature, signer } = readSliceWalletKeyApproval(signed.signature)
     expect(signer).toBe(session.publicKey)
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash: hashTypedData(
           getSliceWalletWeightedOperationTypedData(
             approval(signed.userOperationHash)

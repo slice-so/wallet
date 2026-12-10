@@ -19,7 +19,7 @@ import {TimestampPolicy} from "../../src/kernel-7579-plugins-v3/policies/timesta
 import {CosignedSessionSigner} from "../../src/signers/CosignedSessionSigner.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {LeanSphincs} from "../../src/verifiers/LeanSphincs.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
 import {SOLADY_P256_VERIFIER, SOLADY_P256_VERIFIER_CODE} from "../WebAuthn/SoladyP256VerifierCode.sol";
@@ -38,13 +38,13 @@ import {IWeightedMessageAccount, WeightedOwnersFixture} from "../WeightedOwners/
 ///         standard rate, the floor being under both in every scenario here (checked).
 ///
 ///         A device is a composite key of 2 of 2, its passkey's P-256 signer and its leanSPHINCS signer, at
-///         `LeanSphincsVerifier`'s manifest address. EntryPoint's validation measure is found as the least
+///         `LeanSphincsAdapter`'s manifest address. EntryPoint's validation measure is found as the least
 ///         `verificationGasLimit` it takes, one gas less being refused as over the limit (`AA26`), which makes that
 ///         least limit exactly what it measured. A limit is part of the signed operation, so each try is signed again;
-///         a leanSPHINCS signature takes the test signer seconds, so where one is in the operation the search runs on
-///         a twin: the same operation, its leanSPHINCS verifiers accepting any signature. The twin's measure plus what
-///         the real verifiers cost over the twin's, the difference of EntryPoint's `actualGasUsed` for the same
-///         operation, is the operation's.
+///         the tests' leanSPHINCS signatures are recorded ones (`test/utils/leanSphincsFixtures.mjs`), so where one is
+///         in the operation the search runs on a twin: the same operation, its leanSPHINCS verifiers accepting any
+///         signature. The twin's measure plus what the real verifiers cost over the twin's, the difference of
+///         EntryPoint's `actualGasUsed` for the same operation, is the operation's.
 ///
 ///         Beside them, a checkout key's payment, its leanSPHINCS session key co-signed by Slice's ECDSA key: its full
 ///         validation, and what an estimate with the wallet SDK's stub measures of it. And a recovery's execution with
@@ -62,7 +62,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     ///      packages/slicekit-wallet/src/rotation/estimate.ts): a leanSPHINCS signature's, beside the P-256 check's
     ///      with the chain's precompile or without it, and the account's creation where the operation deploys it (no
     ///      recovery method).
-    uint256 private constant SDK_LEAN_SPHINCS = 250_000;
+    uint256 private constant SDK_LEAN_SPHINCS = 220_000;
     uint256 private constant SDK_PRECOMPILE = 170_000;
     uint256 private constant SDK_SOLIDITY = 385_000;
     uint256 private constant SDK_DEPLOYMENT = 400_000;
@@ -75,19 +75,19 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint256 private constant MAX_GUARDIANS = 16;
     /// @dev The most guardian approvals a recovery operation carries (`sliceWalletRecoveryApprovalLimit`), and the most
     ///      owners Slice ID gives a root (`sliceWalletAccountTargetOwnerLimit`).
-    uint24 private constant MAX_RECOVERY_APPROVALS = 7;
+    uint24 private constant MAX_RECOVERY_APPROVALS = 9;
     uint256 private constant MAX_ROOT_OWNERS = 16;
     /// @dev A recovery request's own nonce key (`getSliceWalletRecoveryNonceKey`), in the two bytes before a
     ///      permission nonce's sequence, and the salt of the root its rotation installs.
     uint256 private constant RECOVERY_REQUEST_KEY = 1;
     bytes32 private constant RECOVERED_ROOT_SALT = keccak256("recovered root");
     /// @dev The wallet SDK's gas for every recovery operation (`sliceWalletRecoveryOperationGas`): its call gas, and
-    ///      verification for ten approvals at 60,000 and the leanSPHINCS profile's 140,000 each, beside `_op`'s 100,000
+    ///      verification for ten approvals at 60,000 and the leanSPHINCS profile's 110,000 each, beside `_op`'s 100,000
     ///      preVerificationGas and zero fees; and the gas a finish's transaction carries (`sliceWalletRecoveryFinishGas`),
-    ///      for seven approvals' verification, call data and EntryPoint's 64/63 of the call gas.
+    ///      for nine approvals' verification, call data and EntryPoint's 64/63 of the call gas.
     uint128 private constant SDK_RECOVERY_CALL_GAS = 300_000;
-    uint128 private constant SDK_RECOVERY_VERIFICATION_GAS = 2_000_000;
-    uint256 private constant SDK_RECOVERY_FINISH_GAS = 2_878_402;
+    uint128 private constant SDK_RECOVERY_VERIFICATION_GAS = 1_700_000;
+    uint256 private constant SDK_RECOVERY_FINISH_GAS = 2_965_106;
     /// @dev EIP-7825's cap on a transaction's gas.
     uint256 private constant TRANSACTION_GAS_CAP = 1 << 24;
     /// @dev A checkout key: its permission, Slice's ECDSA co-signer, the deadline both sign, and the most the account
@@ -98,8 +98,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     uint128 private constant MAX_ACCOUNT_FEE = 0.001 ether;
     /// @dev What the wallet SDK adds to an estimate with a checkout key's stub, which stops before the session key's
     ///      verifier (`getSliceWalletCosignedSessionVerificationGas`, packages/slicekit-wallet/src/protocol/sessionKey.ts):
-    ///      30,000 and the leanSPHINCS profile's 140,000.
-    uint256 private constant SDK_CHECKOUT_KEY = 170_000;
+    ///      30,000 and the leanSPHINCS profile's 110,000.
+    uint256 private constant SDK_CHECKOUT_KEY = 140_000;
     /// @dev Kernel's dummy ECDSA signature, the co-signature in the SDK's stub.
     bytes private constant KERNEL_DUMMY_ECDSA =
         hex"fffffffffffffffffffffffffffffff0000000000000000000000000000000007aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1c";
@@ -157,7 +157,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     function setUp() public {
         _deployKernelV4();
         _owners();
-        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        vm.etch(LEAN, type(LeanSphincsAdapter).runtimeCode);
         leanA = _leanSphincsKey(keccak256("device A"));
         leanB = _leanSphincsKey(keccak256("device B"));
     }
@@ -184,8 +184,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyA = _deviceKey(BOB, LEAN, leanA.publicKey());
         address[] memory owners = new address[](3);
         owners[0] = _compositeId(keyA);
-        owners[1] = _deviceOwner(CAROL, LEAN, keccak256("device B's key"));
-        owners[2] = _deviceOwner(ALICE, LEAN, keccak256("device C's key"));
+        owners[1] = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("device B's key"), bytes4(0)));
+        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes4(0)));
         account = kernelFactory.deploy(_root(owners, 1), 0);
         _report("2. three devices as three owners, one signs", _op(account, 0, "", _call()), _signByDeviceA, 1);
     }
@@ -214,7 +214,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyB = _deviceKey(CAROL, LEAN, leanB.publicKey());
         address[] memory owners = new address[](3);
         (owners[0], owners[1]) = (_compositeId(keyA), _compositeId(keyB));
-        owners[2] = _deviceOwner(ALICE, LEAN, keccak256("device C's key"));
+        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes4(0)));
         account = kernelFactory.deploy(_root(owners, 2), 0);
         _report("4. 2 of 3 people, one device each", _op(account, 0, "", _call()), _signByTwoDevices, 2);
     }
@@ -226,7 +226,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     function test_twoOfThreePeopleThreeDevicesEach() public {
         keyA = _person(_deviceKey(BOB, LEAN, leanA.publicKey()), 0xA1);
         keyB = _person(_deviceKey(CAROL, LEAN, leanB.publicKey()), 0xB1);
-        keyC = _person(_deviceKey(ALICE, LEAN, keccak256("person C's device")), 0xC1);
+        keyC = _person(_deviceKey(ALICE, LEAN, abi.encodePacked(keccak256("person C's device"), bytes4(0))), 0xC1);
         address[] memory owners = new address[](3);
         (owners[0], owners[1], owners[2]) = (_compositeId(keyA), _compositeId(keyB), _compositeId(keyC));
         account = kernelFactory.deploy(_root(owners, 2), 0);
@@ -246,7 +246,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyB = _keyPair(0x6a02, leanB.publicKey());
         address[] memory guardians = new address[](3);
         (guardians[0], guardians[1]) = (_compositeId(keyA), _compositeId(keyB));
-        guardians[2] = _compositeId(_keyPair(0x6a03, keccak256("guardian C's key")));
+        guardians[2] = _compositeId(_keyPair(0x6a03, abi.encodePacked(keccak256("guardian C's key"), bytes4(0))));
         _recoverable(guardians, 2);
         _report("6. guardians: 2 of 3 key pairs (recovery proposal)", _recoveryProposal(), _twoGuardiansSign, 2);
     }
@@ -354,14 +354,17 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         bytes memory change = _single(
             address(validator),
             0,
-            abi.encodeCall(WeightedValidator.addOwner, (_deviceOwner(CAROL, LEAN, keccak256("new device")), 1))
+            abi.encodeCall(
+                WeightedValidator.addOwner,
+                (_deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("new device"), bytes4(0))), 1)
+            )
         );
         _report("7. add a device", _op(account, _rootNonce(0, true), "", change), _signByDeviceA, 1);
     }
 
     function test_removeADevice() public {
         _deviceAccount();
-        address other = _deviceOwner(CAROL, LEAN, keccak256("old device"));
+        address other = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("old device"), bytes4(0)));
         vm.prank(account);
         validator.addOwner(other, 1);
         bytes memory change = _single(address(validator), 0, abi.encodeCall(WeightedValidator.removeOwner, (other)));
@@ -371,11 +374,14 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     /// @dev The device swaps its leanSPHINCS key's verifier: the same passkey, beside a key of the new verifier's.
     function test_swapADevicesLeanSphincsVerifier() public {
         _deviceAccount();
-        address next = address(new LeanSphincsVerifier());
+        address next = address(new LeanSphincsAdapter());
         address[] memory targets = new address[](2);
         bytes[] memory data = new bytes[](2);
         (targets[0], targets[1]) = (address(validator), address(validator));
-        data[0] = abi.encodeCall(WeightedValidator.addOwner, (_deviceOwner(BOB, next, keccak256("final key")), 1));
+        data[0] = abi.encodeCall(
+            WeightedValidator.addOwner,
+            (_deviceOwner(BOB, next, abi.encodePacked(keccak256("final key"), bytes4(0))), 1)
+        );
         data[1] = abi.encodeCall(WeightedValidator.removeOwner, (_compositeId(keyA)));
         _report(
             "7. swap a device's leanSPHINCS verifier",
@@ -478,7 +484,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         address[] memory guardians = new address[](MAX_GUARDIANS);
         uint24[] memory weights = new uint24[](MAX_GUARDIANS);
         for (uint256 i; i < MAX_GUARDIANS; i++) {
-            guardians[i] = _compositeId(_keyPair(0x6b00 + i, keccak256(abi.encode("guardian", i))));
+            guardians[i] =
+                _compositeId(_keyPair(0x6b00 + i, abi.encodePacked(keccak256(abi.encode("guardian", i)), bytes4(0))));
             weights[i] = 1;
         }
         KernelInstall[] memory root = _root(_one(_compositeId(keyA)), 1);
@@ -594,7 +601,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         installs[2] = _signerInstall(CHECKOUT, cosigned, abi.encode(_checkoutSigner(), vm.addr(CO_SIGNER)));
     }
 
-    /// @dev The checkout key's ERC-7913 signer: `LeanSphincsVerifier` and the session key.
+    /// @dev The checkout key's ERC-7913 signer: `LeanSphincsAdapter` and the session key.
     function _checkoutSigner() private view returns (bytes memory) {
         return abi.encodePacked(LEAN, checkoutSession.publicKey());
     }
@@ -655,7 +662,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     }
 
     /// @dev The wallet SDK's stub of a checkout key (`getSliceWalletCosignedSessionStubSignature`): a signer of
-    ///      `LeanSphincsVerifier` and a key of 1, which no account installs, nonzero bytes of a leanSPHINCS signature's
+    ///      `LeanSphincsAdapter` and a key of 1, which no account installs, nonzero bytes of a leanSPHINCS signature's
     ///      size, Kernel's dummy ECDSA signature, a deadline of 1 and a ceiling that admits any cost.
     function _checkoutStub() private pure returns (bytes memory) {
         bytes memory session = new bytes(LEAN_SPHINCS_SIGNATURE_LENGTH);
@@ -666,7 +673,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             }
         }
         return _checkoutSignature(
-            abi.encodePacked(LEAN, bytes32(uint256(1))), session, KERNEL_DUMMY_ECDSA, 1, type(uint128).max
+            abi.encodePacked(LEAN, bytes4(0), bytes32(uint256(1))), session, KERNEL_DUMMY_ECDSA, 1, type(uint128).max
         );
     }
 
@@ -813,7 +820,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         devices[0] = abi.encodePacked(COMPOSITE_KEY_VERIFIER, device);
         for (uint256 i = 1; i < 3; i++) {
             devices[i] = abi.encodePacked(
-                COMPOSITE_KEY_VERIFIER, _deviceKey(seed << 8 | i, LEAN, keccak256(abi.encode(seed, i)))
+                COMPOSITE_KEY_VERIFIER,
+                _deviceKey(seed << 8 | i, LEAN, abi.encodePacked(keccak256(abi.encode(seed, i)), bytes4(0)))
             );
         }
         return _compositeKey(1, devices, "");
@@ -832,7 +840,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     }
 
     /// @dev A key-pair guardian: one composite key, 2 of 2, of a secp256k1 key's address and a leanSPHINCS key.
-    function _keyPair(uint256 privateKey, bytes32 leanKey) private pure returns (bytes memory) {
+    function _keyPair(uint256 privateKey, bytes memory leanKey) private pure returns (bytes memory) {
         bytes[] memory members = new bytes[](2);
         (members[0], members[1]) = (abi.encodePacked(vm.addr(privateKey)), _leanSphincsMember(LEAN, leanKey));
         return _compositeKey(2, members, "");
@@ -915,7 +923,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     {
         address[] memory owners = new address[](rootOwners);
         for (uint256 i; i < rootOwners; i++) {
-            owners[i] = _deviceOwner(0x7d00 + i, LEAN, keccak256(abi.encode("device", i)));
+            owners[i] = _deviceOwner(0x7d00 + i, LEAN, abi.encodePacked(keccak256(abi.encode("device", i)), bytes4(0)));
         }
         _recoverable(owners, _passkeyGuardians(approvals), approvals);
 
@@ -941,7 +949,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         proposal.signature = _guardiansSign(proposal);
         twin = false;
         _submit(proposal);
-        vm.etch(LEAN, type(LeanSphincsVerifier).runtimeCode);
+        vm.etch(LEAN, type(LeanSphincsAdapter).runtimeCode);
         vm.warp(block.timestamp + 3 days + 1);
     }
 
@@ -952,9 +960,10 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         bytes[] memory keys = new bytes[](approvals);
         LeanSphincsTestSigner[] memory leans = new LeanSphincsTestSigner[](approvals);
         for (uint256 i; i < MAX_GUARDIANS; i++) {
-            bytes32 leanKey = keccak256(abi.encode("guardian", i));
+            bytes32 seed = keccak256(abi.encode("guardian", i));
+            bytes memory leanKey = abi.encodePacked(seed, bytes4(0));
             if (i < approvals) {
-                leans[i] = _leanSphincsKey(leanKey);
+                leans[i] = _leanSphincsKey(seed);
                 leanKey = leans[i].publicKey();
                 keys[i] = _deviceKey(0x6c00 + i, LEAN, leanKey);
             }

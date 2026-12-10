@@ -33,7 +33,7 @@ const kernelV4Ep09R1Profile = Object.freeze({
     factory: "0x0b114d517D58D47085D74F78B7F47c862a06D53b",
     grantSignaturePolicy: "0x2fa575Cf8467A1077b0189a04a517906777410E9",
     implementation: "0xC73f4209424B0c9D0b0BA9e6B8cd82c48818af07",
-    leanSphincsVerifier: "0x911A26244ad217f5992b6540c8171560f86c878b",
+    leanSphincsAdapter: "0x5599f306ad5897a92309c9673FC55EB94514b39B",
     p256KeyVerifier: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb",
     parentExecutor: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6",
     rootValidator: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866",
@@ -49,28 +49,8 @@ const kernelV4Ep09R1Profile = Object.freeze({
     "0xaaa52c8cc8a0e3fd27ce756cc6b4e70c51423e9b597b11f32d3e49f8b1fc890d"
 } as const satisfies SliceWalletDeploymentProfile)
 
-export const sliceWalletKernelV4Ep09RehearsalDeploymentProfileId =
-  "slice-kernel-v4-ep09-rehearsal" as const satisfies SliceWalletDeploymentProfileId
-
-/**
- * r1 with the leanSPHINCS verifier that stands in for the Foundation's
- * (`leanSphincsRehearsalVerifier`, the testnet verifier deployed again from
- * its bytecode): what adopting the Foundation's verifier changes, and
- * nothing else. Only development chains, where it is deployed, resolve it.
- */
-const kernelV4Ep09RehearsalProfile = Object.freeze({
-  ...kernelV4Ep09R1Profile,
-  addresses: Object.freeze({
-    ...kernelV4Ep09R1Profile.addresses,
-    leanSphincsVerifier: "0x02aFF1dC682Bc36f6d2BC6A8Af2D69Fe30d03cF3"
-  }),
-  developmentOnly: true,
-  id: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-} as const satisfies SliceWalletDeploymentProfile)
-
 export const sliceWalletDeploymentProfiles = Object.freeze([
-  kernelV4Ep09R1Profile,
-  kernelV4Ep09RehearsalProfile
+  kernelV4Ep09R1Profile
 ] as const satisfies readonly SliceWalletDeploymentProfile[])
 
 export class SliceWalletDeploymentProfileError extends Error {}
@@ -123,8 +103,7 @@ const isProvisioned = (
     contracts[profile.contractKeys.entryPoint].version ===
       profile.entryPointVersion &&
     contracts[profile.contractKeys.implementation].version ===
-      profile.kernelVersion &&
-    (profile.developmentOnly !== true || isDevelopmentChain(chainId))
+      profile.kernelVersion
   )
 }
 
@@ -224,7 +203,7 @@ const accountContracts = [
 /** The verifiers the keys a profile makes name. */
 const keyVerifiers = [
   "compositeKeyVerifier",
-  "leanSphincsVerifier",
+  "leanSphincsAdapter",
   "p256KeyVerifier"
 ] as const
 
@@ -271,11 +250,11 @@ export const getSliceWalletKeyProfiles = ({
 
 /**
  * The profile an account's new keys are made under on `chainId`: an added
- * passkey, a recovered owner, a key move's target, a guardian or a session
- * key. The newest of `getSliceWalletKeyProfiles` whose verifiers the chain
- * runs, for the account's own profile (`factoryVersion`: its creation's, or
- * its root's, `resolveSliceWalletRootProfile`); the account's own where
- * none does. A key made before keeps the verifier it names.
+ * passkey, a recovered owner, a guardian or a session key. The newest of
+ * `getSliceWalletKeyProfiles` whose verifiers the chain runs, for the
+ * account's own profile (`factoryVersion`: its creation's, or its root's,
+ * `resolveSliceWalletRootProfile`); the account's own where none does. A key
+ * made before keeps the verifier it names.
  */
 export const resolveSliceWalletKeyProfile = ({
   chainId,

@@ -2,9 +2,7 @@ import type { Address, Hex } from "viem"
 import type { entryPoint09Abi } from "viem/account-abstraction"
 import type { SliceWalletContractDeployments } from "./chains"
 
-export type SliceWalletDeploymentProfileId =
-  | "slice-kernel-v4-ep09-r1"
-  | "slice-kernel-v4-ep09-rehearsal"
+export type SliceWalletDeploymentProfileId = "slice-kernel-v4-ep09-r1"
 
 export type SliceWalletDeploymentProfile = {
   /**
@@ -21,7 +19,7 @@ export type SliceWalletDeploymentProfile = {
     readonly factory: Address
     readonly grantSignaturePolicy: Address
     readonly implementation: Address
-    readonly leanSphincsVerifier: Address
+    readonly leanSphincsAdapter: Address
     readonly p256KeyVerifier: Address
     readonly parentExecutor: Address
     readonly rootValidator: Address
@@ -52,11 +50,6 @@ export type SliceWalletDeploymentProfile = {
     >
     readonly staker: keyof Pick<SliceWalletContractDeployments, "sliceStaker">
   }
-  /**
-   * A profile that stands in for a later one on development chains alone:
-   * no other chain resolves it (`resolveSliceWalletDeployment`).
-   */
-  readonly developmentOnly?: true
   readonly entryPointVersion: "0.9"
   readonly id: SliceWalletDeploymentProfileId
   readonly kernelVersion: "0.4.0"

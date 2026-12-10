@@ -1,51 +1,45 @@
 import { describe, expect, test } from "bun:test"
 import { type Hex, hexToBytes, toHex } from "viem"
-import { verifySliceWalletLeanSphincs } from "./leanSphincs"
+import {
+  SliceWalletLeanSphincsLoadError,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincsLoader"
 
-// EthLib's own verification vectors, as the contracts' tests hold them.
-const {
-  cases
-}: {
-  cases: readonly {
-    message: Hex
-    name: string
-    publicKey: Hex
-    signature: Hex
-    valid: boolean
-  }[]
-} = await Bun.file(
-  new URL("../../../contracts/test/fixtures/leanSphincs.json", import.meta.url)
+// The leanSPHINCS specification's known answer, as the contracts' tests hold it.
+const known: { message: Hex; publicKey: Hex; signature: Hex } = await Bun.file(
+  new URL(
+    "../../../contracts/wallet/test/fixtures/leanSphincs.json",
+    import.meta.url
+  )
 ).json()
-const known = cases.find(({ name }) => name === "verify_valid_known_answer")
-if (known === undefined) throw new Error("The known answer is missing.")
 
 describe("leanSPHINCS verification", () => {
-  test.each(cases.map((entry) => [entry.name, entry] as const))(
-    "agrees with EthLib: %s",
-    (_name, { message, publicKey, signature, valid }) => {
-      expect(
-        verifySliceWalletLeanSphincs({ message, publicKey, signature })
-      ).toBe(valid)
-    }
-  )
-
-  test("holds every official case, three of them valid", () => {
-    expect(cases).toHaveLength(24)
-    expect(cases.filter(({ valid }) => valid)).toHaveLength(3)
+  test("accepts the specification's known answer", async () => {
+    expect(await verifySliceWalletLeanSphincs(known)).toBe(true)
   })
 
-  test("refuses a changed byte anywhere", () => {
+  test("refuses a changed byte anywhere", async () => {
     const bytes = hexToBytes(known.signature)
     for (let index = 0; index < bytes.length; index += 97) {
       const changed = bytes.slice()
       changed[index] = (changed[index] ?? 0) ^ 1
       expect(
-        verifySliceWalletLeanSphincs({
+        await verifySliceWalletLeanSphincs({
           ...known,
           signature: toHex(changed)
         })
       ).toBe(false)
     }
+  })
+
+  test("throws, not false, where its signer can't load", async () => {
+    // An empty module, as a Worker passing the wrong one would.
+    const wasm = new WebAssembly.Module(
+      Uint8Array.of(0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00)
+    )
+    await expect(
+      verifySliceWalletLeanSphincs({ ...known, leanSphincs: { wasm } })
+    ).rejects.toBeInstanceOf(SliceWalletLeanSphincsLoadError)
   })
 
   test.each([
@@ -54,7 +48,9 @@ describe("leanSPHINCS verification", () => {
     ["a short key", { publicKey: known.publicKey.slice(0, -2) as Hex }],
     ["a short message", { message: known.message.slice(0, -2) as Hex }],
     ["no hex", { signature: "leanSPHINCS" as Hex }]
-  ])("refuses %s without throwing", (_name, change) => {
-    expect(verifySliceWalletLeanSphincs({ ...known, ...change })).toBe(false)
+  ])("refuses %s without throwing", async (_name, change) => {
+    expect(await verifySliceWalletLeanSphincs({ ...known, ...change })).toBe(
+      false
+    )
   })
 })

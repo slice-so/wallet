@@ -43,7 +43,7 @@ const sessionFor = (
       validUntil: 2_000_000_000,
       version: 1
     },
-    publicKey: encodeSliceWalletSessionSigner(`0x${byte.repeat(32)}`),
+    publicKey: encodeSliceWalletSessionSigner(`0x${byte.repeat(36)}`),
     signerId: `0x${byte.repeat(20)}`
   }) satisfies SliceWalletFrameSession
 

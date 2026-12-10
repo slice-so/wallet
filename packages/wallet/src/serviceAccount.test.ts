@@ -22,7 +22,6 @@ import {
 import { sliceWalletLeanSphincsCurrentVerifier } from "./protocol/leanSphincs"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
 import {
-  encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey,
   verifySliceWalletSessionSignature
 } from "./protocol/sessionKey"
@@ -35,10 +34,6 @@ import {
   getSliceWalletServiceAccount,
   parseSliceWalletServiceAccountSignature
 } from "./serviceAccount"
-import {
-  createRecordingLeanSphincsRunner,
-  rehearsalLeanSphincsVerifier
-} from "./test/leanSphincsRunner"
 import {
   serviceAccountAudienceScopes as audienceScopes,
   serviceAccountChainId as chainId,
@@ -291,7 +286,7 @@ describe("a service account", () => {
       }
     })
     expect(
-      verifySliceWalletSessionSignature({
+      await verifySliceWalletSessionSignature({
         hash: approvalHash,
         signature,
         signer: key.publicKey
@@ -316,52 +311,6 @@ describe("a service account", () => {
     expect(
       parseSliceWalletServiceAccountSignature({ account, limits, signature })
     ).toEqual({ creation: null, signature, signer: key.publicKey })
-  })
-
-  test("signs, and derives its account, under the verifier its key was made under, whichever is current", async () => {
-    const rehearsal = rehearsalLeanSphincsVerifier
-    expect(rehearsal).not.toBe(verifier)
-    const { runner, signedUnder } = await createRecordingLeanSphincsRunner()
-    const key = await generateSliceWalletSessionKey()
-    const current = createSliceWalletServiceAccount({
-      audienceScopes,
-      chainId,
-      limits,
-      parent,
-      privateKey: key.privateKey,
-      verifier
-    })
-    const service = createSliceWalletServiceAccount({
-      audienceScopes,
-      chainId,
-      leanSphincs: { runner },
-      limits,
-      parent,
-      privateKey: key.privateKey,
-      verifier: rehearsal
-    })
-    const signer = encodeSliceWalletSessionSigner(
-      slice(key.publicKey, 20),
-      rehearsal
-    )
-    expect(service.signer).toBe(signer)
-    // The address is the key's under that verifier, as its parent records it.
-    expect(service.account).toBe(
-      getSliceWalletServiceAccount({ audienceScopes, limits, parent, signer })
-        .account
-    )
-    expect(service.account).not.toBe(current.account)
-    const signature = await service.signTypedData(grantOf(service.account), {
-      deployed: true
-    })
-    expect(signedUnder).toEqual([rehearsal])
-    expect(
-      parseSliceWalletServiceAccountSignature({
-        account: service.account,
-        limits,
-        signature
-      })?.signer
-    ).toBe(signer)
   })
 
   test("is refused without an audience, or with a request window under a whole second", async () => {

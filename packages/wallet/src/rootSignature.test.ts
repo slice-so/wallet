@@ -266,7 +266,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
   test("verifies for the passkey that signed, in both contents modes", async () => {
     const { account, installHash, publicKey, root, signature, verify } =
       await createFixture()
-    expect(verify()).toBe(true)
+    expect(await verify()).toBe(true)
     expect(readKernelTypedDataSignTail(signature)).toMatchObject({
       contentsName: "Permit",
       contentsType: permitType
@@ -275,7 +275,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
     const grant = grantOf(account)
     const grantSignature = await root.signTypedData(grant)
     expect(
-      verifySliceWalletRootSignature({
+      await verifySliceWalletRootSignature({
         account,
         chainId,
         installHash,
@@ -302,10 +302,12 @@ describe("a root's typed-data signature, checked with no chain", () => {
       )
     ).toBe(true)
     // The same bytes in another hex case are the same signature and account.
-    expect(verify({ signature: `0x${signature.slice(2).toUpperCase()}` })).toBe(
+    expect(
+      await verify({ signature: `0x${signature.slice(2).toUpperCase()}` })
+    ).toBe(true)
+    expect(await verify({ account: account.toLowerCase() as Address })).toBe(
       true
     )
-    expect(verify({ account: account.toLowerCase() as Address })).toBe(true)
   })
 
   test("the signer signs the hash the verifier rebuilds, the one of the typed data it shows", async () => {
@@ -390,7 +392,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
     )
   })
 
-  test("reads the SDK's pinned typed-data layout, whose inner bytes are no assertion", () => {
+  test("reads the SDK's pinned typed-data layout, whose inner bytes are no assertion", async () => {
     // `kernel/adapter.test.ts`: the root's signature of `Example(uint256 value)`
     // for 0x1111…1111 on Base, around a placeholder for the assertion.
     const pinned =
@@ -405,7 +407,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
       signature: "0x001234"
     })
     expect(
-      verifySliceWalletRootSignature({
+      await verifySliceWalletRootSignature({
         account: "0x1111111111111111111111111111111111111111",
         chainId: base.id,
         installHash: zeroHash,
@@ -418,7 +420,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
         ),
         idOrigin,
         // An owner's key: a passkey's, then a leanSPHINCS key.
-        publicKey: `0x04${"11".repeat(64)}${"22".repeat(32)}`,
+        publicKey: `0x04${"11".repeat(64)}${"22".repeat(36)}`,
         signature: pinned,
         validator: sliceWalletKernelAddresses.weightedValidator
       })
@@ -443,7 +445,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
       const wrapped = await undeployed.signTypedData(permit)
       expect(wrapped.endsWith("6492".repeat(16))).toBe(true)
       expect(
-        verifySliceWalletRootSignature({ ...given, signature: wrapped })
+        await verifySliceWalletRootSignature({ ...given, signature: wrapped })
       ).toBe(false)
 
       const read = parseSliceWalletAccountSignature({
@@ -453,7 +455,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
       if (read === null) throw new Error("Expected a root signature.")
       expect(read.startsWith("0x00")).toBe(true)
       expect(
-        verifySliceWalletRootSignature({ ...given, signature: read })
+        await verifySliceWalletRootSignature({ ...given, signature: read })
       ).toBe(true)
 
       // A deployed account's is the bare signature, in the same layout.
@@ -463,7 +465,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
         parseSliceWalletAccountSignature({ account, signature: bare })
       ).toBe(bare)
       expect(
-        verifySliceWalletRootSignature({ ...given, signature: bare })
+        await verifySliceWalletRootSignature({ ...given, signature: bare })
       ).toBe(true)
       const tailOf = (signature: Hex) => {
         const { signature: _signature, ...tail } =
@@ -477,14 +479,14 @@ describe("a root's typed-data signature, checked with no chain", () => {
   test("refuses another key, account, chain, digest, origin, root or install hash", async () => {
     const { account, createAccount, otherKey, permit, publicKey, verify } =
       await createFixture()
-    expect(verify({ publicKey: otherKey.publicKey })).toBe(false)
+    expect(await verify({ publicKey: otherKey.publicKey })).toBe(false)
     // Approved under one root, it is no approval under another validator.
     expect(
-      verify({ validator: "0x2222222222222222222222222222222222222222" })
+      await verify({ validator: "0x2222222222222222222222222222222222222222" })
     ).toBe(false)
     // The same owner under another salt is another install.
     expect(
-      verify({
+      await verify({
         installHash: getSliceWalletRootInstallHash({
           owners: [{ publicKey }],
           salt: `0x${"5a".repeat(32)}`
@@ -492,21 +494,23 @@ describe("a root's typed-data signature, checked with no chain", () => {
       })
     ).toBe(false)
     expect(
-      verify({ account: "0x1111111111111111111111111111111111111111" })
+      await verify({ account: "0x1111111111111111111111111111111111111111" })
     ).toBe(false)
-    expect(verify({ chainId: base.id })).toBe(false)
-    expect(verify({ hash: hashTypedData(grantOf(account)) })).toBe(false)
-    expect(verify({ hash: invert(hashTypedData(permit), 31) })).toBe(false)
-    expect(verify({ idOrigin: "https://id.example" })).toBe(false)
+    expect(await verify({ chainId: base.id })).toBe(false)
+    expect(await verify({ hash: hashTypedData(grantOf(account)) })).toBe(false)
+    expect(await verify({ hash: invert(hashTypedData(permit), 31) })).toBe(
+      false
+    )
+    expect(await verify({ idOrigin: "https://id.example" })).toBe(false)
     // Signed by another key, or at another origin, for the same account.
     for (const signer of [
       await createAccount({ key: otherKey }),
       await createAccount({ origin: "https://id.example" })
     ]) {
       expect(signer.address).toBe(account)
-      expect(verify({ signature: await signer.signTypedData(permit) })).toBe(
-        false
-      )
+      expect(
+        await verify({ signature: await signer.signTypedData(permit) })
+      ).toBe(false)
     }
   })
 
@@ -515,7 +519,9 @@ describe("a root's typed-data signature, checked with no chain", () => {
       await createFixture()
     const tail = encodeKernelTypedDataSignTail(contents)
     const assertion = await approveOver(signed)
-    expect(verify({ signature: concat(["0x00", assertion, tail]) })).toBe(true)
+    expect(await verify({ signature: concat(["0x00", assertion, tail]) })).toBe(
+      true
+    )
 
     // The same passkey as a permission's signer: only the kind differs.
     const key = privateKeyToAccount(`0x${"66".repeat(32)}`)
@@ -546,14 +552,18 @@ describe("a root's typed-data signature, checked with no chain", () => {
       source: permit
     })
     expect(permitted.startsWith("0x0212345678")).toBe(true)
-    expect(verify({ signature: permitted })).toBe(false)
+    expect(await verify({ signature: permitted })).toBe(false)
     expect(
-      verify({ signature: concat(["0x02", "0x12345678", assertion, tail]) })
+      await verify({
+        signature: concat(["0x02", "0x12345678", assertion, tail])
+      })
     ).toBe(false)
     expect(
-      verify({ signature: concat(["0x01", verifier, assertion, tail]) })
+      await verify({ signature: concat(["0x01", verifier, assertion, tail]) })
     ).toBe(false)
-    expect(verify({ signature: concat(["0x01", assertion, tail]) })).toBe(false)
+    expect(await verify({ signature: concat(["0x01", assertion, tail]) })).toBe(
+      false
+    )
 
     // The root's signature of the same hash as a message: Kernel's
     // `PersonalSign`, which has no tail, and none makes it typed data's.
@@ -572,8 +582,8 @@ describe("a root's typed-data signature, checked with no chain", () => {
         return approveOver(challenge)
       })
     })
-    expect(verify({ signature: message })).toBe(false)
-    expect(verify({ signature: concat([message, tail]) })).toBe(false)
+    expect(await verify({ signature: message })).toBe(false)
+    expect(await verify({ signature: concat([message, tail]) })).toBe(false)
   })
 
   test("refuses a TypedDataSign signed for every chain", async () => {
@@ -604,7 +614,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
       }
     })
     expect(
-      verify({
+      await verify({
         signature: concat([
           "0x00",
           await approveOver(replayable),
@@ -627,48 +637,49 @@ describe("a root's typed-data signature, checked with no chain", () => {
       ])
     const withTail = (tail: Hex) => concat(["0x00", assertion, tail])
     expect(tailOf(permitType)).toBe(encodeKernelTypedDataSignTail(contents))
-    expect(verify({ signature: withTail(tailOf(permitType)) })).toBe(true)
+    expect(await verify({ signature: withTail(tailOf(permitType)) })).toBe(true)
 
     // Explicit mode where implicit mode names the type: Kernel rebuilds the
     // same hash from it, the signer never writes it.
-    expect(verify({ signature: withTail(tailOf(`${permitType}Permit`)) })).toBe(
-      false
-    )
+    expect(
+      await verify({ signature: withTail(tailOf(`${permitType}Permit`)) })
+    ).toBe(false)
     // A length that is not the description's.
     for (const length of [permitType.length - 1, permitType.length + 1, 0])
-      expect(verify({ signature: withTail(tailOf(permitType, length)) })).toBe(
-        false
-      )
+      expect(
+        await verify({ signature: withTail(tailOf(permitType, length)) })
+      ).toBe(false)
     // Bytes Kernel's decoder skips after the assertion.
     expect(
-      verify({
+      await verify({
         signature: concat(["0x00", assertion, zeroHash, tailOf(permitType)])
       })
     ).toBe(false)
     // Truncated and extended, at either end.
     expect(
-      verify({ signature: slice(signature, 0, size(signature) - 1) })
+      await verify({ signature: slice(signature, 0, size(signature) - 1) })
     ).toBe(false)
-    expect(verify({ signature: slice(signature, 1) })).toBe(false)
-    expect(verify({ signature: concat([signature, "0x00"]) })).toBe(false)
-    expect(verify({ signature: concat(["0x00", signature]) })).toBe(false)
-    expect(verify({ signature: concat([signature, tailOf(permitType)]) })).toBe(
-      false
-    )
+    expect(await verify({ signature: slice(signature, 1) })).toBe(false)
+    expect(await verify({ signature: concat([signature, "0x00"]) })).toBe(false)
+    expect(await verify({ signature: concat(["0x00", signature]) })).toBe(false)
+    expect(
+      await verify({ signature: concat([signature, tailOf(permitType)]) })
+    ).toBe(false)
     // No tail, or no assertion.
-    expect(verify({ signature: concat(["0x00", assertion]) })).toBe(false)
-    expect(verify({ signature: withTail("0x") })).toBe(false)
-    expect(verify({ signature: concat(["0x00", tailOf(permitType)]) })).toBe(
-      false
-    )
-    expect(verify({ signature: tailOf(permitType) })).toBe(false)
+    expect(await verify({ signature: concat(["0x00", assertion]) })).toBe(false)
+    expect(await verify({ signature: withTail("0x") })).toBe(false)
+    expect(
+      await verify({ signature: concat(["0x00", tailOf(permitType)]) })
+    ).toBe(false)
+    expect(await verify({ signature: tailOf(permitType) })).toBe(false)
   })
 
   test("refuses the signature with any one byte inverted", async () => {
     const { signature, verify } = await createFixture()
     const accepted: number[] = []
     for (let index = 0; index < size(signature); index += 1) {
-      if (verify({ signature: invert(signature, index) })) accepted.push(index)
+      if (await verify({ signature: invert(signature, index) }))
+        accepted.push(index)
     }
     expect(accepted).toEqual([])
   })
@@ -684,7 +695,9 @@ describe("a root's typed-data signature, checked with no chain", () => {
     } as const
     const signature = await root.signTypedData(lowercase)
     expect(readKernelTypedDataSignTail(signature)).toBeNull()
-    expect(verify({ hash: hashTypedData(lowercase), signature })).toBe(false)
+    expect(await verify({ hash: hashTypedData(lowercase), signature })).toBe(
+      false
+    )
 
     for (const description of [
       "Permit",
@@ -703,7 +716,9 @@ describe("a root's typed-data signature, checked with no chain", () => {
       ])
       expect(readKernelTypedDataSignTail(tail)).toBeNull()
       expect(
-        verify({ signature: concat(["0x00", await approveOver(signed), tail]) })
+        await verify({
+          signature: concat(["0x00", await approveOver(signed), tail])
+        })
       ).toBe(false)
     }
   })
@@ -733,8 +748,8 @@ describe("a root's typed-data signature, checked with no chain", () => {
       { installHash: "0x1234" },
       { installHash: undefined }
     ] as unknown as Parameters<typeof verify>[0][]
-    for (const given of malformed) expect(verify(given)).toBe(false)
-    expect(verify()).toBe(true)
+    for (const given of malformed) expect(await verify(given)).toBe(false)
+    expect(await verify()).toBe(true)
   })
 
   test("the signer signs no typed data whose tail would not rebuild the hash it shows", async () => {

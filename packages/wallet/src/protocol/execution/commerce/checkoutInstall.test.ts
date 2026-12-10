@@ -32,7 +32,7 @@ const account = "0x0000000000000000000000000000000000000001"
 const recipient = "0x0000000000000000000000000000000000000002"
 const coSigner = "0x0000000000000000000000000000000000000003" as const
 // A checkout key's leanSPHINCS signer: its verifier, then its key.
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
 const policy = createSliceCheckoutPolicyDescriptor({
   account,
   chainId: 8453,

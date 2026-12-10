@@ -8,6 +8,7 @@ import {
   stringToBytes
 } from "viem"
 import { z } from "zod/mini"
+import { sliceWalletLeanSphincsKeyBytes } from "./protocol/leanSphincs"
 import { sliceWalletOwnerKeyPattern } from "./protocol/ownerKey"
 import {
   getSliceWalletRecoveryNonceKey,
@@ -178,7 +179,7 @@ export const readSliceWalletRecoveryFinish = (
     1n
   const replacement = {
     credentialIdHash: read.hex(32),
-    publicKey: concat(["0x04", read.hex(96)]),
+    publicKey: concat(["0x04", read.hex(64 + sliceWalletLeanSphincsKeyBytes)]),
     salt: read.hex(32)
   }
   const mode = read.uint(1)

@@ -458,7 +458,7 @@ export type SliceWalletRecoveryRuntimeSource =
       accountIndex?: number
       allowedChainIds: readonly number[]
       kind: "code"
-      /** leanVM's signer, for the recovery key's leanSPHINCS key. */
+      /** The leanSPHINCS signer, for the recovery key's leanSPHINCS key. */
       leanSphincs: SliceWalletLeanSphincsSigner
       /**
        * Pays every transaction: a key the host keeps in the page, funded on

@@ -12,7 +12,6 @@ import {
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletDeploymentProfiles,
   sliceWalletKernelV4Ep09R1DeploymentProfileId,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId,
   sliceWalletRootValidators
 } from "./deploymentProfiles"
 
@@ -61,7 +60,7 @@ describe("Slice Wallet deployment profiles", () => {
       factory: contracts.kernelFactory.address,
       grantSignaturePolicy: contracts.grantSignaturePolicy.address,
       implementation: contracts.kernelImplementation.address,
-      leanSphincsVerifier: contracts.leanSphincsVerifier.address,
+      leanSphincsAdapter: contracts.leanSphincsAdapter.address,
       p256KeyVerifier: contracts.p256KeyVerifier.address,
       parentExecutor: contracts.parentExecutor.address,
       rootValidator: contracts.weightedValidator.address,
@@ -83,7 +82,7 @@ describe("Slice Wallet deployment profiles", () => {
         ({
           addresses: {
             compositeKeyVerifier: _composite,
-            leanSphincsVerifier: _leanSphincs,
+            leanSphincsAdapter: _leanSphincs,
             p256KeyVerifier: _passkey,
             ...rest
           }
@@ -91,34 +90,6 @@ describe("Slice Wallet deployment profiles", () => {
       )
     )
     expect(sets.size).toBe(1)
-  })
-
-  test("resolves the stand-in for the Foundation's leanSPHINCS verifier on development chains alone", () => {
-    const profile = resolveSliceWalletDeploymentProfile(
-      sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-    )
-    const r1 = resolveSliceWalletDeploymentProfile(
-      sliceWalletKernelV4Ep09R1DeploymentProfileId
-    )
-    expect(profile.addresses).toEqual({
-      ...r1.addresses,
-      leanSphincsVerifier: resolveSliceWalletDeployment({ chainId: 31337 })
-        .manifest.contracts.leanSphincsRehearsalVerifier.address
-    })
-    expect(profile.addresses.leanSphincsVerifier).not.toBe(
-      r1.addresses.leanSphincsVerifier
-    )
-    const development = resolveSliceWalletDeployment({
-      chainId: 31337,
-      factoryVersion: profile.id
-    })
-    expect(development.profile.id).toBe(profile.id)
-    expect(development.factory).toBe(r1.addresses.factory)
-    expect(development.rootValidator).toBe(r1.addresses.rootValidator)
-    for (const chainId of [1, 10, 8453, 42161])
-      expect(() =>
-        resolveSliceWalletDeployment({ chainId, factoryVersion: profile.id })
-      ).toThrow("is not provisioned on chain")
   })
 
   test("freezes r1 and resolves its chain facts through the manifest", () => {
@@ -194,9 +165,6 @@ describe("an account's own profile", () => {
   const r1 = resolveSliceWalletDeploymentProfile(
     sliceWalletKernelV4Ep09R1DeploymentProfileId
   )
-  const rehearsal = resolveSliceWalletDeploymentProfile(
-    sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-  )
   const ids = (profiles: readonly { id: string }[]) =>
     profiles.map(({ id }) => id)
   const stranger = "0x0000000000000000000000000000000000000002" as const
@@ -221,10 +189,7 @@ describe("an account's own profile", () => {
   })
 
   test("lists the profiles a chain runs, oldest first", () => {
-    expect(ids(getSliceWalletChainProfiles(31337))).toEqual([
-      r1.id,
-      rehearsal.id
-    ])
+    expect(ids(getSliceWalletChainProfiles(31337))).toEqual([r1.id])
     expect(ids(getSliceWalletChainProfiles(8453))).toEqual([r1.id])
   })
 
@@ -235,22 +200,12 @@ describe("an account's own profile", () => {
     }
     expect(
       ids(getSliceWalletCreationProfiles({ chainId: 31337, ...creation }))
-    ).toEqual([r1.id, rehearsal.id])
+    ).toEqual([r1.id])
     expect(
       ids(
         getSliceWalletCreationProfiles({
           chainId: 31337,
-          factoryVersion: rehearsal.id,
-          ...creation
-        })
-      )
-    ).toEqual([rehearsal.id, r1.id])
-    // A chain that doesn't run the rehearsal answers r1 alone.
-    expect(
-      ids(
-        getSliceWalletCreationProfiles({
-          chainId: 8453,
-          factoryVersion: rehearsal.id,
+          factoryVersion: r1.id,
           ...creation
         })
       )
@@ -272,14 +227,7 @@ describe("an account's own profile", () => {
     expect(
       resolveSliceWalletRootProfile({
         chainId: 31337,
-        factoryVersion: rehearsal.id,
-        rootValidator
-      })?.id
-    ).toBe(rehearsal.id)
-    expect(
-      resolveSliceWalletRootProfile({
-        chainId: 8453,
-        factoryVersion: rehearsal.id,
+        factoryVersion: r1.id,
         rootValidator
       })?.id
     ).toBe(r1.id)
@@ -289,22 +237,18 @@ describe("an account's own profile", () => {
   })
 
   test("lists the profiles whose keys an account takes: those of its root and modules the chain runs, oldest first", () => {
-    for (const factoryVersion of [r1.id, rehearsal.id])
-      expect(
-        ids(getSliceWalletKeyProfiles({ chainId: 31337, factoryVersion }))
-      ).toEqual([r1.id, rehearsal.id])
+    expect(
+      ids(getSliceWalletKeyProfiles({ chainId: 31337, factoryVersion: r1.id }))
+    ).toEqual([r1.id])
     expect(
       ids(getSliceWalletKeyProfiles({ chainId: 8453, factoryVersion: r1.id }))
     ).toEqual([r1.id])
   })
 
   test("makes an account's new keys under the newest of them whose verifiers the chain runs", () => {
-    // Locally the rehearsal stands in for the Foundation's verifier, so an
-    // r1 account's new keys name it.
-    for (const factoryVersion of [r1.id, rehearsal.id])
-      expect(
-        resolveSliceWalletKeyProfile({ chainId: 31337, factoryVersion }).id
-      ).toBe(rehearsal.id)
+    expect(
+      resolveSliceWalletKeyProfile({ chainId: 31337, factoryVersion: r1.id }).id
+    ).toBe(r1.id)
     // A production chain answers r1 until another profile is released
     // there: it runs no other, whether or not it records r1's leanSPHINCS
     // verifier (held back there).
@@ -323,8 +267,8 @@ describe("an account's own profile", () => {
             ...recorded,
             contracts: {
               ...recorded.contracts,
-              leanSphincsVerifier: {
-                ...recorded.contracts.leanSphincsVerifier,
+              leanSphincsAdapter: {
+                ...recorded.contracts.leanSphincsAdapter,
                 runtimeCodeHash: `0x${"11".repeat(32)}`
               }
             }

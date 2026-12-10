@@ -129,7 +129,7 @@ describe("checkout limit enable authorization", () => {
       }),
       // A checkout key's leanSPHINCS signer.
       publicKey: encodeSliceWalletSessionSigner(
-        bytesToHex(crypto.getRandomValues(new Uint8Array(32)))
+        bytesToHex(crypto.getRandomValues(new Uint8Array(36)))
       )
     }).session
     const typedData = await buildSliceWalletPermissionEnableTypedData({

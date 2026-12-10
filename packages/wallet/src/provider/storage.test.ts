@@ -50,9 +50,9 @@ class MemoryStorage implements Storage {
 const account = "0x0000000000000000000000000000000000000001" as Address
 const target = "0x0000000000000000000000000000000000000002" as Address
 /** A grant's session key: a leanSPHINCS signer. */
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
 const replacementPublicKey = encodeSliceWalletSessionSigner(
-  `0x${"22".repeat(32)}`
+  `0x${"22".repeat(36)}`
 )
 /** The account owner's key: a passkey's, then its leanSPHINCS key. */
 const ownerKey = testOwnerKey(`0x04${"11".repeat(64)}`)

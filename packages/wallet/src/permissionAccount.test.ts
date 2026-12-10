@@ -82,7 +82,7 @@ const session = {
     validUntil: 2_000_000_000,
     version: 1
   },
-  publicKey: encodeSliceWalletSessionSigner(`0x${"33".repeat(32)}`),
+  publicKey: encodeSliceWalletSessionSigner(`0x${"33".repeat(36)}`),
   signerId: "0x4444444444444444444444444444444444444444"
 } satisfies SliceWalletFrameSession
 
@@ -190,7 +190,7 @@ const unsignedOperation = (nonce: bigint) =>
   }) satisfies UserOperation<"0.9">
 
 const managementPublicKey = encodeSliceWalletSessionSigner(
-  `0x${"66".repeat(32)}`
+  `0x${"66".repeat(36)}`
 )
 const managementSignerId = getSliceWalletSignerId(managementPublicKey)
 const managementPolicy = createSliceStoreManagementPolicyDescriptor({
@@ -218,7 +218,7 @@ const refusingManagementCoSigner = {
   })
 } satisfies SliceWalletManagementCoSignerClient
 
-const checkoutPublicKey = encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
+const checkoutPublicKey = encodeSliceWalletSessionSigner(`0x${"55".repeat(36)}`)
 const checkoutSignerId = getSliceWalletSignerId(checkoutPublicKey)
 const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   account,
@@ -929,7 +929,7 @@ describe("Kernel v4 permission lifecycle", () => {
         expect(coSign).toHaveBeenCalledTimes(1)
         const [coSignRequest] = coSign.mock.calls[0] ?? []
         expect(coSignRequest).toEqual({
-          signature: expect.stringMatching(/^0x[0-9a-f]{15480}$/),
+          signature: expect.stringMatching(/^0x[0-9a-f]{11292}$/),
           userOperation: unsigned,
           validUntil,
           walletPermissionId: "management-1"
@@ -942,22 +942,22 @@ describe("Kernel v4 permission lifecycle", () => {
         // ScopedCallPolicy and TimestampPolicy: no DenySignaturePolicy.
         expect(parts.slice(0, -1)).toEqual(["0x", "0x"])
         const signerSignature = parts.at(-1) ?? "0x"
-        expect(size(signerSignature)).toBe(7_881)
-        expect(slice(signerSignature, 0, 2)).toBe(toHex(52, { size: 2 }))
-        expect(slice(signerSignature, 2, 54)).toBe(key.publicKey)
-        expect(slice(signerSignature, 54, 7_794)).toBe(coSignRequest?.signature)
+        expect(size(signerSignature)).toBe(5_791)
+        expect(slice(signerSignature, 0, 2)).toBe(toHex(56, { size: 2 }))
+        expect(slice(signerSignature, 2, 58)).toBe(key.publicKey)
+        expect(slice(signerSignature, 58, 5_704)).toBe(coSignRequest?.signature)
         expect(
-          verifySliceWalletSessionSignature({
+          await verifySliceWalletSessionSignature({
             hash: proposalAt(validUntil),
-            signature: slice(signerSignature, 54, 7_794),
+            signature: slice(signerSignature, 58, 5_704),
             signer: key.publicKey
           })
         ).toBe(true)
-        expect(slice(signerSignature, 7_794, 7_859)).toBe(coSignature)
-        expect(slice(signerSignature, 7_859, 7_865)).toBe(
+        expect(slice(signerSignature, 5_704, 5_769)).toBe(coSignature)
+        expect(slice(signerSignature, 5_769, 5_775)).toBe(
           toHex(validUntil, { size: 6 })
         )
-        expect(slice(signerSignature, 7_865)).toBe(
+        expect(slice(signerSignature, 5_775)).toBe(
           toHex(getSliceWalletAccountPaidMaxFee(operation), { size: 16 })
         )
       } finally {
@@ -980,8 +980,8 @@ describe("Kernel v4 permission lifecycle", () => {
         expect(
           slice(
             decodePermissionSignature(signature).at(-1) ?? "0x",
-            7_859,
-            7_865
+            5_769,
+            5_775
           )
         ).toBe(toHex(validUntil, { size: 6 }))
       } finally {

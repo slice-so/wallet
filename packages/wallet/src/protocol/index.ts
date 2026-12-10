@@ -13,6 +13,10 @@ export * from "./frame/messages"
 export * from "./grantScope"
 export * from "./indexFreshness"
 export * from "./leanSphincs"
+export {
+  SliceWalletLeanSphincsLoadError,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincsLoader"
 export * from "./leanSphincsSigner"
 export { SliceWalletOperationValidationError } from "./operationValidationError"
 export * from "./ownerKey"

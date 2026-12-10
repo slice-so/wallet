@@ -15,10 +15,7 @@ import {
   assertSliceWalletFactoryArgs,
   getSliceWalletUserOperationFactoryArgs
 } from "./factoryValidation"
-import {
-  sliceWalletKernelV4Ep09R1DeploymentProfileId,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-} from "./kernel/deploymentProfiles"
+import { sliceWalletKernelV4Ep09R1DeploymentProfileId } from "./kernel/deploymentProfiles"
 import {
   decodeKernelStakerFactoryArgs,
   predictKernelAddress
@@ -137,8 +134,6 @@ describe("Slice Wallet counterfactual factory validation", () => {
         factoryData,
         ...given
       })
-    // r1 and the rehearsal create alike on the local chain: the one recorded
-    // for the account is taken, and r1, the oldest, where none is.
     expect((await read({})).factoryVersion).toBe(
       sliceWalletKernelV4Ep09R1DeploymentProfileId
     )
@@ -146,20 +141,7 @@ describe("Slice Wallet counterfactual factory validation", () => {
       (
         await read({
           account,
-          factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-        })
-      ).factoryVersion
-    ).toBe(sliceWalletKernelV4Ep09RehearsalDeploymentProfileId)
-    // Base runs no rehearsal: the creation is r1's there.
-    expect(
-      (
-        await assertSliceWalletFactoryArgs({
-          account,
-          chainId: 8453,
-          client,
-          factory: sliceWalletKernelAddresses.factory,
-          factoryData,
-          factoryVersion: sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
+          factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId
         })
       ).factoryVersion
     ).toBe(sliceWalletKernelV4Ep09R1DeploymentProfileId)

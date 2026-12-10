@@ -12,6 +12,7 @@ import {
   maxUint48,
   numberToHex,
   pad,
+  size,
   slice,
   stringToHex,
   type TypedDataDefinition,
@@ -42,6 +43,7 @@ import {
 } from "./protocol/kernel/factory"
 import {
   getSliceWalletLeanSphincsProfile,
+  sliceWalletLeanSphincsKeyBytes,
   sliceWalletLeanSphincsVerifiers
 } from "./protocol/leanSphincs"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
@@ -77,17 +79,21 @@ import type {
 
 /**
  * The leanSPHINCS key a retired service account's root names: a constant
- * nobody holds a secret for, so nothing signs as the account again.
+ * nobody holds a secret for, so nothing signs as the account again. A hash,
+ * padded to a key's bytes.
  */
-export const sliceWalletRetiredServiceAccountKey = keccak256(
-  stringToHex("Slice service account root: no secret")
+export const sliceWalletRetiredServiceAccountKey = pad(
+  keccak256(stringToHex("Slice service account root: no secret")),
+  { dir: "right", size: sliceWalletLeanSphincsKeyBytes }
 )
 
 /** The retired key's owner id under each leanSPHINCS verifier it fits. */
 const retiredOwnerIds = new Set(
   sliceWalletLeanSphincsVerifiers
     .filter(
-      (verifier) => getSliceWalletLeanSphincsProfile(verifier)?.keyBytes === 32
+      (verifier) =>
+        getSliceWalletLeanSphincsProfile(verifier)?.keyBytes ===
+        size(sliceWalletRetiredServiceAccountKey)
     )
     .map((verifier) =>
       getSliceWalletSignerId(

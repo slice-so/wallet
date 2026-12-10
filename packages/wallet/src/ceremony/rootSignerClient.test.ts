@@ -804,7 +804,7 @@ describe("root signer with a warm dialog", () => {
       const proof = {
         permissionId: revokingRequest.permissionId,
         signature: `0x${"33".repeat(sliceWalletLeanSphincsSignatureBytes)}`,
-        signer: encodeSliceWalletSessionSigner(`0x${"55".repeat(32)}`)
+        signer: encodeSliceWalletSessionSigner(`0x${"55".repeat(36)}`)
       } as const
       const signGrantRevocationProofs = mock(async () => [proof])
       const rootSigner = createSliceWalletCeremonyRootSigner({
@@ -1029,7 +1029,7 @@ describe("root signer with a warm dialog", () => {
     }
   }
   const offered = managementSession(
-    encodeSliceWalletSessionSigner(`0x${"44".repeat(32)}`)
+    encodeSliceWalletSessionSigner(`0x${"44".repeat(36)}`)
   )
   /** Slice ID's authorization of `session` for the host page. */
   const managementAuthorization = (
@@ -1192,7 +1192,7 @@ describe("root signer with a warm dialog", () => {
       (): SliceWalletFrameSession | null => offered,
       managementAuthorization(
         managementSession(
-          encodeSliceWalletSessionSigner(`0x${"45".repeat(32)}`)
+          encodeSliceWalletSessionSigner(`0x${"45".repeat(36)}`)
         )
       ),
       "Slice Wallet root ceremony returned an invalid authorization."

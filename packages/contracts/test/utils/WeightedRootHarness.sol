@@ -34,7 +34,7 @@ abstract contract WeightedRootHarness is Test {
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     uint256 internal constant P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551;
     /// @dev The length of a leanSPHINCS signature.
-    uint256 internal constant LEAN_SPHINCS_SIGNATURE_LENGTH = 7740;
+    uint256 internal constant LEAN_SPHINCS_SIGNATURE_LENGTH = 5646;
 
     address internal constant P256_KEY_VERIFIER = P256_KEY_VERIFIER_ADDRESS;
     address internal constant COMPOSITE_KEY_VERIFIER = COMPOSITE_KEY_VERIFIER_ADDRESS;
@@ -269,13 +269,13 @@ abstract contract WeightedRootHarness is Test {
         return abi.encodePacked(P256_KEY_VERIFIER, _p256Key(key));
     }
 
-    /// @dev A leanSPHINCS key as a composite key's member: its verifier, then the 32-byte key.
-    function _leanSphincsMember(address verifier, bytes32 key) internal pure returns (bytes memory) {
+    /// @dev A leanSPHINCS key as a composite key's member: its verifier, then the 36-byte key.
+    function _leanSphincsMember(address verifier, bytes memory key) internal pure returns (bytes memory) {
         return abi.encodePacked(verifier, key);
     }
 
     /// @dev A device: its passkey and its leanSPHINCS key, both needed (2 of 2), the passkey first, no salt.
-    function _deviceKey(uint256 passkey, address leanVerifier, bytes32 leanSphincsKey)
+    function _deviceKey(uint256 passkey, address leanVerifier, bytes memory leanSphincsKey)
         internal
         pure
         returns (bytes memory)
@@ -285,7 +285,7 @@ abstract contract WeightedRootHarness is Test {
         return _compositeKey(2, members, "");
     }
 
-    function _deviceOwner(uint256 passkey, address leanVerifier, bytes32 leanSphincsKey)
+    function _deviceOwner(uint256 passkey, address leanVerifier, bytes memory leanSphincsKey)
         internal
         pure
         returns (address)

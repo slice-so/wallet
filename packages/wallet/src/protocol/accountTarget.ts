@@ -27,6 +27,7 @@ import {
 import { decodeKernelNonce } from "./kernel/nonce"
 import { getKernelChainAgnosticUserOperationHash } from "./kernel/userOperationHash"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
+import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import { getSliceWalletOwnerId, sliceWalletOwnerKeyPattern } from "./ownerKey"
 import {
   getSliceWalletRecoveryPermissionGeneration,
@@ -41,6 +42,7 @@ import type {
   SliceWalletAccountTargetSigner,
   SliceWalletAccountTargetUserOperation
 } from "./types/accountTarget"
+import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import {
   getSliceWalletRootOperationsApprovalHash,
   getSliceWalletRootOperationsRoot,
@@ -681,12 +683,16 @@ const asksForRoot = ({
  * The nonce must ask for the root's validation in the operation's mode, on
  * any nonce key. It answers false for anything else. It says nothing of
  * what the operation does: that is its reader's to check, before this.
+ * leanSPHINCS signatures are checked by their verifier's signer
+ * (`leanSphincs.wasm` where given, as Workers need).
  */
-export const verifySliceWalletSignedOperation = ({
+export const verifySliceWalletSignedOperation = async ({
   idOrigin,
+  leanSphincs,
   operation
 }: {
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   /** The signer and its operation, in the shape of a target's proof. */
   operation: SliceWalletAccountTargetProof
 }) => {
@@ -717,11 +723,13 @@ export const verifySliceWalletSignedOperation = ({
     const several = readSliceWalletRootOperationsSignature(
       userOperation.signature
     )
+    const options = leanSphincs === undefined ? {} : { leanSphincs }
     if (several === null)
-      return verifySliceWalletRootApproval({
+      return await verifySliceWalletRootApproval({
         approval: userOperation.signature,
         hash: leaf,
         idOrigin,
+        ...options,
         publicKey: signer.publicKey
       })
     // One approval signs the final hashes' root alone; the proposals' root
@@ -741,17 +749,19 @@ export const verifySliceWalletSignedOperation = ({
     return (
       reaches(several, leaf) &&
       reaches(several.proposal, proposal) &&
-      verifySliceWalletRootApproval({
+      (await verifySliceWalletRootApproval({
         approval: several.approvals,
         hash: getSliceWalletRootOperationsApprovalHash({
           root: several.root,
           validator
         }),
         idOrigin,
+        ...options,
         publicKey: signer.publicKey
-      })
+      }))
     )
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // A signature that isn't one is nobody's.
     return false
   }
@@ -771,14 +781,17 @@ export const verifySliceWalletSignedOperation = ({
  * account's root there, under the install hash it signed under, is the
  * reader's to establish. A root's signature names no credential, so a
  * reader that knows the signer by its `credentialIdHash` compares the key
- * it holds for it.
+ * it holds for it. leanSPHINCS signatures are checked by their verifier's
+ * signer (`leanSphincs.wasm` where given, as Workers need).
  */
-export const verifySliceWalletAccountTargetProof = ({
+export const verifySliceWalletAccountTargetProof = async ({
   idOrigin,
+  leanSphincs,
   proof,
   target
 }: {
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   proof: SliceWalletAccountTargetProof
   target: SliceWalletAccountTarget
 }) => {
@@ -800,8 +813,13 @@ export const verifySliceWalletAccountTargetProof = ({
         getSliceWalletAccountTargetKey(hashSliceWalletAccountTarget(canonical))
     )
       return false
-    return verifySliceWalletSignedOperation({ idOrigin, operation: checked })
-  } catch {
+    return await verifySliceWalletSignedOperation({
+      idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
+      operation: checked
+    })
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // A target or an operation that isn't one proves nothing.
     return false
   }

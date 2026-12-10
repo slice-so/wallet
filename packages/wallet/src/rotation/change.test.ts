@@ -212,7 +212,7 @@ describe("an account change's operations", () => {
     // Its gas from its own calls, the same on every chain: the move on the
     // rotation key (35,000), phone's addition (55,000), the markers
     // (2 × 35,000) and Kernel's batch (40,000); its approval checked
-    // without the precompile (385,000), and its leanSPHINCS key's (250,000),
+    // without the precompile (385,000), and its leanSPHINCS key's (220,000),
     // with a proof two levels deep.
     expect({
       callGasLimit: prepared.copy.callGasLimit,
@@ -221,7 +221,7 @@ describe("an account change's operations", () => {
     }).toEqual({
       callGasLimit: 200_000n,
       preVerificationGas: 0n,
-      verificationGasLimit: 639_000n
+      verificationGasLimit: 609_000n
     })
   })
 
@@ -274,7 +274,7 @@ describe("an account change's operations", () => {
       sliceWalletRelayLimits.operation.callGasLimit
     )
     // Without the precompile, with the leanSPHINCS key's, one level deep.
-    expect(copy.verificationGasLimit).toBe(637_000n)
+    expect(copy.verificationGasLimit).toBe(607_000n)
     expect(getSliceWalletRelayOperationBatchGas(copy)).toBeLessThanOrEqual(
       sliceWalletRelayLimits.transactionGas
     )
@@ -330,7 +330,7 @@ describe("an account change's operations", () => {
     expect({
       callGasLimit: prepared.copy.callGasLimit,
       verificationGasLimit: prepared.copy.verificationGasLimit
-    }).toEqual({ callGasLimit: 758_000n, verificationGasLimit: 637_000n })
+    }).toEqual({ callGasLimit: 758_000n, verificationGasLimit: 607_000n })
     expect(
       getSliceWalletRelayOperationBatchGas(prepared.copy)
     ).toBeLessThanOrEqual(sliceWalletRelayLimits.transactionGas)
@@ -713,7 +713,7 @@ describe("one approval of a change", () => {
     const signer = { ...credentialOf(first), installHash }
     for (const operation of signed)
       expect(
-        verifySliceWalletSignedOperation({
+        await verifySliceWalletSignedOperation({
           idOrigin,
           operation: { ...operation, signer }
         })
@@ -721,7 +721,7 @@ describe("one approval of a change", () => {
     // Under another install, nothing verifies.
     for (const operation of signed)
       expect(
-        verifySliceWalletSignedOperation({
+        await verifySliceWalletSignedOperation({
           idOrigin,
           operation: {
             ...operation,
@@ -739,7 +739,11 @@ describe("one approval of a change", () => {
     })
     expect(proof.chainId).toBeNull()
     expect(
-      verifySliceWalletAccountTargetProof({ idOrigin, proof, target: addPhone })
+      await verifySliceWalletAccountTargetProof({
+        idOrigin,
+        proof,
+        target: addPhone
+      })
     ).toBe(true)
     expect(() =>
       signSliceWalletAccountChange({

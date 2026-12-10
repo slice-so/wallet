@@ -424,9 +424,9 @@ describe("exact wallet call simulation", () => {
         checkoutEnableSignature(enableSignature, "0xabcd")
       )
     // Each owner's approval at the longest a passkey's assertion makes it,
-    // beside its leanSPHINCS signature: 8,256 bytes.
+    // beside its leanSPHINCS signature: 6,166 bytes.
     const approval = getSliceWalletRootDummySignature(8453)
-    expect(size(approval)).toBe(8_256)
+    expect(size(approval)).toBe(6_166)
     const threeOwners = concat([approval, approval, approval])
     expect(simulated(threeOwners)).toBe(
       checkoutEnableSignature(

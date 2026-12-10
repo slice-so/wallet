@@ -375,7 +375,7 @@ describe("what one read of a chain covers", () => {
         "0x04",
         toHex(index + 1, { size: 32 }),
         toHex(index + 1, { size: 32 }),
-        toHex(index + 1, { size: 32 })
+        toHex(index + 1, { size: 36 })
       ])
     }))
     const removed = owners.map((_, index) => ({
@@ -384,7 +384,7 @@ describe("what one read of a chain covers", () => {
         "0x04",
         toHex(index + 0x40, { size: 32 }),
         toHex(index + 0x40, { size: 32 }),
-        toHex(index + 0x40, { size: 32 })
+        toHex(index + 0x40, { size: 36 })
       ]),
       version: 2
     }))
@@ -636,7 +636,7 @@ describe("whether a passkey applies a target to a chain", () => {
     })
     for (const acting of [first, tablet])
       expect(
-        resolveSliceWalletAccountTargetAction({
+        await resolveSliceWalletAccountTargetAction({
           acting: credentialOf(acting),
           creation,
           idOrigin,
@@ -647,7 +647,7 @@ describe("whether a passkey applies a target to a chain", () => {
       ).toEqual({ apply: true, marked: false })
     // A passkey the chain doesn't hold acts nowhere there.
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(watch),
         creation,
         idOrigin,
@@ -685,7 +685,7 @@ describe("whether a passkey applies a target to a chain", () => {
     const row = await rowOf(added)
     const { state } = await stateFor(chainWith(), added)
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(first),
         creation,
         idOrigin,
@@ -701,7 +701,7 @@ describe("whether a passkey applies a target to a chain", () => {
     const chain = chainWith()
     const { state } = await stateFor(chain, added)
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(first),
         creation,
         idOrigin,
@@ -712,7 +712,7 @@ describe("whether a passkey applies a target to a chain", () => {
     // The creation's passkey, under an install a recovery replaced.
     const stale = await rowOf(added, first, `0x${"c1".repeat(32)}`)
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(first),
         creation,
         idOrigin,
@@ -733,7 +733,7 @@ describe("whether a passkey applies a target to a chain", () => {
       await stateFor(chain, added, { passkeys: [credentialOf(phone)] })
     ).state
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(phone),
         creation,
         idOrigin,
@@ -743,7 +743,7 @@ describe("whether a passkey applies a target to a chain", () => {
     ).toEqual({ apply: false, reason: "signer_without_authority" })
     expect(recovered.root.installHash).not.toBe(installHash)
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(phone),
         creation,
         idOrigin,
@@ -836,7 +836,7 @@ describe("whether a passkey applies a target to a chain", () => {
       passkeys: [credentialOf(first), credentialOf(phone)]
     })
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(first),
         creation,
         idOrigin,
@@ -845,7 +845,7 @@ describe("whether a passkey applies a target to a chain", () => {
       })
     ).toEqual({ apply: true, marked: false })
     expect(
-      resolveSliceWalletAccountTargetAction({
+      await resolveSliceWalletAccountTargetAction({
         acting: credentialOf(phone),
         creation,
         idOrigin,
@@ -956,7 +956,7 @@ describe("the removed passkeys the next target lists", () => {
         "0x04",
         toHex(0x300 + index, { size: 32 }),
         toHex(0x300 + index, { size: 32 }),
-        toHex(0x300 + index, { size: 32 })
+        toHex(0x300 + index, { size: 36 })
       ])
     }))
     const removed = passkeys.map((passkey, index) => entry(passkey, index + 1))

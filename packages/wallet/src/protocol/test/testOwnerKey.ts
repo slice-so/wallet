@@ -2,7 +2,7 @@ import { bytesToHex, concat, type Hex, hexToBytes, keccak256 } from "viem"
 import { createSliceWalletLeanSphincsSigner } from "../leanSphincsSigner"
 import type { SliceWalletLeanSphincsSigner } from "../types"
 
-// leanVM's signer: Bun loads the one this package exports, from its sources
+// The leanSPHINCS signer: Bun loads the one this package exports, from its sources
 // or its build alike. A runtime without Bun (a Worker, which compiles no
 // WebAssembly from bytes) hands over its own with `useTestLeanSphincsSigner`
 // before making owners. Read through `globalThis`, so packages without Bun's

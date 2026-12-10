@@ -53,6 +53,7 @@ import {
   kernelValidatorLifecycleAbi,
   splitKernelNonce
 } from "../../protocol/kernel"
+import { sliceWalletLeanSphincsKeyBytes } from "../../protocol/leanSphincs"
 import { getSliceWalletOwnerId } from "../../protocol/ownerKey"
 import type { SliceWalletAccountTargetUserOperation } from "../../protocol/types/accountTarget"
 import {
@@ -578,7 +579,13 @@ const createAccountModel = (account: Address, chainId: number) => {
    * of `hash` is an owner's.
    */
   const ownersApproval = (hash: Hex, approval: Hex) => {
-    if (size(approval) !== 129 || rootRecord === null) return false
+    // A 32-byte signature, then the owner's key: its passkey's, then its
+    // leanSPHINCS key.
+    if (
+      size(approval) !== 32 + 65 + sliceWalletLeanSphincsKeyBytes ||
+      rootRecord === null
+    )
+      return false
     const publicKey = slice(approval, 32)
     const id = getSliceWalletOwnerId(publicKey).toLowerCase()
     return (

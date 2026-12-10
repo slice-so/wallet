@@ -79,7 +79,7 @@ describe("admitting a stop", () => {
     for (const by of [first, second]) {
       const stop = await signStop({ by })
       expect(
-        readSliceWalletRelayStopOperation({ idOrigin, operation: stop })
+        await readSliceWalletRelayStopOperation({ idOrigin, operation: stop })
       ).toEqual({ kind: "stop", request: requestOf() })
     }
   })
@@ -88,7 +88,7 @@ describe("admitting a stop", () => {
     const stop = await signStop({ by: first })
     const other = await signStop({ by: second })
     expect(
-      readSliceWalletRelayStopOperation({
+      await readSliceWalletRelayStopOperation({
         idOrigin,
         operation: { signer: other.signer, userOperation: stop.userOperation }
       })
@@ -99,11 +99,14 @@ describe("admitting a stop", () => {
       origin: "https://evil.example"
     })
     expect(
-      readSliceWalletRelayStopOperation({ idOrigin, operation: elsewhere })
+      await readSliceWalletRelayStopOperation({
+        idOrigin,
+        operation: elsewhere
+      })
     ).toEqual({ refused: "signature_invalid" })
     // A fee, or another request's key under this one's nonce: no stop.
     expect(
-      readSliceWalletRelayStopOperation({
+      await readSliceWalletRelayStopOperation({
         idOrigin,
         operation: {
           ...stop,
@@ -113,7 +116,7 @@ describe("admitting a stop", () => {
     ).toBeNull()
     const another = await signStop({ by: first, request: requestOf(0x77n) })
     expect(
-      readSliceWalletRelayStopOperation({
+      await readSliceWalletRelayStopOperation({
         idOrigin,
         operation: {
           ...stop,
@@ -132,11 +135,17 @@ describe("the account's stored stops", () => {
     const byFirst = await signStop({ by: first })
     const bySecond = await signStop({ by: second, request: requestOf(0x77n) })
     expect(
-      getSliceWalletRelayStoredStops({
-        account,
-        entries: [stopEntryOf(byFirst), stopEntryOf(bySecond), { nothing: 1 }],
-        idOrigin
-      }).map(({ request, signer }) => [
+      (
+        await getSliceWalletRelayStoredStops({
+          account,
+          entries: [
+            stopEntryOf(byFirst),
+            stopEntryOf(bySecond),
+            { nothing: 1 }
+          ],
+          idOrigin
+        })
+      ).map(({ request, signer }) => [
         request.requestKey,
         signer.credentialIdHash
       ])
@@ -146,14 +155,14 @@ describe("the account's stored stops", () => {
     ])
     // Another account's, and one signed elsewhere, are left out.
     expect(
-      getSliceWalletRelayStoredStops({
+      await getSliceWalletRelayStoredStops({
         account: "0x0000000000000000000000000000000000000ACc",
         entries: [stopEntryOf(byFirst)],
         idOrigin
       })
     ).toEqual([])
     expect(
-      getSliceWalletRelayStoredStops({
+      await getSliceWalletRelayStoredStops({
         account,
         entries: [
           stopEntryOf(
@@ -198,5 +207,5 @@ describe("the relayer's plan with stored stops", () => {
         status: "current"
       }
     )
-  })
+  }, 30_000)
 })

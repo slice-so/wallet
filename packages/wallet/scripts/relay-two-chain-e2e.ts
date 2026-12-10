@@ -298,7 +298,7 @@ const relay = async (
   const { chainId, client } = chain
   const admitted: SliceWalletRelayOperation[] = []
   for (const operation of operations) {
-    const parsed = parseSliceWalletRelayOperation({
+    const parsed = await parseSliceWalletRelayOperation({
       account,
       idOrigin,
       operation,
@@ -308,7 +308,7 @@ const relay = async (
     if ("refused" in parsed) return { reason: parsed.refused } as const
     admitted.push(parsed.operation)
   }
-  const copies = getSliceWalletRelayStoredCopies({
+  const copies = await getSliceWalletRelayStoredCopies({
     account,
     chainIds: [chainId],
     entries: copyEntries,

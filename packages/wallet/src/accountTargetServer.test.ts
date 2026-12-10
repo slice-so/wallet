@@ -182,9 +182,9 @@ const row = {
  * What a server that signs nothing checks before it sends the row's stored
  * operation to a chain, from the rows and that chain's state alone.
  */
-const storedOperationServes = (state: SliceWalletAccountState) => {
+const storedOperationServes = async (state: SliceWalletAccountState) => {
   const { proof } = row
-  const decision = resolveSliceWalletAccountTargetAction({
+  const decision = await resolveSliceWalletAccountTargetAction({
     // Nobody signs now: the passkey that acts is the one that signed.
     acting: proof.signer,
     idOrigin,
@@ -245,24 +245,24 @@ describe("bringing a chain to the target from the server entry", () => {
     ).toBe(true)
   })
 
-  test("tells the chains the row's one signed operation serves from those it does not", () => {
+  test("tells the chains the row's one signed operation serves from those it does not", async () => {
     // A chain in the state the change was signed for.
-    expect(storedOperationServes(signedFor)).toBe("serves")
+    expect(await storedOperationServes(signedFor)).toBe("serves")
     // One that never held the tablet needs other calls: the stored ones
     // would revert there, and spend the operation's nonce for nothing.
-    expect(storedOperationServes(stateOf({ owners: [owner] }))).toBe(
+    expect(await storedOperationServes(stateOf({ owners: [owner] }))).toBe(
       "other_calls"
     )
     // One where the copies' key already moved on.
-    expect(storedOperationServes(stateOf({ sequence: 1n }))).toBe(
+    expect(await storedOperationServes(stateOf({ sequence: 1n }))).toBe(
       "another_nonce"
     )
     // One whose root no longer holds the signer, and one already at the
     // target.
-    expect(storedOperationServes(stateOf({ owners: [tablet] }))).toBe(
+    expect(await storedOperationServes(stateOf({ owners: [tablet] }))).toBe(
       "signer_without_authority"
     )
-    expect(storedOperationServes(stateOf({ version: 1n }))).toBe(
+    expect(await storedOperationServes(stateOf({ version: 1n }))).toBe(
       "not_above_version"
     )
   })

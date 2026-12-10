@@ -150,14 +150,14 @@ const canonicalContracts = {
   p256KeyVerifier: {
     address: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb"
   },
-  leanSphincsVerifier: {
-    address: "0x911A26244ad217f5992b6540c8171560f86c878b"
+  leanSphincsAdapter: {
+    address: "0x5599f306ad5897a92309c9673FC55EB94514b39B"
   },
   compositeKeyVerifier: {
     address: "0xDFe90F3f030a9DD289DfdbE4a7431B7b56313E3E"
   },
-  leanSphincsRehearsalVerifier: {
-    address: "0x02aFF1dC682Bc36f6d2BC6A8Af2D69Fe30d03cF3"
+  leanSphincsVerifier: {
+    address: "0x832B6B8966EA0626e5cE798F3F478D6A19b66Bf2"
   }
 } as const
 const deployments = [
@@ -283,10 +283,10 @@ const deployments = [
         "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
-      leanSphincsVerifier: null,
+      leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsRehearsalVerifier: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -422,10 +422,10 @@ const deployments = [
         "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
-      leanSphincsVerifier: null,
+      leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsRehearsalVerifier: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -563,10 +563,10 @@ const deployments = [
         "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
-      leanSphincsVerifier: null,
+      leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsRehearsalVerifier: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -703,10 +703,10 @@ const deployments = [
         "0xb6c91c2d82394769aadff3b42f327223defc48e74b461129dab21c6dc5973fd5",
       p256KeyVerifier:
         "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
-      leanSphincsVerifier: null,
+      leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsRehearsalVerifier: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -870,17 +870,17 @@ const buildContracts = (
       ...canonicalContracts.p256KeyVerifier,
       runtimeCodeHash: runtimeCodeHashes.p256KeyVerifier ?? null
     },
-    leanSphincsVerifier: {
-      ...canonicalContracts.leanSphincsVerifier,
-      runtimeCodeHash: runtimeCodeHashes.leanSphincsVerifier ?? null
+    leanSphincsAdapter: {
+      ...canonicalContracts.leanSphincsAdapter,
+      runtimeCodeHash: runtimeCodeHashes.leanSphincsAdapter ?? null
     },
     compositeKeyVerifier: {
       ...canonicalContracts.compositeKeyVerifier,
       runtimeCodeHash: runtimeCodeHashes.compositeKeyVerifier ?? null
     },
-    leanSphincsRehearsalVerifier: {
-      ...canonicalContracts.leanSphincsRehearsalVerifier,
-      runtimeCodeHash: runtimeCodeHashes.leanSphincsRehearsalVerifier ?? null
+    leanSphincsVerifier: {
+      ...canonicalContracts.leanSphincsVerifier,
+      runtimeCodeHash: runtimeCodeHashes.leanSphincsVerifier ?? null
     }
   }) satisfies SliceWalletContractDeployments
 

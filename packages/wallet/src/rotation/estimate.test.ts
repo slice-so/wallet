@@ -252,27 +252,27 @@ describe("an owner's approval's verification gas", () => {
     expect(isSliceWalletRip7212Available(31337)).toBe(false)
     expect(
       getSliceWalletRootVerificationGas({ chainId: 8453, creation: null })
-    ).toBe(420_000n)
+    ).toBe(390_000n)
     expect(
       getSliceWalletRootVerificationGas({ chainId: 31337, creation: null })
-    ).toBe(635_000n)
+    ).toBe(605_000n)
   })
 
   test("adds the account's creation where it deploys it, and its recovery's install by guardian count", () => {
     expect(
       getSliceWalletRootVerificationGas({ chainId: 8453, creation: [] })
-    ).toBe(820_000n)
+    ).toBe(790_000n)
     expect(
       getSliceWalletRootVerificationGas({
         chainId: 8453,
         creation: installs(1)
       })
-    ).toBe(1_520_000n)
+    ).toBe(1_490_000n)
     expect(
       getSliceWalletRootVerificationGas({
         chainId: 8453,
         creation: installs(3)
       })
-    ).toBe(1_580_000n)
+    ).toBe(1_550_000n)
   })
 })

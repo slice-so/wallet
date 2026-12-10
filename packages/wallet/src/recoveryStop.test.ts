@@ -371,17 +371,19 @@ describe("verifying a stop", () => {
   ) => verifySliceWalletRecoveryStop({ idOrigin, stop })
 
   test("takes each owner's own signature under the install hash it names", async () => {
-    expect(verify(firstStop)).toBe(true)
-    expect(verify(addedStop)).toBe(true)
+    expect(await verify(firstStop)).toBe(true)
+    expect(await verify(addedStop)).toBe(true)
     // After a recovery the same owner signs under the recovery's install.
     expect(
-      verify(await signStop({ by: first, installHash: recoveredInstallHash }))
+      await verify(
+        await signStop({ by: first, installHash: recoveredInstallHash })
+      )
     ).toBe(true)
   })
 
   test("refuses the signature of another passkey, at another origin, or under another install hash", async () => {
     expect(
-      verify({
+      await verify({
         signer: firstStop.signer,
         userOperation: {
           ...firstStop.userOperation,
@@ -391,23 +393,25 @@ describe("verifying a stop", () => {
     ).toBe(false)
     // The key the entry names is the one that must have signed.
     expect(
-      verify({
+      await verify({
         signer: { ...firstStop.signer, publicKey: added.publicKey },
         userOperation: firstStop.userOperation
       })
     ).toBe(false)
     expect(
-      verify(await signStop({ by: first, origin: "https://id.example.com" }))
+      await verify(
+        await signStop({ by: first, origin: "https://id.example.com" })
+      )
     ).toBe(false)
     // Signed under the creation's install, named under the recovery's.
     expect(
-      verify({
+      await verify({
         signer: { ...firstStop.signer, installHash: recoveredInstallHash },
         userOperation: firstStop.userOperation
       })
     ).toBe(false)
     expect(
-      verify({
+      await verify({
         signer: firstStop.signer,
         userOperation: { ...firstStop.userOperation, signature: "0x" }
       })
@@ -421,13 +425,13 @@ describe("verifying a stop", () => {
       laterStop.userOperation.signature
     ])
       expect(
-        verify({
+        await verify({
           signer: firstStop.signer,
           userOperation: { ...firstStop.userOperation, signature }
         })
       ).toBe(false)
     expect(
-      verify({
+      await verify({
         signer: firstStop.signer,
         userOperation: { ...firstStop.userOperation, maxFeePerGas: 1n }
       })
@@ -448,7 +452,7 @@ describe("verifying a stop", () => {
       })
     }
     expect(
-      verifySliceWalletSignedOperation({
+      await verifySliceWalletSignedOperation({
         idOrigin,
         operation: {
           chainId: null,
@@ -457,9 +461,9 @@ describe("verifying a stop", () => {
         }
       })
     ).toBe(true)
-    expect(verify({ signer: firstStop.signer, userOperation: signed })).toBe(
-      false
-    )
+    expect(
+      await verify({ signer: firstStop.signer, userOperation: signed })
+    ).toBe(false)
   })
 })
 

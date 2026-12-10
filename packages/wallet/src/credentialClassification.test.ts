@@ -49,7 +49,7 @@ const credential = (
   credentialIdHash: `0x${"22".repeat(32)}`,
   factoryVersion: sliceWalletCurrentDeploymentProfileId,
   // An owner's key: a passkey's, then a leanSPHINCS key.
-  publicKey: `0x04${"00".repeat(31)}01${"00".repeat(31)}02${"44".repeat(32)}`,
+  publicKey: `0x04${"00".repeat(31)}01${"00".repeat(31)}02${"44".repeat(36)}`,
   recoveryGuardians: null,
   recoveryPermissionId: null,
   registrationKind
@@ -57,7 +57,7 @@ const credential = (
 
 const ownOwner = getSliceWalletOwnerId(credential("initial").publicKey)
 const otherOwner = getSliceWalletOwnerId(
-  `0x04${"00".repeat(31)}03${"00".repeat(31)}04${"55".repeat(32)}`
+  `0x04${"00".repeat(31)}03${"00".repeat(31)}04${"55".repeat(36)}`
 )
 
 /** The owners a chain's root holds, by owner id. */
@@ -178,7 +178,7 @@ describe("passkey classification follows the owners a chain holds", () => {
   test("reads a passkey whose key an account change moved under its key on the account", async () => {
     const moved: SliceWalletRegistryCredential = {
       ...credential("initial"),
-      ownerKey: `0x04${"00".repeat(31)}05${"00".repeat(31)}06${"66".repeat(32)}`
+      ownerKey: `0x04${"00".repeat(31)}05${"00".repeat(31)}06${"66".repeat(36)}`
     }
     const movedOwner = getSliceWalletOwnerId(moved.ownerKey as Hex)
     for (const [root, status] of [

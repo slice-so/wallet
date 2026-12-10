@@ -21,9 +21,9 @@ const fixedPayload = {
   chainId: 8453,
   credentialIdHash: `0x${"22".repeat(32)}`,
   // An owner's key: a passkey's, then a leanSPHINCS key.
-  credentialPublicKey: `0x04${"33".repeat(64)}${"44".repeat(32)}`,
+  credentialPublicKey: `0x04${"33".repeat(64)}${"44".repeat(36)}`,
   // r1's leanSPHINCS verifier.
-  leanSphincsVerifier: "0x911A26244ad217f5992b6540c8171560f86c878b",
+  leanSphincsVerifier: "0x5599f306ad5897a92309c9673FC55EB94514b39B",
   recoveryGuardians: {
     guardians: [
       { address: "0x5555555555555555555555555555555555555555", weight: 1 }
@@ -41,7 +41,7 @@ const fixedPayload = {
 // weight 1, then one zero byte), its SHA-256 checksum under "SLW", in
 // Crockford base32.
 const fixedCode =
-  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00P8H-M9H49B-91FXCS-5DJM1J-0Q2NGF-GV47HF-FYJ3SZ-0C59VM-M9VZDY-99T33D-XNCC9Y-7T883Y-RMTHN9-A0PW0S-R5A96T-320GG3-PPZE8H-M9H49B-91FXCS-5DJM1J-0Q2NGF-GV47HD-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248000-000G2N-ANANAN-ANANAN-ANANAN-ANANAN-ANANAN-A00006-KRBE3D"
+  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00NAS-KWR6NN-C9FA93-174PEF-Y5BTWM-A55KKF-FYJ3SZ-0C59VM-M9VZDY-99T33D-XNCC9Y-7T883Y-RMTHN9-A0PW0S-R5A96T-320GG3-PPZDAS-KWR6NN-C9FA93-174PEF-Y5BTWM-A55KKD-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H2000-00040N-ANANAN-ANANAN-ANANAN-ANANAN-ANANAN-AG0001-01TPGZ-8E"
 // Version 4's body, the same bytes, which held r1's unsalted owner key
 // alone.
 const versionFourCode =
@@ -89,7 +89,7 @@ describe("Slice wallet recovery codes", () => {
     const recovery = await buildRecoveryPermissionInitConfig({
       chainId: fixedPayload.chainId,
       recoveryGuardians: createSliceWalletRecoveryKeyGuardians({
-        leanSphincs: `0x${"55".repeat(32)}`
+        leanSphincs: `0x${"55".repeat(36)}`
       })
     })
     for (const initConfig of [[], recovery.initConfig]) {
@@ -116,7 +116,7 @@ describe("Slice wallet recovery codes", () => {
       keys: Array.from({ length: 16 }, (_, index) => ({
         address: `0x${(index + 1).toString(16).padStart(40, "0")}` as const,
         kind: "recovery-code" as const,
-        leanSphincs: `0x${(index + 1).toString(16).padStart(64, "0")}` as const
+        leanSphincs: `0x${(index + 1).toString(16).padStart(72, "0")}` as const
       })),
       threshold: 8
     })
@@ -210,30 +210,28 @@ describe("Slice wallet recovery codes", () => {
   })
 
   it("carries an owner's key whole, its verifiers and salt among it", () => {
-    const rehearsal = getSliceWalletOwnerVerifiers(
-      "slice-kernel-v4-ep09-rehearsal"
-    )
+    const verifiers = getSliceWalletOwnerVerifiers("slice-kernel-v4-ep09-r1")
     for (const salt of ["0x", `0x${"ab".repeat(32)}`] as const) {
       const credentialPublicKey = encodeSliceWalletOwnerKey({
-        leanSphincs: `0x${"44".repeat(32)}`,
+        leanSphincs: `0x${"44".repeat(36)}`,
         passkey: `0x04${"33".repeat(64)}`,
         salt,
-        verifiers: rehearsal
+        verifiers
       })
       const payload = {
         ...fixedPayload,
         credentialPublicKey,
-        leanSphincsVerifier: rehearsal.leanSphincs
+        leanSphincsVerifier: verifiers.leanSphincs
       }
       const parsed = parseSliceWalletRecoveryCode(
         encodeSliceWalletRecoveryCode(payload)
       )
       expect(parsed).toEqual(payload)
       expect(readSliceWalletOwnerKey(parsed.credentialPublicKey)).toEqual({
-        leanSphincs: `0x${"44".repeat(32)}`,
+        leanSphincs: `0x${"44".repeat(36)}`,
         passkey: `0x04${"33".repeat(64)}`,
         salt,
-        verifiers: rehearsal
+        verifiers
       })
     }
     // A verifier Slice knows no leanSPHINCS verifier at.
@@ -261,12 +259,12 @@ describe("Slice wallet recovery codes", () => {
     const codeKey = {
       address: "0x6666666666666666666666666666666666666666",
       kind: "recovery-code",
-      leanSphincs: `0x${"77".repeat(32)}`
+      leanSphincs: `0x${"77".repeat(36)}`
     } as const
     const others = [
       {
         kind: "passkey",
-        publicKey: `0x04${"88".repeat(64)}${"99".repeat(32)}`
+        publicKey: `0x04${"88".repeat(64)}${"99".repeat(36)}`
       },
       { address: "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa", kind: "wallet" },
       { address: "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB", kind: "wallet" }

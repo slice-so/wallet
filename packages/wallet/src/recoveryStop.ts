@@ -28,7 +28,9 @@ import {
   parseKernelReplayablePermissionNonce,
   splitKernelNonce
 } from "./protocol/kernel"
+import { SliceWalletLeanSphincsLoadError } from "./protocol/leanSphincsLoader"
 import { sliceWalletChainRotationNonceKey } from "./protocol/rotationNonce"
+import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
 import {
   buildRecoveryRequestBurnCalls,
   getSliceWalletRecoveryNonceKey
@@ -423,11 +425,13 @@ export const parseSliceWalletRecoveryStop = (
  * signature names no credential, so a reader that knows the signer by its
  * `credentialIdHash` compares the key it holds for it.
  */
-export const verifySliceWalletRecoveryStop = ({
+export const verifySliceWalletRecoveryStop = async ({
   idOrigin,
+  leanSphincs,
   stop
 }: {
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   stop: Pick<SliceWalletRecoveryStop, "signer" | "userOperation">
 }) => {
   try {
@@ -437,15 +441,17 @@ export const verifySliceWalletRecoveryStop = ({
       userOperation: stop.userOperation
     })
     const checked = parseSliceWalletRecoveryStop({ signer, userOperation })
-    return verifySliceWalletSignedOperation({
+    return await verifySliceWalletSignedOperation({
       idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       operation: {
         chainId: null,
         signer: checked.signer,
         userOperation: checked.userOperation
       }
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // An operation that is no stop proves nothing.
     return false
   }
@@ -557,25 +563,29 @@ export const parseSliceWalletRecoveryStopEvidence = (
  * signature names no credential, so a reader that knows the signer by its
  * `credentialIdHash` compares the key it holds for it.
  */
-export const verifySliceWalletRecoveryStopEvidence = ({
+export const verifySliceWalletRecoveryStopEvidence = async ({
   evidence,
-  idOrigin
+  idOrigin,
+  leanSphincs
 }: {
   evidence: Pick<
     SliceWalletRecoveryStopEvidence,
     "chainId" | "signer" | "userOperation"
   >
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
 }) => {
   try {
     const checked = parseSliceWalletRecoveryStopEvidence(
       serializeSliceWalletAccountTargetProof(evidence)
     )
-    return verifySliceWalletSignedOperation({
+    return await verifySliceWalletSignedOperation({
       idOrigin,
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
       operation: checked
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // An operation that is no evidence proves nothing.
     return false
   }
@@ -666,21 +676,33 @@ export const hashSliceWalletRecoveryStopEntry = (
  * The entry is read again first, so anything that is neither form answers
  * false. It says nothing of any chain, nor whose passkey the signer is.
  */
-export const verifySliceWalletRecoveryStopEntry = ({
+export const verifySliceWalletRecoveryStopEntry = async ({
   entry,
-  idOrigin
+  idOrigin,
+  leanSphincs
 }: {
   entry: Parameters<typeof serializeSliceWalletRecoveryStopEntry>[0]
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
 }) => {
   try {
     const checked = parseSliceWalletRecoveryStopEntry(
       serializeSliceWalletRecoveryStopEntry(entry)
     )
+    const options = leanSphincs === undefined ? {} : { leanSphincs }
     return checked.form === "stop"
-      ? verifySliceWalletRecoveryStop({ idOrigin, stop: checked })
-      : verifySliceWalletRecoveryStopEvidence({ evidence: checked, idOrigin })
-  } catch {
+      ? await verifySliceWalletRecoveryStop({
+          idOrigin,
+          ...options,
+          stop: checked
+        })
+      : await verifySliceWalletRecoveryStopEvidence({
+          evidence: checked,
+          idOrigin,
+          ...options
+        })
+  } catch (error) {
+    if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     // What is no entry proves nothing.
     return false
   }

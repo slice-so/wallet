@@ -6,10 +6,11 @@ import {
 import type { SliceWalletLeanSphincsSigner } from "./types/leanSphincs"
 
 /*
- * leanSPHINCS signing with leanVM's own signer (`lean-sphincs/signer.wasm`,
- * unmodified), and the key a passkey's secret gives. Each verifier names its
- * signer and the label its seeds are derived under
- * (`SliceWalletLeanSphincsProfile`): a key signs with its own verifier's.
+ * leanSPHINCS signing with Symbolic Software's `leansphincs-rs`
+ * (`lean-sphincs/signer.wasm`, unmodified), and the key a passkey's secret
+ * gives. Each verifier names its signer and the label its seeds are derived
+ * under (`SliceWalletLeanSphincsProfile`): a key signs with its own
+ * verifier's.
  * Each owner's leanSPHINCS key comes from its passkey's PRF output, asked
  * for with the input its key names (`getSliceWalletOwnerPrfInput`), the
  * same on every device: it is derived when it signs, and never stored.
@@ -118,7 +119,7 @@ type SignerExports = {
   buffer_len: () => number
   clear: () => void
   ls_keygen: () => void
-  ls_sign: () => void
+  ls_sign: () => number
   ls_verify: () => number
   memory: WebAssembly.Memory
 }
@@ -128,15 +129,16 @@ const messageAt = 32
 const publicKeyAt = 64
 
 /**
- * leanVM's signer for the leanSPHINCS verifier at `verifier` (the current
+ * The signer for the leanSPHINCS verifier at `verifier` (the current
  * deployment's by default), from that verifier's WebAssembly (`signerWasm`):
  * its bytes, or the module already compiled, as Cloudflare Workers require
  * (they compile no WebAssembly at run time). Its buffer must hold the
  * verifier's key and signature. Each call takes a seed, uses it and zeroes
  * the signer's buffer, where the seed was written. A signature is checked
  * under the key it must verify under before it is answered, so a seed that
- * gives another key signs nothing. It throws for a verifier Slice doesn't
- * know, and for WebAssembly whose buffer isn't the verifier's variant's.
+ * gives another key signs nothing. It checks signatures too, as the
+ * verifier does. It throws for a verifier Slice doesn't know, and for
+ * WebAssembly whose buffer isn't the verifier's variant's.
  */
 export const createSliceWalletLeanSphincsSigner = async (
   wasm: ArrayBuffer | Uint8Array<ArrayBuffer> | WebAssembly.Module,
@@ -186,11 +188,37 @@ export const createSliceWalletLeanSphincsSigner = async (
             `A leanSPHINCS message is 32 bytes, and its key ${keyBytes}.`
           )
         memory().set(message, messageAt)
-        signer.ls_sign()
+        if (signer.ls_sign() !== 1)
+          throw new Error("The leanSPHINCS signer found no signature.")
         memory().set(publicKey, publicKeyAt)
         if (signer.ls_verify() !== 1)
           throw new Error("The leanSPHINCS signature isn't the owner's.")
         return memory().slice(signatureAt, signatureAt + signatureBytes)
-      })
+      }),
+    /**
+     * Whether `signature` is `publicKey`'s signature of a 32-byte `message`.
+     * Any other size is false.
+     */
+    verify: ({
+      message,
+      publicKey,
+      signature
+    }: {
+      message: Uint8Array
+      publicKey: Uint8Array
+      signature: Uint8Array
+    }) => {
+      if (
+        message.length !== 32 ||
+        publicKey.length !== keyBytes ||
+        signature.length !== signatureBytes
+      )
+        return false
+      const buffer = memory()
+      buffer.set(message, messageAt)
+      buffer.set(publicKey, publicKeyAt)
+      buffer.set(signature, signatureAt)
+      return signer.ls_verify() === 1
+    }
   }
 }

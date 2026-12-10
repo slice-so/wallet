@@ -36,6 +36,7 @@ import {
   sliceWalletChainRotationNonceKey,
   sliceWalletReplayableRotationNonceKey
 } from "../protocol/rotationNonce"
+import type { SliceWalletLeanSphincsOptions } from "../protocol/types/leanSphincs"
 import { assertSliceWalletAccountCreation } from "../rotation/creation"
 import type { SliceWalletRelayOperationRequest } from "../types/relay"
 
@@ -150,23 +151,26 @@ export const storedTargetOf = (
  * `target_missing`. Null for an operation that is no copy: it is not this
  * kind.
  */
-export const readSliceWalletRelayCopyOperation = ({
+export const readSliceWalletRelayCopyOperation = async ({
   account,
   chainIds,
   idOrigin,
+  leanSphincs,
   operation: { signer, userOperation },
   row
 }: {
   account: Address
   chainIds: readonly number[]
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   operation: Pick<SliceWalletRelayOperationRequest, "signer" | "userOperation">
   /** The account's stored target and its proof, or null for none. */
   row: SliceWalletAccountTargetRow | null
-}):
+}): Promise<
   | { kind: "copy"; version: number }
   | { refused: "signature_invalid" | "target_mismatch" | "target_missing" }
-  | null => {
+  | null
+> => {
   if (!isSliceWalletRelayCopyNonce(userOperation.nonce)) return null
   const calls = policedCallsOf(userOperation.callData)
   const markers = readSliceWalletAccountTargetMarkers({
@@ -200,10 +204,11 @@ export const readSliceWalletRelayCopyOperation = ({
     (markers.version === stored.version && markers.targetKey !== stored.key)
   )
     return { refused: "target_mismatch" }
-  return verifySliceWalletSignedOperation({
+  return (await verifySliceWalletSignedOperation({
     idOrigin,
+    ...(leanSphincs === undefined ? {} : { leanSphincs }),
     operation: { chainId: null, signer, userOperation }
-  })
+  }))
     ? { kind: "copy", version: markers.version }
     : { refused: "signature_invalid" }
 }
@@ -262,22 +267,25 @@ const deploysOnlyTheAccount = ({
  * What its calls do beyond that is the account's to pay for. Null for an
  * operation that is no change: it is not this kind.
  */
-export const readSliceWalletRelayChangeOperation = ({
+export const readSliceWalletRelayChangeOperation = async ({
   account,
   chainId,
   idOrigin,
+  leanSphincs,
   operation: { signer, userOperation },
   row
 }: {
   account: Address
   chainId: number
   idOrigin: string
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   operation: Pick<SliceWalletRelayOperationRequest, "signer" | "userOperation">
   row: SliceWalletAccountTargetRow | null
-}):
+}): Promise<
   | { kind: "change" }
   | { refused: "signature_invalid" | "target_mismatch" | "target_missing" }
-  | null => {
+  | null
+> => {
   if (!isSliceWalletRelayChangeNonce(userOperation.nonce)) return null
   const calls = policedCallsOf(userOperation.callData)
   if (
@@ -305,10 +313,11 @@ export const readSliceWalletRelayChangeOperation = ({
     if (markers.version !== stored.version || markers.targetKey !== stored.key)
       return { refused: "target_mismatch" }
   }
-  return verifySliceWalletSignedOperation({
+  return (await verifySliceWalletSignedOperation({
     idOrigin,
+    ...(leanSphincs === undefined ? {} : { leanSphincs }),
     operation: { chainId, signer, userOperation }
-  })
+  }))
     ? { kind: "change" }
     : { refused: "signature_invalid" }
 }

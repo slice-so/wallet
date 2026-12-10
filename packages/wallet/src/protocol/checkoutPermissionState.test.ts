@@ -31,7 +31,7 @@ import type { SliceKernelClient } from "./types/kernel"
 const account = "0x0000000000000000000000000000000000000001"
 const coSigner = "0x0000000000000000000000000000000000000003"
 // A co-signed key's leanSPHINCS signer: its verifier, then its key.
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(32)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
 const policy = createSliceCheckoutPolicyDescriptor({
   account,
   chainId: 8453,
@@ -228,7 +228,7 @@ describe("a checkout key's state", () => {
 
   it("reads several keys of one account in one code read and one multicall", async () => {
     const managementPublicKey = encodeSliceWalletSessionSigner(
-      `0x${"33".repeat(32)}`
+      `0x${"33".repeat(36)}`
     )
     const managementSignerId = getSliceWalletSignerId(managementPublicKey)
     const managementPolicy = createSliceStoreManagementPolicyDescriptor({

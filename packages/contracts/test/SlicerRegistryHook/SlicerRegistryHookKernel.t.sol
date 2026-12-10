@@ -15,7 +15,7 @@ import {
     CallType
 } from "../../src/policies/ScopedCallPolicy.sol";
 import {CosignedSessionSigner} from "../../src/signers/CosignedSessionSigner.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {LeanSphincsTestSigner} from "../utils/LeanSphincsTestSigner.sol";
 import {Erc7562Trace} from "../utils/Erc7562Trace.sol";
 import {CallRecorder, IKernelV4Account} from "../utils/KernelV4Harness.sol";
@@ -110,7 +110,7 @@ contract SlicerRegistryHookKernelTest is WeightedOwnersFixture {
         hook = new SlicerRegistryHook();
         calls = new ScopedCallPolicy();
         cosigned = new CosignedSessionSigner();
-        leanVerifier = address(new LeanSphincsVerifier());
+        leanVerifier = address(new LeanSphincsAdapter());
         sessionKey = _leanSphincsKey(SESSION);
         otherSessionKey = _leanSphincsKey(OTHER_SESSION);
         recorder = new CallRecorder();

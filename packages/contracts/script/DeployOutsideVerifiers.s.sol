@@ -14,7 +14,7 @@ abstract contract OutsideVerifierDeployment is Script {
         while (vm.keyExistsJson(manifest, string.concat(".contracts[", vm.toString(count), "]"))) count++;
     }
 
-    /// @dev Whether entry `index` stands in for another verifier on development chains alone.
+    /// @dev Whether entry `index` is deployed on development chains alone.
     function _isDevelopmentOnly(string memory manifest, uint256 index) internal pure returns (bool) {
         return vm.parseJsonBool(manifest, string.concat(".contracts[", vm.toString(index), "].development_only"));
     }
@@ -43,7 +43,7 @@ abstract contract OutsideVerifierDeployment is Script {
 }
 
 /// @notice Deploys every outside verifier meant for public chains, and on a development chain (31337: the local chain
-///         and the staging fork, which `seed:wallet` runs it on) the development-only stand-ins too.
+///         and the staging fork, which `seed:wallet` runs it on) the development-only ones too.
 contract DeployOutsideVerifiersScript is OutsideVerifierDeployment {
     uint256 private constant DEVELOPMENT_CHAIN_ID = 31337;
 

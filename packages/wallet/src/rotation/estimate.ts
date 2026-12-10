@@ -62,7 +62,7 @@ export const sliceWalletAccountChangeGas = {
      * An owner's leanSPHINCS signature, besides its passkey's: the check by
      * the current deployment's verifier (`sliceWalletLeanSphincsProfile`),
      * and 110,000 for copying the signature twice and a margin (about
-     * 140,000 measured in all with LeanSphincsVerifier).
+     * 93,000 measured for the check through LeanSphincsAdapter).
      */
     leanSphincs: 110_000n + sliceWalletLeanSphincsProfile.verificationGas,
     perProofLevel: 2_000n,

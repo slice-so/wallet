@@ -57,7 +57,7 @@ export const deriveSliceWalletRecoveryLeanSphincsSeed = async (
  * A recovery code's guardian, ready to sign: its leanSPHINCS key, an
  * ERC-7913 signer under the code's leanSPHINCS verifier (`verifier`, the
  * current deployment's by default; `encodeSliceWalletSessionSigner`),
- * signed with leanVM's signer for it (`leanSphincs`). Its id is
+ * signed with the leanSPHINCS signer for it (`leanSphincs`). Its id is
  * `getSliceWalletRecoveryGuardianId` of
  * `{ kind: "recovery-code", leanSphincs: leanSphincsKey, verifier }`. It
  * never pays: the host's payer sends every transaction. The secret stays in

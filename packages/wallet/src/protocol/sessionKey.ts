@@ -16,9 +16,9 @@ import { kernelDummyEcdsaSignature } from "./kernel/constants"
 import {
   getSliceWalletLeanSphincsProfile,
   requireSliceWalletLeanSphincsProfile,
-  sliceWalletLeanSphincsVerifiers,
-  verifySliceWalletLeanSphincs
+  sliceWalletLeanSphincsVerifiers
 } from "./leanSphincs"
+import { verifySliceWalletLeanSphincs } from "./leanSphincsLoader"
 import { leanSphincs } from "./leanSphincsUtils"
 import { getSliceWalletSignerId, sliceWalletOwnerVerifiers } from "./ownerKey"
 import type { SliceWalletAppPermissionJsonValue } from "./types/appPermission"
@@ -184,15 +184,18 @@ export const signSliceWalletSessionKey = async ({
 
 /**
  * Whether `signature` is the signer's leanSPHINCS signature of the 32-byte
- * `hash`, under the verifier the signer names. A verifier Slice doesn't
+ * `hash`, under the verifier the signer names, checked by its signer
+ * (`leanSphincs.wasm` where given, as Workers need). A verifier Slice doesn't
  * know, or anything malformed, is false.
  */
-export const verifySliceWalletSessionSignature = ({
+export const verifySliceWalletSessionSignature = async ({
   hash,
+  leanSphincs: options,
   signature,
   signer
 }: {
   hash: Hex
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   signature: Hex
   signer: Hex
 }) => {
@@ -203,6 +206,7 @@ export const verifySliceWalletSessionSignature = ({
     return false
   }
   return verifySliceWalletLeanSphincs({
+    ...(options === undefined ? {} : { leanSphincs: options }),
     message: hash,
     publicKey: key.publicKey,
     signature,
@@ -215,10 +219,12 @@ export const verifySliceWalletSessionSignature = ({
  * `message` (text is UTF-8), as `leanSphincs.sign` makes it.
  */
 export const verifySliceWalletSessionKeyProof = async ({
+  leanSphincs: options,
   message,
   publicKey,
   signature
 }: {
+  leanSphincs?: Pick<SliceWalletLeanSphincsOptions, "wasm">
   message: Uint8Array | string
   publicKey: Hex
   signature: Hex
@@ -228,6 +234,7 @@ export const verifySliceWalletSessionKeyProof = async ({
     hash: keccak256(
       typeof message === "string" ? stringToBytes(message) : message
     ),
+    ...(options === undefined ? {} : { leanSphincs: options }),
     signature,
     signer: publicKey
   })
@@ -310,8 +317,8 @@ export const getSliceWalletCosignedSessionStubSignature = (
 /**
  * The verification gas a co-signed key's check takes beyond what an estimate
  * with its stub shows, since the stub never reaches the verifier: the check
- * by `verifier`, then 30,000 for the rest, 19,028 measured with
- * LeanSphincsVerifier (`CosignedSessionSigner.t.sol`: 156,058 in all) for
+ * by `verifier`, then 30,000 for the rest, 18,433 measured with
+ * LeanSphincsAdapter (`CosignedSessionSigner.t.sol`: 107,313 in all) for
  * Slice's co-signature and the signer's own reads, and a margin.
  */
 export const getSliceWalletCosignedSessionVerificationGas = (

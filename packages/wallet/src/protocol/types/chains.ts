@@ -48,13 +48,13 @@ export type SliceWalletContractDeployments = {
     readonly version: "0.9"
   }
   readonly kernelFactory: SliceWalletContractDeployment
-  /** The leanSPHINCS verifier owners sign under, LeanSphincsVerifier. */
-  readonly leanSphincsVerifier: SliceWalletContractDeployment
+  /** The leanSPHINCS verifier owners sign under, LeanSphincsAdapter. */
+  readonly leanSphincsAdapter: SliceWalletContractDeployment
   /**
-   * The testnet leanSPHINCS verifier again, deployed from bytecode on
-   * development chains alone, where it stands in for the Foundation's.
+   * The leanSPHINCS verifier LeanSphincsAdapter calls (`ethereum/lean-sphincs`),
+   * deployed from its bytecode, on development chains alone until its audit.
    */
-  readonly leanSphincsRehearsalVerifier: SliceWalletContractDeployment
+  readonly leanSphincsVerifier: SliceWalletContractDeployment
   readonly kernelImmutableEcdsa: SliceWalletContractDeployment
   readonly kernelImplementation: SliceWalletContractDeployment & {
     readonly version: "0.4.0"

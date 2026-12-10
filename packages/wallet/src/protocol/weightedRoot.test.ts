@@ -11,14 +11,13 @@ import {
   pad,
   sha256,
   slice,
-  toHex,
-  zeroHash
+  toHex
 } from "viem"
 import {
   encodeSliceWalletCompositeKey,
   getSliceWalletCompositeKeyDigest
 } from "./compositeKey"
-import { verifySliceWalletLeanSphincs } from "./leanSphincs"
+import { verifySliceWalletLeanSphincs } from "./leanSphincsLoader"
 import {
   getSliceWalletOwnerCompositeKey,
   sliceWalletOwnerVerifiers
@@ -161,7 +160,7 @@ const compositeKeyOf = (publicKey: Hex) =>
     "0x0054",
     sliceWalletOwnerVerifiers.passkey,
     slice(publicKey, 1, 65),
-    "0x0034",
+    "0x0038",
     sliceWalletOwnerVerifiers.leanSphincs,
     slice(publicKey, 65)
   ]).toLowerCase() as Hex
@@ -289,7 +288,7 @@ const verifyAsP256KeyVerifier = async (key: Hex, signature: Hex, hash: Hex) => {
  * approval of the root's `hash`: kind 1, its signer CompositeKeyVerifier
  * then the owner's composite key, and its signature, for each member that
  * signs, `index ‖ length ‖ signature`; the passkey's checked as
- * P256KeyVerifier does and the leanSPHINCS key's as LeanSphincsVerifier
+ * P256KeyVerifier does and the leanSPHINCS key's as LeanSphincsAdapter
  * does, both of the key's digest of `hash`.
  */
 const verifyAsTheVerifiers = async (
@@ -326,11 +325,11 @@ const verifyAsTheVerifiers = async (
       bytesToHex(signature.slice(3, passkeyEnd)),
       digest
     )) &&
-    verifySliceWalletLeanSphincs({
+    (await verifySliceWalletLeanSphincs({
       message: digest,
       publicKey: slice(publicKey, 65),
       signature: bytesToHex(signature.slice(passkeyEnd + 3))
-    })
+    }))
   )
 }
 
@@ -342,7 +341,7 @@ describe("the weighted root", () => {
         "0x04",
         pad(toHex(x), { size: 32 }),
         pad(toHex(y), { size: 32 }),
-        pad(toHex(x * y), { size: 32 })
+        pad(toHex(x * y), { size: 36 })
       ])
     const first = key(3, 4)
     const second = key(5, 6)
@@ -559,11 +558,11 @@ describe("the weighted root", () => {
         idOrigin: input.idOrigin ?? "https://id.slice.so",
         publicKey: input.key ?? publicKey
       })
-    expect(verifies({})).toBe(true)
-    expect(verifies({ hash: keccak256(toHex("another")) })).toBe(false)
-    expect(verifies({ idOrigin: "https://evil.example" })).toBe(false)
+    expect(await verifies({})).toBe(true)
+    expect(await verifies({ hash: keccak256(toHex("another")) })).toBe(false)
+    expect(await verifies({ idOrigin: "https://evil.example" })).toBe(false)
     expect(
-      verifies({ key: testOwnerKey(slice(publicKey, 0, 65), "another") })
+      await verifies({ key: testOwnerKey(slice(publicKey, 0, 65), "another") })
     ).toBe(false)
     expect(() =>
       decodeSliceWalletRootApproval(concat([approval, "0x00"]))
@@ -589,7 +588,7 @@ describe("the weighted root", () => {
   // leanSPHINCS pending
   test("an owner's key with a zero leanSPHINCS half is its passkey alone, which approves without a leanSPHINCS signature", async () => {
     const { keyPair, passkey, publicKey: full } = await generatePasskey()
-    const publicKey = concat([passkey, zeroHash])
+    const publicKey = concat([passkey, pad("0x00", { size: 36 })])
     expect(getSliceWalletOwnerCompositeKey(publicKey)).toBe(
       encodeSliceWalletCompositeKey({
         members: [
@@ -619,10 +618,10 @@ describe("the weighted root", () => {
         idOrigin: "https://id.slice.so",
         publicKey: input.key ?? publicKey
       })
-    expect(verifies({})).toBe(true)
-    expect(verifies({ hash: keccak256(toHex("another")) })).toBe(false)
+    expect(await verifies({})).toBe(true)
+    expect(await verifies({ hash: keccak256(toHex("another")) })).toBe(false)
     // It is no approval of the same passkey's key with its leanSPHINCS key.
-    expect(verifies({ key: full })).toBe(false)
+    expect(await verifies({ key: full })).toBe(false)
   })
 
   test("checks a P-256 key's own passkey approval as P256KeyVerifier does", async () => {

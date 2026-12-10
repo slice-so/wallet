@@ -1,19 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import {
-  type Address,
-  bytesToHex,
-  getAddress,
-  type Hex,
-  hexToBytes
-} from "viem"
-import {
-  resolveSliceWalletDeploymentProfile,
-  sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-} from "./kernel/deploymentProfiles"
-import {
-  sliceWalletLeanSphincsCurrentVerifier,
-  verifySliceWalletLeanSphincs
-} from "./leanSphincs"
+import { bytesToHex, type Hex, hexToBytes } from "viem"
+import { verifySliceWalletLeanSphincs } from "./leanSphincsLoader"
 import {
   createSliceWalletLeanSphincsSigner,
   deriveSliceWalletLeanSphincsSeed,
@@ -28,18 +15,16 @@ const vectors = (await Bun.file(
     "../../../contracts/wallet/test/fixtures/leanSphincs.json",
     import.meta.url
   )
-).json()) as {
-  signer: { message: Hex; publicKey: Hex; seed: Hex; signature: Hex }
-}
+).json()) as { message: Hex; publicKey: Hex; seed: Hex; signature: Hex }
 const signer = await createSliceWalletLeanSphincsSigner(
   await Bun.file(
     new URL("../../lean-sphincs/signer.wasm", import.meta.url)
   ).arrayBuffer()
 )
 
-describe("leanVM's leanSPHINCS signer", () => {
-  test("gives EthLib's key and signature for EthLib's seed", () => {
-    const { message, publicKey, seed, signature } = vectors.signer
+describe("leansphincs-rs's leanSPHINCS signer", () => {
+  test("gives the specification's key and signature for its seed", () => {
+    const { message, publicKey, seed, signature } = vectors
     expect(bytesToHex(signer.publicKey(hexToBytes(seed)))).toBe(publicKey)
     expect(
       bytesToHex(
@@ -52,20 +37,20 @@ describe("leanVM's leanSPHINCS signer", () => {
     ).toBe(signature)
   })
 
-  test("signs what the verifier accepts, and nothing under another key", () => {
+  test("signs what the verifier accepts, and nothing under another key", async () => {
     const seed = new Uint8Array(32).fill(7)
     const publicKey = signer.publicKey(seed)
     const message = new Uint8Array(32).fill(9)
     const signature = bytesToHex(signer.sign({ message, publicKey, seed }))
     expect(
-      verifySliceWalletLeanSphincs({
+      await verifySliceWalletLeanSphincs({
         message: bytesToHex(message),
         publicKey: bytesToHex(publicKey),
         signature
       })
     ).toBe(true)
     expect(() =>
-      signer.sign({ message, publicKey: new Uint8Array(32), seed })
+      signer.sign({ message, publicKey: new Uint8Array(36), seed })
     ).toThrow("isn't the owner's")
   })
 
@@ -93,10 +78,10 @@ describe("leanVM's leanSPHINCS signer", () => {
       new Uint8Array(32).fill(1)
     )
     expect(bytesToHex(seed)).toBe(
-      "0x18c38e4fc9826ddba9122b42e10c44d726b2eddd00d993b052cc0392e3488e68"
+      "0x6e8ebf175d5ceccdeb0d9154f6951cc22964605c2b05bd59df93c9aacdb79288"
     )
     expect(bytesToHex(signer.publicKey(seed))).toBe(
-      "0x93fe568a54378720e11cf3d3098dc846e0918acdcac1e64b8754e385ee7591da"
+      "0x935825978398c0ed5cec36602f976876a790e37663633036bd62311738d800d944672936"
     )
   })
 
@@ -111,38 +96,6 @@ describe("leanVM's leanSPHINCS signer", () => {
     await expect(
       deriveSliceWalletLeanSphincsSeed(new Uint8Array(32).fill(1), unknown)
     ).rejects.toThrow("No leanSPHINCS verifier Slice knows")
-  })
-
-  test("gives the same secret another key under another verifier, whose signatures check as the testnet verifier's do", async () => {
-    const output = new Uint8Array(32).fill(1)
-    const next = getAddress(
-      resolveSliceWalletDeploymentProfile(
-        sliceWalletKernelV4Ep09RehearsalDeploymentProfileId
-      ).addresses.leanSphincsVerifier
-    )
-    expect(next).not.toBe(sliceWalletLeanSphincsCurrentVerifier)
-    const seed = await deriveSliceWalletLeanSphincsSeed(output, next)
-    expect(seed).not.toEqual(await deriveSliceWalletLeanSphincsSeed(output))
-    const nextSigner = await createSliceWalletLeanSphincsSigner(
-      await Bun.file(
-        new URL("../../lean-sphincs/signer.wasm", import.meta.url)
-      ).arrayBuffer(),
-      next
-    )
-    const publicKey = nextSigner.publicKey(seed)
-    const message = new Uint8Array(32).fill(7)
-    const signature = bytesToHex(nextSigner.sign({ message, publicKey, seed }))
-    const verifies = (verifier: Address) =>
-      verifySliceWalletLeanSphincs({
-        message: bytesToHex(message),
-        publicKey: bytesToHex(publicKey),
-        signature,
-        verifier
-      })
-    // The stand-in is the testnet verifier again: its signatures check under
-    // both, and only the key names which.
-    expect(verifies(next)).toBe(true)
-    expect(verifies(sliceWalletLeanSphincsCurrentVerifier)).toBe(true)
   })
 
   test("asks an owner's passkey for its key's salt where it carries one, and the owners' input where it carries none", () => {

@@ -89,7 +89,7 @@ const request: SliceWalletRecoveryRequest = {
   replacement: {
     credentialIdHash: `0x${"11".repeat(32)}`,
     // An owner's key: a passkey's, then a leanSPHINCS key.
-    publicKey: `0x04${"22".repeat(64)}${"33".repeat(32)}`,
+    publicKey: `0x04${"22".repeat(64)}${"33".repeat(36)}`,
     salt: `0x${"5a".repeat(32)}`
   }
 }
@@ -125,7 +125,7 @@ describe("recovery request link", () => {
     for (const replacement of [
       {
         ...request.replacement,
-        publicKey: `0x04${"24".repeat(64)}${"33".repeat(32)}` as const
+        publicKey: `0x04${"24".repeat(64)}${"33".repeat(36)}` as const
       },
       { ...request.replacement, salt: `0x${"5b".repeat(32)}` as const }
     ])

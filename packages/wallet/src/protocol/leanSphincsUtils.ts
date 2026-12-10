@@ -1,10 +1,12 @@
 import { type Address, bytesToHex, getAddress, keccak256 } from "viem"
 import {
   requireSliceWalletLeanSphincsProfile,
-  sliceWalletLeanSphincsCurrentVerifier,
-  verifySliceWalletLeanSphincs
+  sliceWalletLeanSphincsCurrentVerifier
 } from "./leanSphincs"
-import { createSliceWalletLeanSphincsSigner } from "./leanSphincsSigner"
+import {
+  loadLeanSphincsSigner,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincsLoader"
 import type {
   SliceWalletLeanSphincsOptions,
   SliceWalletLeanSphincsSigner
@@ -17,31 +19,13 @@ import type {
  * A private key is its 32-byte seed then its public key, so signing never
  * derives the public key again. Keys and signatures are their verifier's
  * (`verifier`, the current deployment's by default), whose variant its own
- * leanVM signer makes.
+ * signer makes.
  */
 
 const seedBytes = 32
 
 /** Where a key's verifier signs: given a runner, a compiled signer or neither. */
 type Options = SliceWalletLeanSphincsOptions & { verifier?: Address }
-
-const embedded = new Map<Address, Promise<SliceWalletLeanSphincsSigner>>()
-const compiled = new WeakMap<
-  WebAssembly.Module,
-  Map<Address, Promise<SliceWalletLeanSphincsSigner>>
->()
-
-/** The embedded WebAssembly of a verifier's signer, by its file. */
-const embeddedWasm = async (file: "signer.wasm") => {
-  switch (file) {
-    case "signer.wasm": {
-      const { leanSphincsSignerWasm } = await import("#lean-sphincs-wasm")
-      return Uint8Array.from(atob(leanSphincsSignerWasm), (character) =>
-        character.charCodeAt(0)
-      )
-    }
-  }
-}
 
 /** A signer that answers for `verifier`, however `options` runs it. */
 const loadSigner = (
@@ -60,31 +44,7 @@ const loadSigner = (
       sign: (input: Parameters<SliceWalletLeanSphincsSigner["sign"]>[0]) =>
         runner.sign({ ...input, verifier })
     })
-  const wasm = options?.wasm
-  if (wasm !== undefined) {
-    const signers = compiled.get(wasm) ?? new Map()
-    compiled.set(wasm, signers)
-    let signer = signers.get(verifier)
-    if (signer === undefined) {
-      signer = createSliceWalletLeanSphincsSigner(wasm, verifier)
-      signers.set(verifier, signer)
-    }
-    return signer
-  }
-  // The embedded signer loads on first use, so verifying alone never does.
-  let signer = embedded.get(verifier)
-  if (signer === undefined) {
-    signer = embeddedWasm(
-      requireSliceWalletLeanSphincsProfile(verifier).signerWasm
-    )
-      .then((bytes) => createSliceWalletLeanSphincsSigner(bytes, verifier))
-      .catch((error: Error) => {
-        embedded.delete(verifier)
-        throw error
-      })
-    embedded.set(verifier, signer)
-  }
-  return signer
+  return loadLeanSphincsSigner(verifier, options?.wasm)
 }
 
 const verifierOf = (options?: Options) =>
@@ -137,25 +97,29 @@ export const leanSphincs = {
 
   /**
    * Whether `signature` is `publicKey`'s signature of `data` under
-   * `verifier`, as the verifier contract answers for its keccak-256 hash.
-   * Anything malformed is false.
+   * `verifier`, as the verifier contract answers for its keccak-256 hash,
+   * checked by the verifier's signer (`wasm` where given). Anything
+   * malformed is false.
    */
   verify: (
     publicKey: Uint8Array,
     {
       data,
       signature,
-      verifier
+      verifier,
+      wasm
     }: {
       data: string | Uint8Array
       signature: Uint8Array
       verifier?: Address
+      wasm?: WebAssembly.Module
     }
   ) =>
     verifySliceWalletLeanSphincs({
       message: bytesToHex(digest(data)),
       publicKey: bytesToHex(publicKey),
       signature: bytesToHex(signature),
-      ...(verifier === undefined ? {} : { verifier })
+      ...(verifier === undefined ? {} : { verifier }),
+      ...(wasm === undefined ? {} : { leanSphincs: { wasm } })
     })
 }

@@ -16,7 +16,7 @@ import {ParentExecutor} from "../../src/executors/ParentExecutor.sol";
 import {ScopedCallPolicy} from "../../src/policies/ScopedCallPolicy.sol";
 import {GasPolicy} from "../../src/policies/GasPolicy.sol";
 import {CompositeKeyVerifier} from "../../src/verifiers/CompositeKeyVerifier.sol";
-import {LeanSphincsVerifier} from "../../src/verifiers/LeanSphincsVerifier.sol";
+import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {P256KeyVerifier} from "../../src/verifiers/P256KeyVerifier.sol";
 import {COMPOSITE_KEY_VERIFIER_ADDRESS, P256_KEY_VERIFIER_ADDRESS} from "../utils/WeightedRootHarness.sol";
 import {CosignedSessionSigner} from "../../src/signers/CosignedSessionSigner.sol";
@@ -69,7 +69,9 @@ contract ManifestAddressesTest is Test {
             "grantSignaturePolicy", "slice.kernel.grant-signature-policy.v1", type(GrantSignaturePolicy).creationCode
         );
         _assertManifest("p256KeyVerifier", "slice.kernel.p256-key-verifier.v1", type(P256KeyVerifier).creationCode);
-        _assertManifest("leanSphincsVerifier", "leansphincs.verifier", type(LeanSphincsVerifier).creationCode);
+        _assertManifest(
+            "leanSphincsAdapter", "slice.kernel.leansphincs-adapter.v1", type(LeanSphincsAdapter).creationCode
+        );
         _assertManifest(
             "compositeKeyVerifier", "slice.kernel.composite-key-verifier.v1", type(CompositeKeyVerifier).creationCode
         );

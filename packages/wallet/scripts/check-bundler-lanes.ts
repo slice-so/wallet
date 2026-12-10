@@ -4,9 +4,10 @@
  * Which bundler lanes take which operations of an owner signing with its
  * passkey and its leanSPHINCS key, before the leanSPHINCS verifier is
  * deployed: each operation is estimated (`eth_estimateUserOperationGas`)
- * through each lane of each chain, with the verifier's code at the deployment
- * profile's address as a state override, and the sender's balance raised so
- * its prefund decides nothing. It sends nothing.
+ * through each lane of each chain, with LeanSphincsAdapter's code at the
+ * deployment profile's address and the leanSPHINCS verifier's at its own as
+ * state overrides, and the sender's balance raised so its prefund decides
+ * nothing. It sends nothing.
  *
  * The operations, by the canary owner (`lib/canaryWebAuthn.ts`):
  * - `creation`: the account's first root operation, which deploys it, where
@@ -28,9 +29,11 @@
  * environment only; a lane without its key is skipped. `--local` checks the
  * local chain and its bundler instead, at the development manifest's
  * addresses or the URLs given; `lanes:check:local` runs it on a chain and a
- * bundler of its own (`run-bundler-lanes-local.sh`). The verifier's code is the contracts'
+ * bundler of its own (`run-bundler-lanes-local.sh`). The adapter's code is the contracts'
  * build (`forge build` in packages/contracts/wallet) unless `--verifier`
- * names a Forge artifact or a file of runtime code in hex.
+ * names a Forge artifact or a file of runtime code in hex; the leanSPHINCS
+ * verifier's is what its pinned init code makes
+ * (`deployments/outside-verifiers.json`).
  */
 
 import { parseArgs } from "node:util"
@@ -132,13 +135,13 @@ const openfortKey =
 if (values.local !== true && alchemyId === undefined)
   throw new Error("SLICEGLOBAL_INTERNAL_ALCHEMY_ID is required to read chains.")
 
-/** The verifier's runtime code: a Forge artifact's, or a file of hex. */
+/** The adapter's runtime code: a Forge artifact's, or a file of hex. */
 const readVerifierCode = async (): Promise<Hex> => {
   const text = (
     await Bun.file(
       values.verifier ??
         new URL(
-          "../../contracts/wallet/out/LeanSphincsVerifier.sol/LeanSphincsVerifier.json",
+          "../../contracts/wallet/out/LeanSphincsAdapter.sol/LeanSphincsAdapter.json",
           import.meta.url
         )
     ).text()
@@ -153,6 +156,19 @@ const readVerifierCode = async (): Promise<Hex> => {
   return code
 }
 const verifierCode = await readVerifierCode()
+/** The leanSPHINCS verifier the adapter calls: its pinned init code. */
+const leanSphincsVerifierRelease = (
+  (await Bun.file(
+    new URL(
+      "../../contracts/wallet/deployments/outside-verifiers.json",
+      import.meta.url
+    )
+  ).json()) as {
+    contracts: { init_code: Hex; key: string; runtime_code_hash: Hex }[]
+  }
+).contracts.find(({ key }) => key === "leanSphincsVerifier")
+if (leanSphincsVerifierRelease === undefined)
+  throw new Error("outside-verifiers.json names no leanSPHINCS verifier.")
 
 type Lane =
   | { headers: Record<string, string>; name: string; url: string }
@@ -416,8 +432,21 @@ const checkChain = async (chainId: number) => {
     preVerificationGas: preVerificationGasOf(checkoutUnsigned)
   }
 
+  // The verifier's runtime: what its init code returns, run on the chain.
+  const { data: leanSphincsVerifierCode } = await client.call({
+    data: leanSphincsVerifierRelease.init_code
+  })
+  if (
+    leanSphincsVerifierCode === undefined ||
+    keccak256(leanSphincsVerifierCode) !==
+      leanSphincsVerifierRelease.runtime_code_hash
+  )
+    throw new Error("The leanSPHINCS verifier's init code made other code.")
   const stateOverride = {
-    [deployment.profile.addresses.leanSphincsVerifier]: { code: verifierCode },
+    [deployment.profile.addresses.leanSphincsAdapter]: { code: verifierCode },
+    [manifest.contracts.leanSphincsVerifier.address]: {
+      code: leanSphincsVerifierCode
+    },
     [account.address]: { balance: toHex(10n ** 18n) }
   }
   const lanes = lanesOf(chainId)

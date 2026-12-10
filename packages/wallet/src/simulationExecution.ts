@@ -52,9 +52,9 @@ const maximumInstalledPermissionPolicies = 4
 /**
  * The bytes of a permission's enable signature at most: the root's approval
  * of its install by up to three owners, each with its passkey's assertion
- * and its leanSPHINCS signature (8,256 bytes at the longest assertion, 7,740
- * of them the leanSPHINCS signature's: no parameter set still considered
- * signs longer), as many as the relay takes in an operation's signature.
+ * and its leanSPHINCS signature (6,166 bytes at the longest assertion, 5,646
+ * of them the leanSPHINCS signature's), as many as the relay takes in an
+ * operation's signature.
  */
 const maximumEnableSignatureBytes = 32_768
 
