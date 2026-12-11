@@ -1137,9 +1137,12 @@ const createChains = async ({
  * assertion, and a leanSPHINCS signature of its full size. The chains here
  * check no signature, only that there is one.
  */
-const signOwner =
-  (credentialId: string): SliceWalletOwnerSigner =>
-  async (challenge) => ({
+const signOwner = (
+  credentialId: string,
+  publicKey: Hex
+): SliceWalletOwnerSigner => {
+  expect(publicKey).toBe(replacement.publicKey)
+  return async (challenge) => ({
     assertion: toSliceWalletPasskeyAssertion(
       await toWebAuthnAccount({
         credential: {
@@ -1151,6 +1154,7 @@ const signOwner =
     ),
     leanSphincsSignature: `0x${"bb".repeat(sliceWalletLeanSphincsSignatureBytes)}`
   })
+}
 
 const runtimeOptions = (
   chains: readonly ReturnType<typeof createChain>[],

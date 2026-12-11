@@ -571,9 +571,9 @@ export type CreateSliceWalletRecoveryRuntimeParameters = {
   handoff?: SliceWalletRecoveryHandoff
   /**
    * The replacement owner's approval, by both of its keys, in one prompt of
-   * the passkey `credentialId`.
+   * the passkey `credentialId`, whose owner key is `publicKey`.
    */
-  signOwner: (credentialId: string) => SliceWalletOwnerSigner
+  signOwner: (credentialId: string, publicKey: Hex) => SliceWalletOwnerSigner
   source: SliceWalletRecoveryRuntimeSource
   storage: Storage
   /**

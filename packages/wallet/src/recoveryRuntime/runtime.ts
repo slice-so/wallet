@@ -1559,7 +1559,10 @@ export const createSliceWalletRecoveryRuntime = async ({
           owners: [{ publicKey: recoveredRoot.credentialPublicKey }],
           salt: recoveredRoot.rootSalt
         }),
-        sign: signOwner(recoveredRoot.credentialId)
+        sign: signOwner(
+          recoveredRoot.credentialId,
+          recoveredRoot.credentialPublicKey
+        )
       })
     })
   /**
@@ -1594,7 +1597,7 @@ export const createSliceWalletRecoveryRuntime = async ({
       })
     })
     return encodeSliceWalletRootApproval({
-      ...(await signOwner(recoveredRoot.credentialId)(challenge)),
+      ...(await signOwner(recoveredRoot.credentialId, publicKey)(challenge)),
       challenge,
       publicKey
     })
