@@ -8,7 +8,10 @@ import type {
   SliceWalletPermissionAuthorization,
   SliceWalletProtocolValue
 } from "../protocol/index"
-import { getWalletPolicyHash } from "../protocol/policy"
+import {
+  serializeWalletPolicyDescriptor,
+  walletPolicyDescriptorsEqual
+} from "../protocol/policy"
 import type {
   AuthorizeSliceWalletSessionParameters,
   AuthorizeSliceWalletSessionsParameters
@@ -77,6 +80,10 @@ const batchPolicyFingerprint = (session: SliceWalletFrameSession) =>
             },
       grantKind: session.policy.grantKind,
       rateLimit: session.policy.rateLimit ?? null,
+      stores:
+        session.policy.stores === undefined
+          ? null
+          : serializeWalletPolicyDescriptor(session.policy).stores,
       spendingLimits:
         session.policy.spendingLimits?.map((limit) => ({
           allowance: limit.allowance.toString(),
@@ -179,7 +186,7 @@ export const isMatchingAuthorization = (
       expected.permissionId.toLowerCase() &&
     session.publicKey.toLowerCase() === expected.publicKey.toLowerCase() &&
     session.signerId.toLowerCase() === expected.signerId.toLowerCase() &&
-    getWalletPolicyHash(session.policy) === getWalletPolicyHash(expected.policy)
+    walletPolicyDescriptorsEqual(session.policy, expected.policy)
   )
 }
 

@@ -172,7 +172,8 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false
+      management: false,
+      storeScopedManagement: false
     },
     chain: {
       contracts: {
@@ -312,7 +313,8 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false
+      management: false,
+      storeScopedManagement: false
     },
     chain: {
       contracts: {
@@ -452,7 +454,8 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false
+      management: false,
+      storeScopedManagement: false
     },
     chain: {
       contracts: {
@@ -594,7 +597,8 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false
+      management: false,
+      storeScopedManagement: false
     },
     chain: {
       contracts: {
@@ -947,7 +951,12 @@ const indexedContractNames = new Set<string>([
 const developmentManifest = freezeManifest({
   ...canonicalDevelopmentManifest,
   admitted: true,
-  authorityAdmission: { checkout: true, generic: true, management: true },
+  authorityAdmission: {
+    checkout: true,
+    generic: true,
+    management: true,
+    storeScopedManagement: true
+  },
   chain: {
     id: 31337,
     name: "Anvil",

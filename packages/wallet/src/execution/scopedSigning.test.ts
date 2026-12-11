@@ -189,7 +189,7 @@ describe("transport-neutral scoped signing", () => {
       expiresAt: now + 3_600,
       startsAt: now - 10,
       operations: ["removeProduct"],
-      store: { address: account, slicerId: 2913n }
+      stores: [{ address: account, slicerId: 2913n }]
     })
     const managementSession: SliceWalletFrameSession = {
       account,

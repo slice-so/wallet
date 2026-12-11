@@ -6,7 +6,7 @@ import {
   type Hex,
   keccak256
 } from "viem"
-import { getWalletPolicyHash } from "../policy"
+import { walletPolicyDescriptorsEqual } from "../policy"
 import type {
   SliceWalletCheckoutCurrency,
   SliceWalletCheckoutGrant,
@@ -460,8 +460,7 @@ export const isSliceWalletCheckoutLimitUpdate = (
       expected.permissionId.toLowerCase() &&
     session.publicKey.toLowerCase() === expected.publicKey.toLowerCase() &&
     session.signerId.toLowerCase() === expected.signerId.toLowerCase() &&
-    getWalletPolicyHash(session.policy) ===
-      getWalletPolicyHash(expected.policy) &&
+    walletPolicyDescriptorsEqual(session.policy, expected.policy) &&
     session.coSignerAddress?.toLowerCase() ===
       expected.coSignerAddress?.toLowerCase() &&
     session.checkout.allowanceUsdMicros === undefined &&

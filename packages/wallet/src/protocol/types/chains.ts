@@ -115,6 +115,7 @@ export type SliceWalletChainManifest = {
     readonly checkout: boolean
     readonly generic: boolean
     readonly management: boolean
+    readonly storeScopedManagement: boolean
   }
   readonly chain: Chain
   readonly contracts: SliceWalletContractDeployments

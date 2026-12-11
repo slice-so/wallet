@@ -1,4 +1,8 @@
-import { timelockPolicyAbi, weightedValidatorAbi } from "@slicekit/abi/wallet"
+import {
+  storeScopePolicyAbi,
+  timelockPolicyAbi,
+  weightedValidatorAbi
+} from "@slicekit/abi/wallet"
 /**
  * Transport-neutral sponsorship decision core. This module performs no
  * sponsorship execution or I/O: no submission, bundler, paymaster, payer, or
@@ -84,6 +88,7 @@ const acceptedKernelValidationManagementFunctions = [
 
 const acceptedKernelPolicyModules = [
   sliceWalletKernelAddresses.scopedCallPolicy,
+  sliceWalletKernelAddresses.storeScopePolicy,
   sliceWalletKernelAddresses.gasPolicy,
   sliceWalletKernelAddresses.rateLimitPolicy,
   sliceWalletKernelAddresses.denySignaturePolicy,
@@ -644,15 +649,31 @@ export const classifySliceSmartAccountCall = (
   {
     acceptedTokenApprovalSpenders = [],
     allowAccountAdministration,
+    isRootValidation = false,
     chainId,
     sender
   }: {
     acceptedTokenApprovalSpenders?: readonly Address[]
     allowAccountAdministration: boolean
+    isRootValidation?: boolean
     chainId: number
     sender: Address
   }
 ): SmartAccountCallClassification => {
+  if (
+    isAddressEqual(call.target, sliceWalletKernelAddresses.storeScopePolicy)
+  ) {
+    if (!allowAccountAdministration || !isRootValidation || call.value !== 0n)
+      return "invalid"
+    try {
+      return decodeFunctionData({ abi: storeScopePolicyAbi, data: call.data })
+        .functionName === "updateStores"
+        ? "account"
+        : "invalid"
+    } catch {
+      return "invalid"
+    }
+  }
   if (
     allowAccountAdministration &&
     (isAcceptedAccountValidationManagementCall({ call, chainId, sender }) ||
@@ -704,6 +725,7 @@ export const classifySliceSmartAccountCallsBatch = (
   context: {
     acceptedTokenApprovalSpenders?: readonly Address[]
     allowAccountAdministration: boolean
+    isRootValidation?: boolean
     chainId: number
     sender: Address
   }

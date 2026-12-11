@@ -29,6 +29,16 @@ export * from "./recoveryGuardians"
 export * from "./rotationNonce"
 export * from "./sessionKey"
 export * from "./sponsorship"
+export {
+  getSliceStoreScopeInstallCapacity,
+  getSliceStoreScopeUpdateCall,
+  maximumSliceStoreScopeStores,
+  sliceStoreManagementInstallBaseGas,
+  sliceStoreManagementInstallGasPerStore,
+  sliceStoreScopeOperationGasMargin,
+  sliceStoreScopeUpdateBaseGas,
+  sliceStoreScopeUpdateGasPerStore
+} from "./storeScope"
 export type * from "./types"
 export { isSliceWalletInfrastructureTarget } from "./walletInfrastructure"
 export * from "./weightedApproval"

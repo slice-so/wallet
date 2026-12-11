@@ -23,11 +23,20 @@ import {
   sliceWalletKernelAddresses,
   sliceWalletPermit2Address
 } from "./constants"
+import {
+  batchWithdrawSelector,
+  sliceSelector
+} from "./execution/commerce/storeSelectors"
 import { assertProductHookCall, configureHookSelector } from "./hookCalls"
 import {
   gasPolicyConfigurationParameters,
   kernelCallPolicyPermissionsAbiParameter
 } from "./kernel/abi"
+import {
+  assertStoreScopeCall,
+  encodeStoreScope,
+  normalizeStoreScope
+} from "./storeScope"
 import type {
   SliceKernelPermissionData,
   SliceKernelPolicy
@@ -308,7 +317,7 @@ export const parseSerializedWalletPolicyDescriptor = (
       "validUntil",
       "version"
     ],
-    ["feeLimit", "rateLimit", "spendingLimits"]
+    ["feeLimit", "rateLimit", "spendingLimits", "stores"]
   )
   if (input.version !== 1) throw new Error("Unsupported wallet policy version.")
   if (
@@ -344,6 +353,27 @@ export const parseSerializedWalletPolicyDescriptor = (
     ...(input.feeLimit === undefined
       ? {}
       : { feeLimit: parseSerializedWalletPolicyFeeLimit(input.feeLimit) }),
+    ...(input.stores === undefined
+      ? {}
+      : {
+          stores: getWalletPolicyJsonArray(
+            input.stores,
+            "Wallet policy stores"
+          ).map((item) => {
+            const store = getWalletPolicyJsonRecord(item, "Wallet policy store")
+            assertWalletPolicyJsonKeys(store, ["slicerId", "address"])
+            return {
+              slicerId: getWalletPolicyJsonAmount(
+                store.slicerId,
+                "Wallet policy store id"
+              ),
+              address: getWalletPolicyJsonAddress(
+                store.address,
+                "Wallet policy store address"
+              )
+            }
+          })
+        }),
     ...(input.spendingLimits === undefined
       ? {}
       : {
@@ -375,7 +405,7 @@ export const parseSerializedWalletPolicyDescriptor = (
 export const serializeWalletPolicyDescriptor = (
   descriptor: WalletPolicyDescriptor
 ): SerializedWalletPolicyDescriptor => {
-  const { feeLimit, spendingLimits, ...normalized } =
+  const { feeLimit, spendingLimits, stores, ...normalized } =
     normalizeWalletPolicyDescriptor(descriptor)
   return {
     ...normalized,
@@ -387,6 +417,14 @@ export const serializeWalletPolicyDescriptor = (
       })),
       valueLimit: call.valueLimit.toString()
     })),
+    ...(stores === undefined
+      ? {}
+      : {
+          stores: stores.map(({ slicerId, address }) => ({
+            slicerId: slicerId.toString(),
+            address
+          }))
+        }),
     ...(feeLimit === undefined
       ? {}
       : {
@@ -416,6 +454,7 @@ const toUnsignedBigInt = (value: string, label: string) => {
 export const deserializeWalletPolicyDescriptor = ({
   feeLimit,
   spendingLimits,
+  stores,
   ...descriptor
 }: SerializedWalletPolicyDescriptor): WalletPolicyDescriptor =>
   normalizeWalletPolicyDescriptor({
@@ -424,6 +463,14 @@ export const deserializeWalletPolicyDescriptor = ({
       ...call,
       valueLimit: toUnsignedBigInt(call.valueLimit, "Wallet policy value limit")
     })),
+    ...(stores === undefined
+      ? {}
+      : {
+          stores: stores.map(({ slicerId, address }) => ({
+            slicerId: toUnsignedBigInt(slicerId, "Wallet policy store id"),
+            address
+          }))
+        }),
     ...(feeLimit === undefined
       ? {}
       : {
@@ -896,9 +943,24 @@ export const normalizeWalletPolicyDescriptor = (
   if (calls.some((call) => call.valueLimit < 0n)) {
     throw new Error("Wallet policy value limits must be unsigned.")
   }
+  if (
+    descriptor.stores !== undefined &&
+    (descriptor.grantKind !== "management" ||
+      calls.some(
+        (call) =>
+          call.selector === sliceSelector ||
+          call.selector === batchWithdrawSelector
+      ))
+  )
+    throw new Error(
+      "Store-management policy contains unsupported authority for a store scope."
+    )
   if (descriptor.grantKind !== "generic") {
     return {
       ...descriptor,
+      ...(descriptor.stores === undefined
+        ? {}
+        : { stores: normalizeStoreScope(descriptor.stores) }),
       account: descriptor.account.toLowerCase() as Address,
       calls
     }
@@ -946,6 +1008,11 @@ export const encodeWalletPolicyDescriptor = (
     normalized.rateLimit?.intervalSec ?? 0,
     normalized.rateLimit?.count ?? 0
   ] as const
+  if (normalized.stores !== undefined)
+    return encodeAbiParameters(
+      [...policyEncodingParameters, { name: "storeScoped", type: "bool" }],
+      [...common, true]
+    )
   const { feeLimit, spendingLimits } = normalized
   // Checkout and store-management keys keep the encoding, and so the ids,
   // they were installed under.
@@ -963,6 +1030,25 @@ export const encodeWalletPolicyDescriptor = (
 
 export const getWalletPolicyHash = (descriptor: WalletPolicyDescriptor) =>
   keccak256(encodeWalletPolicyDescriptor(descriptor))
+
+/** The identity commits to store scoping; the chosen stores may change in place. */
+export const walletPolicyDescriptorsEqual = (
+  left: WalletPolicyDescriptor,
+  right: WalletPolicyDescriptor
+) => {
+  if (getWalletPolicyHash(left) !== getWalletPolicyHash(right)) return false
+  if (left.stores === undefined || right.stores === undefined)
+    return left.stores === right.stores
+  const stores = new Map(
+    right.stores.map((store) => [store.slicerId, store.address.toLowerCase()])
+  )
+  return (
+    left.stores.length === stores.size &&
+    left.stores.every(
+      (store) => stores.get(store.slicerId) === store.address.toLowerCase()
+    )
+  )
+}
 
 export const getWalletPermissionId = (
   descriptor: WalletPolicyDescriptor,
@@ -1063,6 +1149,13 @@ export const toWalletPermissionPolicies = (
     ),
     kind: "timestamp"
   })
+
+  if (normalized.stores !== undefined)
+    policies.push({
+      address: sliceWalletKernelAddresses.storeScopePolicy,
+      data: encodeStoreScope(normalized.stores),
+      kind: "store-scope"
+    })
 
   // RateLimitPolicy's (interval, count, startAt): `count` operations for the
   // grant's whole life, the k-th valid only after startAt + (k - 1) *
@@ -1312,6 +1405,8 @@ export const assertWalletCallsMatchPolicy = (
       throw new Error("Wallet call is not present in the delegated policy.")
     }
     assertWalletCallMatchesRule(call, matchingRule)
+    if (normalized.stores !== undefined)
+      assertStoreScopeCall(call, normalized.stores)
     if (
       normalized.grantKind === "management" &&
       selector === configureHookSelector

@@ -63,11 +63,11 @@ describe("connection-owned execution keys", () => {
     } as const
     const first = prepareSliceWalletExecutionGrant({
       ...input,
-      connectionScope: "oauth:one:store:0"
+      connectionScope: "oauth:one:management"
     })
     const second = prepareSliceWalletExecutionGrant({
       ...input,
-      connectionScope: "oauth:two:store:0"
+      connectionScope: "oauth:two:management"
     })
     const signature = await signSliceWalletSessionKey({
       message: first.message,

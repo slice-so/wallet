@@ -61,6 +61,7 @@ const policyKinds = (chainId: number) => {
     ],
     [sliceWalletKernelAddresses.gasPolicy.toLowerCase(), "gas"],
     [sliceWalletKernelAddresses.rateLimitPolicy.toLowerCase(), "rate-limit"],
+    [sliceWalletKernelAddresses.storeScopePolicy.toLowerCase(), "store-scope"],
     [sliceWalletKernelAddresses.timelockPolicy.toLowerCase(), "timelock"],
     [sliceWalletKernelAddresses.timestampPolicy.toLowerCase(), "timestamp"]
   ])

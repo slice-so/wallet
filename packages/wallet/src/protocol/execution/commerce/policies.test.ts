@@ -316,7 +316,7 @@ describe("Slice store-management wallet policy", () => {
       expiresAt: policy.validUntil,
       startsAt: policy.validAfter,
       operations: ["removeProduct", "_addCurrencies"],
-      store: { address: slicerAddress, slicerId: 2913n }
+      stores: [{ address: slicerAddress, slicerId: 2913n }]
     })
     expect(narrowed.calls).toHaveLength(2)
     expect(() =>
@@ -379,7 +379,7 @@ describe("Slice store-management wallet policy", () => {
       expiresAt: policy.validUntil,
       startsAt: policy.validAfter,
       operations: ["configureProduct"],
-      store: { address: slicerAddress, slicerId: 2913n }
+      stores: [{ address: slicerAddress, slicerId: 2913n }]
     })
     expect(() =>
       assertSliceStoreManagementPolicyDescriptor(narrowed)
@@ -438,7 +438,7 @@ describe("Slice store-management wallet policy", () => {
         expiresAt: policy.validUntil,
         startsAt: policy.validAfter,
         operations,
-        store: { address: slicerAddress, slicerId: 2913n }
+        stores: [{ address: slicerAddress, slicerId: 2913n }]
       })
     const selected = create(["setProductTypeHooks"])
     expect(() =>
@@ -462,7 +462,7 @@ describe("Slice store-management wallet policy", () => {
       expiresAt: policy.validUntil,
       startsAt: policy.validAfter,
       operations: ["release"],
-      store: { address: slicerAddress, slicerId: 2913n }
+      stores: [{ address: slicerAddress, slicerId: 2913n }]
     })
     expect(narrowed.calls[0]?.parameterRules).toHaveLength(2)
     for (const parameterRules of [
@@ -492,7 +492,7 @@ describe("Slice store-management wallet policy", () => {
         expiresAt: policy.validUntil,
         startsAt: policy.validAfter,
         operations: ["removeProduct"],
-        store: { address: slicerAddress, slicerId: 2913n }
+        stores: [{ address: slicerAddress, slicerId: 2913n }]
       }),
       rateLimit: { count: 5, intervalSec: 60 }
     }
@@ -522,10 +522,9 @@ describe("Slice store-management wallet policy", () => {
       { ...parent, validUntil: parent.validUntil + 1 },
       { ...parent, rateLimit: undefined },
       { ...parent, rateLimit: { count: 6, intervalSec: 60 } },
-      {
-        ...parent,
-        calls: parent.calls.map((call) => ({ ...call, parameterRules: [] }))
-      }
+      { ...parent, stores: undefined },
+      { ...parent, stores: [{ slicerId: 2914n, address: slicerAddress }] },
+      { ...parent, stores: [{ slicerId: 2913n, address: collaboratorAddress }] }
     ]) {
       expect(() =>
         assertSliceStoreManagementPolicyDescriptor(widened, parent)
@@ -542,7 +541,7 @@ describe("Slice store-management wallet policy", () => {
           expiresAt: policy.validUntil,
           startsAt: policy.validAfter,
           operations,
-          store: { address: slicerAddress, slicerId: 2913n }
+          stores: [{ address: slicerAddress, slicerId: 2913n }]
         })
       ).toThrow()
     }

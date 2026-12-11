@@ -664,7 +664,8 @@ describe("Slice Wallet provider dispatch", () => {
           authorityAdmission: {
             checkout: false,
             generic: admitted.includes(chainId),
-            management: false
+            management: false,
+            storeScopedManagement: false
           }
         })
       )

@@ -36,6 +36,7 @@ const baseOnlyContractNames: readonly string[] = [
 const recordsEveryRuntime = (chainId: number) =>
   Object.entries(getSliceWalletChainPolicy(chainId).contracts).every(
     ([name, { runtimeCodeHash }]) =>
+      name === "storeScopePolicy" ||
       runtimeCodeHash !== null ||
       (chainId !== 8453 && baseOnlyContractNames.includes(name))
   )
@@ -191,7 +192,11 @@ describe("Slice Wallet chain manifest", () => {
       expect(manifest.authorityAdmission).toEqual({
         checkout: onBase && deployed,
         generic: deployed,
-        management: onBase && deployed
+        management: onBase && deployed,
+        storeScopedManagement:
+          onBase &&
+          deployed &&
+          contracts.storeScopePolicy.runtimeCodeHash !== null
       })
       expect(contracts.weightedValidator.address).toBe(
         "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
@@ -290,7 +295,8 @@ describe("Slice Wallet chain manifest", () => {
     expect(local.authorityAdmission).toEqual({
       checkout: true,
       generic: true,
-      management: true
+      management: true,
+      storeScopedManagement: true
     })
     // Its runtime holds the chain it was created on.
     expect(local.contracts.cosignedSessionSigner.runtimeCodeHash).toBeNull()

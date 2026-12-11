@@ -850,6 +850,7 @@ export const isAcceptedSliceUserOperation = async ({
   const batch = classifySliceSmartAccountCallsBatch(calls, {
     acceptedTokenApprovalSpenders,
     allowAccountAdministration: isRootValidation,
+    isRootValidation,
     chainId: parsedChainId,
     sender: userOperation.sender
   })

@@ -51,7 +51,7 @@ const management = toSession(
     expiresAt: 2_000_000_000,
     startsAt: 1_999_996_400,
     operations: ["editProductMetadata"],
-    store: { address: store, slicerId: 7n }
+    stores: [{ address: store, slicerId: 7n }]
   }),
   `0x${"55".repeat(36)}`
 )

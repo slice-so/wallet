@@ -188,7 +188,7 @@ describe("shared browser and hosted store-management signer", () => {
       expiresAt: now + 600,
       operations: ["removeProduct"],
       startsAt: now - 1,
-      store: { address: store, slicerId: 2913n }
+      stores: [{ address: store, slicerId: 2913n }]
     }),
     publicKey: key.publicKey
   })

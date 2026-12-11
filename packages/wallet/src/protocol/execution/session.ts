@@ -3,9 +3,9 @@ import { sliceWalletGrantLatestEndSec } from "../constants"
 import { getSliceWalletSessionCoSigner } from "../permission"
 import {
   getWalletPermissionId,
-  getWalletPolicyHash,
   parseSerializedWalletPolicyDescriptor,
-  serializeWalletPolicyDescriptor
+  serializeWalletPolicyDescriptor,
+  walletPolicyDescriptorsEqual
 } from "../policy"
 import { getSliceWalletSessionSignerId } from "../sessionKey"
 import type { SliceWalletExecutionSessionDescriptor } from "../types/commerce"
@@ -83,7 +83,7 @@ export const isSliceWalletManagementEndUpdate = (
       expected.permissionId.toLowerCase() &&
     session.publicKey.toLowerCase() === expected.publicKey.toLowerCase() &&
     session.signerId.toLowerCase() === expected.signerId.toLowerCase() &&
-    getWalletPolicyHash(session.policy) === getWalletPolicyHash(expected.policy)
+    walletPolicyDescriptorsEqual(session.policy, expected.policy)
   )
 }
 

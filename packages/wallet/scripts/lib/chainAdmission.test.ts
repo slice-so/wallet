@@ -4,7 +4,8 @@ import {
   hasCompleteSliceWalletAdmissionEvidence,
   hasVerifiedCheckoutAuthorityDeployment,
   hasVerifiedGenericAuthorityDeployment,
-  hasVerifiedManagementAuthorityDeployment
+  hasVerifiedManagementAuthorityDeployment,
+  hasVerifiedStoreScopedManagementAuthorityDeployment
 } from "./chainAdmission"
 
 const releaseCommit = "437075d6fa371e123825a321f78f97c1161f84ac"
@@ -56,6 +57,27 @@ const admitted = {
 } as const
 
 describe("Kernel v4 chain admission", () => {
+  test("requires the store scope runtime only for store-scoped management", () => {
+    expect(
+      hasVerifiedManagementAuthorityDeployment(admitted, requirement)
+    ).toBe(true)
+    expect(
+      hasVerifiedStoreScopedManagementAuthorityDeployment(admitted, requirement)
+    ).toBe(false)
+    expect(
+      hasVerifiedStoreScopedManagementAuthorityDeployment(
+        {
+          ...admitted,
+          runtimeCodeHashes: {
+            ...runtimeCodeHashes,
+            storeScopePolicy: "0x1234"
+          }
+        },
+        requirement
+      )
+    ).toBe(true)
+  })
+
   test("requires the pinned release and base module evidence", () => {
     expect(hasCompleteSliceWalletAdmissionEvidence(admitted, requirement)).toBe(
       true

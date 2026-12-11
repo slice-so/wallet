@@ -21,9 +21,9 @@ import {
 import { resolveSliceWalletDeploymentProfileId } from "../protocol/kernel"
 import {
   getWalletPermissionId,
-  getWalletPolicyHash,
   parseSerializedWalletPolicyDescriptor,
-  serializeWalletPolicyDescriptor
+  serializeWalletPolicyDescriptor,
+  walletPolicyDescriptorsEqual
 } from "../protocol/policy"
 import type {
   SliceWalletGenericPermission,
@@ -295,7 +295,7 @@ const parseStoredSliceWalletGrant = (
       policy.validUntil !== value.expiresAt ||
       policy.validAfter > value.createdAt ||
       value.createdAt - policy.validAfter > 600 ||
-      getWalletPolicyHash(expectedPolicy) !== getWalletPolicyHash(policy) ||
+      !walletPolicyDescriptorsEqual(expectedPolicy, policy) ||
       getSliceWalletSessionSignerId(value.publicKey as Hex).toLowerCase() !==
         value.signerId.toLowerCase() ||
       getWalletPermissionId(policy, value.signerId).toLowerCase() !==

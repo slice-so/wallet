@@ -48,8 +48,8 @@ import {
   deserializeWalletPolicyDescriptor,
   getWalletPermissionId,
   getWalletPermissionValidAfter,
-  getWalletPolicyHash,
-  serializeWalletPolicyDescriptor
+  serializeWalletPolicyDescriptor,
+  walletPolicyDescriptorsEqual
 } from "../protocol/policy"
 import { SliceWalletRegistryRequestError } from "../registry"
 import type {
@@ -345,8 +345,10 @@ const sessionMatchesGrant = (
   session.permissionId.toLowerCase() === grant.permissionId.toLowerCase() &&
   session.publicKey.toLowerCase() === grant.publicKey.toLowerCase() &&
   session.signerId.toLowerCase() === grant.signerId.toLowerCase() &&
-  getWalletPolicyHash(session.policy) ===
-    getWalletPolicyHash(deserializeWalletPolicyDescriptor(grant.policy))
+  walletPolicyDescriptorsEqual(
+    session.policy,
+    deserializeWalletPolicyDescriptor(grant.policy)
+  )
 
 const createSliceWalletChainRuntime = (
   config: SliceWalletChainRuntimeConfig,
@@ -895,8 +897,7 @@ const createSliceWalletChainRuntime = (
         expected.permissionId.toLowerCase() ||
       session.publicKey.toLowerCase() !== expected.publicKey.toLowerCase() ||
       session.signerId.toLowerCase() !== expected.signerId.toLowerCase() ||
-      getWalletPolicyHash(session.policy) !==
-        getWalletPolicyHash(expected.policy)
+      !walletPolicyDescriptorsEqual(session.policy, expected.policy)
     ) {
       clearStoredSliceWalletGrant(
         storage,
@@ -1226,8 +1227,10 @@ const createSliceWalletChainRuntime = (
     }
     return (
       replacementPolicy.validUntil === policy.validUntil &&
-      getWalletPolicyHash(replacementPolicy) ===
-        getWalletPolicyHash(requestedWithPinnedActivation) &&
+      walletPolicyDescriptorsEqual(
+        replacementPolicy,
+        requestedWithPinnedActivation
+      ) &&
       JSON.stringify(rotation.replacement.permissions) ===
         JSON.stringify(permissions)
     )
@@ -1590,8 +1593,10 @@ const createSliceWalletChainRuntime = (
       }
       if (
         previousPolicy.validUntil === policy.validUntil &&
-        getWalletPolicyHash(previousPolicy) ===
-          getWalletPolicyHash(requestedWithPinnedActivation)
+        walletPolicyDescriptorsEqual(
+          previousPolicy,
+          requestedWithPinnedActivation
+        )
       ) {
         // Reused only while the signer frame holds its key; hydrating clears
         // a grant whose key is gone, and this request then replaces nothing.

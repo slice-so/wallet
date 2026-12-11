@@ -240,7 +240,7 @@ export const parseSliceWalletPolicyDescriptor = (
       "validUntil",
       "version"
     ],
-    ["feeLimit", "rateLimit", "spendingLimits"]
+    ["feeLimit", "rateLimit", "spendingLimits", "stores"]
   )
   if (input.version !== 1) throw new Error("Unsupported wallet policy version.")
 
@@ -280,6 +280,18 @@ export const parseSliceWalletPolicyDescriptor = (
     account: addressValue(input.account, "Policy account"),
     ...(rateLimit === undefined ? {} : { rateLimit }),
     ...(feeLimit === undefined ? {} : { feeLimit }),
+    ...(input.stores === undefined
+      ? {}
+      : {
+          stores: arrayValue(input.stores, "Policy stores").map((item) => {
+            const store = record(item, "Policy store")
+            assertKeys(store, ["slicerId", "address"])
+            return {
+              slicerId: bigintValue(store.slicerId, "Policy store id"),
+              address: addressValue(store.address, "Policy store address")
+            }
+          })
+        }),
     ...(input.spendingLimits === undefined
       ? {}
       : {

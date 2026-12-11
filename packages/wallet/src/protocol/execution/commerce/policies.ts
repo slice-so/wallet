@@ -1,9 +1,4 @@
-import {
-  fundsModuleAbi,
-  productsModuleAbi,
-  sliceCoreAbi,
-  slicerAbi
-} from "@slicekit/abi"
+import { productsModuleAbi } from "@slicekit/abi"
 import {
   getFundsModuleAddress,
   getProductsModuleAddress,
@@ -25,17 +20,23 @@ import { configureHookSelector } from "../../hookCalls"
 import {
   createPositiveAmountRule,
   getWalletPermissionValidAfter,
-  getWalletPolicyHash,
   normalizeWalletPolicyDescriptor,
   toWalletPermissionPolicies,
   type WalletPolicyCallRule,
   type WalletPolicyDescriptor,
+  walletPolicyDescriptorsEqual,
   walletPolicyWildcardTarget
 } from "../../policy"
 import type {
   CreateSliceCheckoutPolicyParameters,
   CreateSliceStoreManagementPolicyParameters
 } from "../../types/commerce"
+import {
+  addCurrenciesSelector,
+  batchWithdrawSelector,
+  releaseSelector,
+  sliceSelector
+} from "./storeSelectors"
 export const sliceStoreManagementOperations = [
   "batchWithdraw",
   "addProduct",
@@ -71,23 +72,6 @@ const getSelector = ({
 const buySelector = getSelector({ abi: productsModuleAbi, functionName: "buy" })
 const paySelector = getSelector({ abi: productsModuleAbi, functionName: "pay" })
 const approveSelector = toFunctionSelector("approve(address,uint256)")
-const addCurrenciesSelector = getSelector({
-  abi: slicerAbi,
-  functionName: "_addCurrencies"
-})
-const releaseSelector = getSelector({
-  abi: slicerAbi,
-  functionName: "release"
-})
-const batchWithdrawSelector = getSelector({
-  abi: fundsModuleAbi,
-  functionName: "batchWithdraw"
-})
-const sliceSelector = getSelector({
-  abi: sliceCoreAbi,
-  functionName: "slice"
-})
-
 const productManagementSelectors = sliceStoreManagementOperations
   .filter(
     (operation) =>
@@ -241,14 +225,15 @@ export const assertSliceCheckoutPolicyDescriptor = (
     startsAt: normalized.validAfter,
     ...(tokenAddresses === undefined ? {} : { tokenAddresses })
   }
-  let expectedHashes: ReturnType<typeof getWalletPolicyHash>[]
+  let matches: boolean
   try {
-    expectedHashes =
-      getSliceCheckoutPolicyDescriptors(parameters).map(getWalletPolicyHash)
+    matches = getSliceCheckoutPolicyDescriptors(parameters).some((candidate) =>
+      walletPolicyDescriptorsEqual(candidate, normalized)
+    )
   } catch {
     throw new Error("Checkout wallet policy contains unsupported authority.")
   }
-  if (!expectedHashes.includes(getWalletPolicyHash(normalized))) {
+  if (!matches) {
     throw new Error("Checkout wallet policy contains unsupported authority.")
   }
   return normalized
@@ -259,7 +244,7 @@ export const createSliceStoreManagementPolicyDescriptor = ({
   chainId,
   expiresAt,
   operations = sliceStoreManagementOperations,
-  store,
+  stores,
   startsAt = getWalletPermissionValidAfter()
 }: CreateSliceStoreManagementPolicyParameters): WalletPolicyDescriptor => {
   const selected = new Set(operations)
@@ -270,17 +255,6 @@ export const createSliceStoreManagementPolicyDescriptor = ({
     )
   ) {
     throw new Error("Select at least one supported store-management operation.")
-  }
-  if (
-    store !== undefined &&
-    (!isAddress(store.address) ||
-      isAddressEqual(store.address, walletPolicyWildcardTarget) ||
-      store.slicerId < 0n ||
-      store.slicerId > maxUint256 ||
-      selected.has("slice") ||
-      selected.has("batchWithdraw"))
-  ) {
-    throw new Error("Selected operations cannot be limited to this store.")
   }
   const productsModuleAddress = getProductsModuleAddress(chainId)
   const fundsModuleAddress = getFundsModuleAddress(chainId)
@@ -361,25 +335,10 @@ export const createSliceStoreManagementPolicyDescriptor = ({
   )
   return normalizeWalletPolicyDescriptor({
     ...descriptor,
-    calls: descriptor.calls
-      .filter((call) => selectedSelectors.has(call.selector))
-      .map((call) =>
-        store === undefined
-          ? call
-          : isAddressEqual(call.target, walletPolicyWildcardTarget)
-            ? { ...call, target: store.address }
-            : {
-                ...call,
-                parameterRules: [
-                  ...call.parameterRules,
-                  {
-                    condition: "equal" as const,
-                    offset: 0,
-                    params: [pad(toHex(store.slicerId), { size: 32 })]
-                  }
-                ]
-              }
-      )
+    ...(stores === undefined ? {} : { stores }),
+    calls: descriptor.calls.filter((call) =>
+      selectedSelectors.has(call.selector)
+    )
   })
 }
 
@@ -425,6 +384,14 @@ export const assertSliceStoreManagementPolicyDescriptor = (
       (normalized.rateLimit !== undefined &&
         normalized.rateLimit.intervalSec === parent.rateLimit.intervalSec &&
         normalized.rateLimit.count <= parent.rateLimit.count)) &&
+    (parent.stores === undefined ||
+      normalized.stores?.every((store) =>
+        parent.stores?.some(
+          (allowed) =>
+            allowed.slicerId === store.slicerId &&
+            isAddressEqual(allowed.address, store.address)
+        )
+      )) &&
     normalized.calls.every((call) => {
       const rules = parent.calls.filter(
         (allowed) => allowed.selector === call.selector

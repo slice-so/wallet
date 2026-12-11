@@ -80,6 +80,7 @@ export type WalletPolicyDescriptor = {
    * without one moves without limit. No other grant has them.
    */
   spendingLimits?: readonly WalletPolicySpendingLimit[]
+  stores?: readonly { slicerId: bigint; address: Address }[]
   validAfter: number
   validUntil: number
   version: 1
@@ -93,8 +94,9 @@ export type WalletCall = {
 
 export type SerializedWalletPolicyDescriptor = Omit<
   WalletPolicyDescriptor,
-  "calls" | "feeLimit" | "spendingLimits"
+  "calls" | "feeLimit" | "spendingLimits" | "stores"
 > & {
+  stores?: { slicerId: string; address: Address }[]
   feeLimit?:
     | { sponsor: Address }
     | { allowance: string; periodSec: number; sponsor?: Address }

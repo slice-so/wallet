@@ -13,6 +13,16 @@ export * from "./policy"
 export * from "./recovery"
 export * from "./recoveryGuardians"
 export * from "./sessionKey"
+export {
+  getSliceStoreScopeInstallCapacity,
+  getSliceStoreScopeUpdateCall,
+  maximumSliceStoreScopeStores,
+  sliceStoreManagementInstallBaseGas,
+  sliceStoreManagementInstallGasPerStore,
+  sliceStoreScopeOperationGasMargin,
+  sliceStoreScopeUpdateBaseGas,
+  sliceStoreScopeUpdateGasPerStore
+} from "./storeScope"
 export type * from "./types/account"
 export type * from "./types/appPermission"
 export type * from "./types/chains"
