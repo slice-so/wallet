@@ -278,15 +278,14 @@ export type SliceWalletAccountChangeChain = {
 
 /**
  * One authority installed on an account that a change uninstalls whole on
- * one chain: an executor (`ParentExecutor`'s parent link), or a permission
- * that signs ERC-8395 grants (`GrantSignaturePolicy`), each with the calls
- * that uninstall it.
+ * one chain: an executor (`ParentExecutor`'s parent link), or a permission,
+ * each with the calls that uninstall it.
  */
 export type SliceWalletAccountEviction = {
   calls: readonly SliceWalletAccountTargetCall[]
 } & (
   | { kind: "parent"; module: Address }
-  | { kind: "grant-signing"; permissionId: Hex }
+  | { kind: "permission"; permissionId: Hex }
 )
 
 /** One chain's own operation of an account change, bound to that chain. */

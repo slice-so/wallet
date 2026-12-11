@@ -3,6 +3,7 @@ import { decodeFunctionData, type Hex, isAddressEqual, slice } from "viem"
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import { isSliceWalletRip7212Available } from "../p256"
 import { sliceWalletKernelAddresses } from "../protocol/constants"
+import { getSliceWalletEvictableModules } from "../protocol/evictableModules"
 import { maxAcceptedSliceCallsPerBatch } from "../protocol/execution/utils/sliceUserOperationLimits"
 import { kernelValidationManagementAbi } from "../protocol/kernel"
 import { sliceWalletLeanSphincsProfile } from "../protocol/leanSphincs"
@@ -40,6 +41,12 @@ export const sliceWalletAccountChangeGas = {
     batch: 40_000n,
     burn: 35_000n,
     cancel: 60_000n,
+    /**
+     * A DomainSignaturePolicy's uninstall with the most domains it takes,
+     * cold, which a change makes taking off a permission that signs messages
+     * (`DomainSignatureUninstallGas.t.sol`).
+     */
+    domainSignatureUninstall: 200_000n,
     marker: 35_000n,
     ownerAddition: 55_000n,
     ownerRemoval: 35_000n,
@@ -131,10 +138,11 @@ const recoveryInstallGasOf = (
   }
 }
 
-/** The call gas of one call of a change, by its kind. */
+/** The call gas of one call of a change on `chainId`, by its kind. */
 const callGasOf = (
   { data = "0x", to }: Pick<SliceKernelCall, "data" | "to">,
-  owners: number
+  owners: number,
+  chainId: number | null
 ) => {
   const cap = sliceWalletRelayLimits.operation.callGasLimit
   if (isAddressEqual(to, sliceWalletKernelAddresses.weightedValidator)) {
@@ -150,7 +158,15 @@ const callGasOf = (
     return timelockFunctionOf(data) === "cancelProposal" ? budget.cancel : cap
   const call = accountFunctionOf(data)
   if (call?.functionName === "setNonce") return budget.marker
-  if (call?.functionName === "uninstallModule") return budget.recoveryUninstall
+  if (call?.functionName === "uninstallModule") {
+    const [, module] = call.args
+    return chainId !== null &&
+      getSliceWalletEvictableModules(chainId).domainSignaturePolicies.some(
+        (policy) => isAddressEqual(policy, module)
+      )
+      ? budget.domainSignatureUninstall
+      : budget.recoveryUninstall
+  }
   if (call?.functionName === "installModule")
     return recoveryInstallGasOf(call.args[0]) ?? cap
   return cap
@@ -238,7 +254,7 @@ export const getSliceWalletAccountChangeGas = ({
     )
   const cap = sliceWalletRelayLimits.operation.callGasLimit
   const callGasLimit = calls.reduce<bigint>(
-    (total, call) => total + callGasOf(call, owners),
+    (total, call) => total + callGasOf(call, owners, chainId),
     budget.batch
   )
   const { leanSphincs, perProofLevel, precompile, solidity } =

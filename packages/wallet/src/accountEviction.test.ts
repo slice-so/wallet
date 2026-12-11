@@ -49,7 +49,9 @@ const [parentExecutor = zeroAddress] =
   getSliceWalletEvictableModules(chainId).executors
 const [grantPolicy = zeroAddress] =
   getSliceWalletEvictableModules(chainId).grantSignaturePolicies
-const { gasPolicy, scopedCallPolicy, weightedSigner } =
+const [domainPolicy = zeroAddress] =
+  getSliceWalletEvictableModules(chainId).domainSignaturePolicies
+const { gasPolicy, scopedCallPolicy, timelockPolicy, weightedSigner } =
   sliceWalletKernelAddresses
 
 const emptyScope: SliceWalletAccountChangeScope = {
@@ -222,7 +224,7 @@ describe("what a change evicts on a chain", () => {
     })
   })
 
-  test("uninstalls a grant-signing permission's policies, then its signer, under its id", () => {
+  test("uninstalls a permission's policies, then its signer, under its id", () => {
     const evictions = getSliceWalletAccountEvictions({
       account,
       chainId,
@@ -233,9 +235,9 @@ describe("what a change evicts on a chain", () => {
         }
       })
     })
-    expect(evictions.map(({ kind }) => kind)).toEqual(["grant-signing"])
+    expect(evictions.map(({ kind }) => kind)).toEqual(["permission"])
     const [eviction] = evictions
-    if (eviction?.kind !== "grant-signing") throw new Error("No eviction.")
+    if (eviction?.kind !== "permission") throw new Error("No eviction.")
     expect(eviction.permissionId).toBe("0x0000000a")
     const id = pad("0x0000000a", { dir: "right", size: 32 })
     // Policies last installed first, then the signer with its selector.
@@ -264,14 +266,41 @@ describe("what a change evicts on a chain", () => {
     ).toBe(true)
   })
 
-  test("leaves what isn't installed, isn't grant signing, or holds a module whose uninstall it can't bound", () => {
+  test("uninstalls the permissions it is given of any of Slice's policies, a recovery method's and a message-signing one's alike, in their order", () => {
+    const evictions = getSliceWalletAccountEvictions({
+      account,
+      chainId,
+      permissionIds: ["0x00000002", "0x00000003"],
+      state: stateOf({
+        permissions: {
+          "0x00000002": grantSigning({
+            policies: [scopedCallPolicy, timelockPolicy],
+            signerWeight: 16
+          }),
+          "0x00000003": grantSigning({ policies: [domainPolicy] })
+        }
+      })
+    })
+    expect(
+      evictions.map((eviction) => ({
+        modules: eviction.calls.map(({ data }) => uninstallOf(data).module),
+        permissionId: eviction.kind === "permission" && eviction.permissionId
+      }))
+    ).toEqual([
+      {
+        modules: [timelockPolicy, scopedCallPolicy, weightedSigner],
+        permissionId: "0x00000002"
+      },
+      { modules: [domainPolicy, weightedSigner], permissionId: "0x00000003" }
+    ])
+  })
+
+  test("leaves what isn't installed or holds a module whose uninstall it can't bound", () => {
     const permissions: Record<string, Held> = {
       // Uninstalled already.
       "0x00000001": grantSigning({ installed: false }),
-      // A recovery method's: no grant signing.
-      "0x00000002": grantSigning({
-        policies: [scopedCallPolicy, sliceWalletKernelAddresses.timelockPolicy]
-      }),
+      // No policy: nothing Slice's bounds it.
+      "0x00000002": grantSigning({ policies: [] }),
       // A scoped execution hook.
       "0x00000003": grantSigning({
         hook: sliceWalletKernelAddresses.spendingLimitHook
@@ -329,14 +358,20 @@ describe("what a change evicts on a chain", () => {
     const evictions = getSliceWalletAccountEvictions({
       account,
       chainId,
-      permissionIds: ["0x00000001"],
+      permissionIds: ["0x00000001", "0x00000002", "0x00000003"],
       state: stateOf({
         executors: [parentExecutor],
-        permissions: { "0x00000001": grantSigning() }
+        permissions: {
+          "0x00000001": grantSigning(),
+          "0x00000002": grantSigning({ policies: [domainPolicy] }),
+          "0x00000003": grantSigning({
+            policies: [scopedCallPolicy, timelockPolicy]
+          })
+        }
       })
     })
     const calls = evictions.flatMap((eviction) => eviction.calls)
-    expect(calls).toHaveLength(3)
+    expect(calls).toHaveLength(8)
     for (const call of calls)
       expect(
         classifySliceSmartAccountCall(

@@ -24,9 +24,9 @@ import type {
 } from "./types/rotation"
 
 /**
- * The most grant-signing permissions one change reads and uninstalls on a
- * chain: two calls each, beside its own calls and the target's markers in
- * one batch.
+ * The most permissions one change reads and uninstalls on a chain, a call
+ * for each of their modules, beside its own calls and the target's markers
+ * in one batch.
  */
 export const sliceWalletAccountEvictionPermissionLimit = 4
 
@@ -40,25 +40,40 @@ const evictableSignerWeight = 16
 const sameAddress = (left: Address, right: Address) =>
   isAddressEqual(left, right)
 
-/** The kind of each of Slice's policies a grant-signing permission may hold. */
-const policyKinds = (chainId: number) =>
-  new Map<string, SliceKernelPolicy["kind"]>([
-    ...getSliceWalletEvictableModules(chainId).grantSignaturePolicies.map(
+/**
+ * The kind of each of Slice's policies an evicted permission may hold: those
+ * whose uninstall the change's gas covers.
+ */
+const policyKinds = (chainId: number) => {
+  const { domainSignaturePolicies, grantSignaturePolicies } =
+    getSliceWalletEvictableModules(chainId)
+  return new Map<string, SliceKernelPolicy["kind"]>([
+    ...grantSignaturePolicies.map(
       (address) => [address.toLowerCase(), "grant-signature"] as const
     ),
+    ...domainSignaturePolicies.map(
+      (address) => [address.toLowerCase(), "domain-signature"] as const
+    ),
+    [sliceWalletKernelAddresses.scopedCallPolicy.toLowerCase(), "call"],
+    [
+      sliceWalletKernelAddresses.denySignaturePolicy.toLowerCase(),
+      "deny-signature"
+    ],
     [sliceWalletKernelAddresses.gasPolicy.toLowerCase(), "gas"],
     [sliceWalletKernelAddresses.rateLimitPolicy.toLowerCase(), "rate-limit"],
+    [sliceWalletKernelAddresses.timelockPolicy.toLowerCase(), "timelock"],
     [sliceWalletKernelAddresses.timestampPolicy.toLowerCase(), "timestamp"]
   ])
+}
 
 /**
  * `scope` with what `getSliceWalletAccountEvictions` reads on `chainIds`
  * besides, in the same read: whether `account` has Slice's ParentExecutor
- * installed, and the permissions of `permissionIds` (the grant-signing
- * permissions the index holds of the account, at most
- * `sliceWalletAccountEvictionPermissionLimit`), each one's modules. What
- * doesn't fit one state read is left out, the permissions first: the read
- * never grows past what it holds for them.
+ * installed, and the permissions of `permissionIds` (those the caller would
+ * take off, at most `sliceWalletAccountEvictionPermissionLimit`, the first
+ * ones kept), each one's modules. What doesn't fit one state read is left
+ * out, the permissions first: the read never grows past what it holds for
+ * them.
  */
 export const withSliceWalletAccountEvictionScope = (
   scope: SliceWalletAccountChangeScope,
@@ -113,20 +128,22 @@ export const withSliceWalletAccountEvictionScope = (
 }
 
 /**
- * What a change uninstalls on one chain that Slice ID never installs on a
- * person's account, from that chain's state (read through
- * `withSliceWalletAccountEvictionScope`), each whole, in this order:
+ * What a change uninstalls on one chain besides its own calls, from that
+ * chain's state (read through `withSliceWalletAccountEvictionScope`), each
+ * whole, in this order:
  *
- * 1. each of Slice's ParentExecutors installed: the parent account's link;
- * 2. each permission of `permissionIds` Kernel holds with Slice's
- *    GrantSignaturePolicy: its policies, then its signer.
+ * 1. each of Slice's ParentExecutors installed: the parent account's link,
+ *    which Slice ID never installs on a person's account;
+ * 2. each permission of `permissionIds` Kernel holds, in their order: its
+ *    policies, then its signer. The caller picks them: authority the
+ *    account's own records don't hold, never one they do.
  *
  * A permission is uninstalled only where each of its modules is one of
  * Slice's whose uninstall the change's gas covers: a WeightedSigner of at
  * most 16 members, a co-signed session or WebAuthn signer, Slice's
- * grant-signature, gas, rate-limit and timestamp policies, and no scoped
- * hook. Any other stays. Nothing is uninstalled where the account has no
- * code.
+ * scoped-call, grant-signature, domain-signature, deny-signature, timelock,
+ * gas, rate-limit and timestamp policies, and no scoped hook. Any other
+ * stays. Nothing is uninstalled where the account has no code.
  */
 export const getSliceWalletAccountEvictions = ({
   account,
@@ -140,8 +157,7 @@ export const getSliceWalletAccountEvictions = ({
   state: SliceWalletAccountStateWithoutDigest
 }): SliceWalletAccountEviction[] => {
   if (!state.deployed) return []
-  const { executors, grantSignaturePolicies } =
-    getSliceWalletEvictableModules(chainId)
+  const { executors } = getSliceWalletEvictableModules(chainId)
   const parents = (state.executors ?? [])
     .filter((module) =>
       executors.some((executor) => sameAddress(executor, module))
@@ -178,7 +194,7 @@ export const getSliceWalletAccountEvictions = ({
     sliceWalletKernelAddresses.webAuthnSigner,
     sliceWalletKernelAddresses.weightedSigner
   ]
-  const grants = [
+  const permissions = [
     ...new Set(permissionIds.map((id) => id.toLowerCase() as Hex))
   ].flatMap((permissionId): SliceWalletAccountEviction[] => {
     const held = state.permissions.get(permissionId)
@@ -186,9 +202,7 @@ export const getSliceWalletAccountEvictions = ({
       held === undefined ||
       !held.installed ||
       held.hook !== undefined ||
-      !held.policies.some((policy) =>
-        grantSignaturePolicies.some((grant) => sameAddress(grant, policy))
-      ) ||
+      held.policies.length === 0 ||
       !held.policies.every((policy) => kinds.has(policy.toLowerCase())) ||
       !signers.some((signer) => sameAddress(signer, held.signer)) ||
       (sameAddress(held.signer, sliceWalletKernelAddresses.weightedSigner) &&
@@ -200,17 +214,16 @@ export const getSliceWalletAccountEvictions = ({
       {
         calls: encodeKernelPermissionUninstallCalls(account, {
           id: permissionId,
-          policies: held.policies.map((address) => ({
-            address,
-            data: "0x",
-            kind: kinds.get(address.toLowerCase()) ?? "grant-signature"
-          })),
+          policies: held.policies.flatMap((address) => {
+            const kind = kinds.get(address.toLowerCase())
+            return kind === undefined ? [] : [{ address, data: "0x", kind }]
+          }),
           signer: { address: held.signer, data: "0x" }
         }),
-        kind: "grant-signing",
+        kind: "permission",
         permissionId
       }
     ]
   })
-  return [...parents, ...grants]
+  return [...parents, ...permissions]
 }

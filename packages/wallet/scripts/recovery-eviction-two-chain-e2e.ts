@@ -10,14 +10,16 @@
  *
  * 1. The account, created by a passkey with a recovery key as its one
  *    guardian, is deployed on both chains. Its root links a parent account
- *    (ParentExecutor) and installs a grant-signing permission
- *    (GrantSignaturePolicy) there, in one operation it signs once.
+ *    (ParentExecutor), and installs a grant-signing permission
+ *    (GrantSignaturePolicy) and an app's key under WeightedSigner that
+ *    Slice ID has no record of, there, in one operation it signs once.
  * 2. The recovery key recovers the account on both chains: the recovered
- *    passkey is the root's only owner, and the link and the permission
+ *    passkey is the root's only owner, and the link and the permissions
  *    stay, since a recovery replaces the root alone.
  * 3. The recovered passkey's first change (it adds a passkey and removes
- *    the lost one) also uninstalls them, in the same operation on each
- *    chain, signed with one approval: neither chain holds either after it.
+ *    the lost one) also uninstalls them, the unrecorded permission first
+ *    as Slice ID orders them, in the same operation on each chain, signed
+ *    with one approval: neither chain holds any of them after it.
  */
 
 import { parentExecutorAbi } from "@slicekit/abi/wallet"
@@ -52,6 +54,7 @@ import { readSliceWalletRoot } from "../src/protocol/authorization"
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryKeyGuardians,
+  encodeSliceWalletAppGrantSignerData,
   encodeSliceWalletSessionSigner,
   getSliceWalletChainPolicy,
   parseSliceWalletAccountTarget,
@@ -63,6 +66,7 @@ import {
 import {
   encodeKernelInstallPackagesCall,
   getKernelEntryPointNonce,
+  getKernelPermissionInstalls,
   getKernelReplayableRootNonceKey,
   kernelModuleType,
   sliceWalletCurrentDeploymentProfileId
@@ -256,8 +260,40 @@ const grant = getSliceWalletGrantRoot({
   )
 })
 const grantId = grant.id.toLowerCase() as Hex
+/**
+ * An app's key the root installs without Slice ID, which the registry holds
+ * no app grant of: a leanSPHINCS key under WeightedSigner, valid for a time.
+ */
+const unrecordedId: Hex = "0x7e57a001"
+const unrecordedInstalls = getKernelPermissionInstalls({
+  id: unrecordedId,
+  policies: [
+    {
+      address: sliceWalletKernelAddresses.timestampPolicy,
+      data: encodeAbiParameters(
+        [{ type: "uint48" }, { type: "uint48" }],
+        [0, 281474976710655]
+      ),
+      kind: "timestamp"
+    }
+  ],
+  signer: {
+    address: sliceWalletKernelAddresses.weightedSigner,
+    data: encodeSliceWalletAppGrantSignerData(
+      encodeSliceWalletSessionSigner(
+        pad(keccak256(stringToHex("an app key")), {
+          dir: "right",
+          size: sliceWalletLeanSphincsKeyBytes
+        }),
+        sliceWalletLeanSphincsVerifiers[0] ?? fail("no leanSPHINCS verifier.")
+      )
+    )
+  }
+})
+/** Slice ID's order: the unrecorded permissions, then the grant-signing ones. */
+const evictedIds = [unrecordedId, grantId]
 
-/** Whether each chain holds the parent's link and the grant-signing permission. */
+/** Whether each chain holds the parent's link and the two permissions. */
 const heldOn = async (chain: Chain) => {
   const state = await readSliceWalletAccountState({
     account,
@@ -268,7 +304,7 @@ const heldOn = async (chain: Chain) => {
       guardians: [],
       keys: [],
       owners: [],
-      permissionIds: [grantId],
+      permissionIds: evictedIds,
       proposals: []
     }
   })
@@ -283,15 +319,16 @@ const heldOn = async (chain: Chain) => {
     fail(`Kernel and ParentExecutor disagree on ${chain.chainId}.`)
   return {
     granted: state.permissions.get(grantId)?.installed ?? false,
-    linked
+    linked,
+    unrecorded: state.permissions.get(unrecordedId)?.installed ?? false
   }
 }
 const expectHeld = async (expected: boolean, when: string) => {
   for (const chain of chains) {
-    const { granted, linked } = await heldOn(chain)
-    if (granted !== expected || linked !== expected)
+    const { granted, linked, unrecorded } = await heldOn(chain)
+    if (granted !== expected || linked !== expected || unrecorded !== expected)
       fail(
-        `${when}, chain ${chain.chainId} holds the link: ${linked}, the permission: ${granted}.`
+        `${when}, chain ${chain.chainId} holds the link: ${linked}, the grant-signing permission: ${granted}, the unrecorded one: ${unrecorded}.`
       )
   }
 }
@@ -328,7 +365,8 @@ const expectHeld = async (expected: boolean, when: string) => {
             ),
             moduleType: kernelModuleType.executor
           },
-          ...grant.installs
+          ...grant.installs,
+          ...unrecordedInstalls
         ]),
         to: account,
         value: 0n
@@ -361,7 +399,7 @@ const expectHeld = async (expected: boolean, when: string) => {
   for (const chain of chains) await submit(chain, signed)
   await expectHeld(true, "after the root's install")
   console.log(
-    "✓ the root linked a parent account and installed a grant-signing permission on both chains"
+    "✓ the root linked a parent account and installed a grant-signing permission and an unrecorded app key on both chains"
   )
 }
 
@@ -463,7 +501,7 @@ if ((await rootsOf(rootKey.publicKey)).some(({ holds }) => holds))
   fail("the lost passkey still holds the root.")
 await expectHeld(true, "after the recovery")
 console.log(
-  "✓ recovered by the recovery key on both chains: the link and the permission stay"
+  "✓ recovered by the recovery key on both chains: the link and the permissions stay"
 )
 
 // 3. The recovered passkey's first change: it adds a passkey and removes
@@ -489,7 +527,7 @@ console.log(
       recoveryMethods: [recoveryMethod],
       target
     }),
-    { account, chainIds, permissionIds: [grantId] }
+    { account, chainIds, permissionIds: evictedIds }
   )
   const priced = await Promise.all(
     chains.map(async (chain) => {
@@ -502,13 +540,16 @@ console.log(
       const evictions = getSliceWalletAccountEvictions({
         account,
         chainId: chain.chainId,
-        permissionIds: [grantId],
+        permissionIds: evictedIds,
         state
       })
-      if (
-        evictions.map(({ kind }) => kind).join(",") !== "parent,grant-signing"
+      const evicted = evictions.map((eviction) =>
+        eviction.kind === "permission" ? eviction.permissionId : eviction.kind
       )
-        fail(`chain ${chain.chainId} doesn't evict the link and the grant.`)
+      if (evicted.join(",") !== ["parent", ...evictedIds].join(","))
+        fail(
+          `chain ${chain.chainId} evicts ${evicted.join(", ")}, not the link and the two permissions.`
+        )
       const { baseFeePerGas } = await chain.client.getBlock()
       return {
         chainId: chain.chainId,
@@ -568,6 +609,6 @@ console.log(
     fail("the added passkey isn't an owner on both chains.")
   await expectHeld(false, "after the recovered passkey's first change")
   console.log(
-    "✓ the recovered passkey's first change took the link and the permission off both chains, in its one operation there"
+    "✓ the recovered passkey's first change took the link and the two permissions off both chains, in its one operation there"
   )
 }

@@ -101,6 +101,7 @@ export type SliceKernelPolicy = {
   kind:
     | "call"
     | "deny-signature"
+    | "domain-signature"
     | "gas"
     | "grant-signature"
     | "rate-limit"

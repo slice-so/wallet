@@ -305,21 +305,21 @@ const isAcceptedRotationKeyBurnCall = (call: SliceSmartAccountCall) => {
 /**
  * An uninstall of one of Slice's modules that give the account's authority
  * to another key or account (`getSliceWalletEvictableModules`): a parent
- * account's link, or a grant-signing permission's policy. Only removed,
- * never installed, through this policy.
+ * account's link, or a grant- or message-signing permission's policy. Only
+ * removed, never installed, through this policy.
  */
 const isAcceptedEvictableModuleUninstall = (
   chainId: number,
   moduleType: bigint,
   module: Address
 ) => {
-  const { executors, grantSignaturePolicies } =
+  const { domainSignaturePolicies, executors, grantSignaturePolicies } =
     getSliceWalletEvictableModules(chainId)
   const modules =
     moduleType === 2n
       ? executors
       : moduleType === 5n
-        ? grantSignaturePolicies
+        ? [...grantSignaturePolicies, ...domainSignaturePolicies]
         : []
   return modules.some((candidate) => isAddressEqual(candidate, module))
 }
