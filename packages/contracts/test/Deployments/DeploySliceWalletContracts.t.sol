@@ -6,10 +6,13 @@ import {DeploySliceWalletContractsScript} from "../../script/DeploySliceWalletCo
 
 /// @dev DeploySliceWalletContracts, the script deploy-wallet-contracts.sh broadcasts: bit i of its mask
 ///      deploys exactly the contract at index i of the shell's `contract_keys`, at that contract's
-///      address in `deployments/addresses.json`, and a full run over deployed contracts sends nothing.
+///      address in `deployments/addresses.json`, except LeanSphincsAdapter (16), which no mask deploys, and a
+///      full run over deployed contracts sends nothing.
 ///      It runs on OP Mainnet, where Forge doesn't route a salted `new` through the canonical deployer,
 ///      so each contract lands at its manifest address only through the deployer itself.
 contract DeploySliceWalletContractsTest is Test {
+    uint256 private constant ADAPTER = 16;
+
     function testEachMaskBitDeploysItsManifestContract() public {
         vm.chainId(10);
         string memory deployments = vm.readFile("deployments/addresses.json");
@@ -44,8 +47,14 @@ contract DeploySliceWalletContractsTest is Test {
         );
         address[18] memory expected;
         for (uint256 i; i < keys.length; i++) {
-            expected[i] = vm.parseJsonAddress(deployments, string.concat(".contracts.", keys[i], ".address"));
             vm.setEnv("SLICE_WALLET_DEPLOYMENT_MASK", vm.toString(uint256(1) << i));
+            if (i == ADAPTER) {
+                DeploySliceWalletContractsScript script = new DeploySliceWalletContractsScript();
+                vm.expectRevert("LeanSphincsAdapter is held back");
+                script.run();
+                continue;
+            }
+            expected[i] = vm.parseJsonAddress(deployments, string.concat(".contracts.", keys[i], ".address"));
             address[18] memory deployed = new DeploySliceWalletContractsScript().run();
             for (uint256 j; j < keys.length; j++) {
                 assertEq(
@@ -55,7 +64,9 @@ contract DeploySliceWalletContractsTest is Test {
             assertGt(expected[i].code.length, 0, keys[i]);
         }
 
-        vm.setEnv("SLICE_WALLET_DEPLOYMENT_MASK", vm.toString((uint256(1) << keys.length) - 1));
+        vm.setEnv(
+            "SLICE_WALLET_DEPLOYMENT_MASK", vm.toString(((uint256(1) << keys.length) - 1) & ~(uint256(1) << ADAPTER))
+        );
         vm.expectCall(CREATE2_FACTORY, "", 0);
         address[18] memory again = new DeploySliceWalletContractsScript().run();
         for (uint256 i; i < keys.length; i++) {

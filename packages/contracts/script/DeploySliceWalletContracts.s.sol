@@ -17,7 +17,6 @@ import {ScopedCallPolicy} from "../src/policies/ScopedCallPolicy.sol";
 import {GasPolicy} from "../src/policies/GasPolicy.sol";
 import {CosignedSessionSigner} from "../src/signers/CosignedSessionSigner.sol";
 import {P256KeyVerifier} from "../src/verifiers/P256KeyVerifier.sol";
-import {LeanSphincsAdapter} from "../src/verifiers/LeanSphincsAdapter.sol";
 import {CompositeKeyVerifier} from "../src/verifiers/CompositeKeyVerifier.sol";
 import {DeployDelegationVerifierScript} from "./DeployDelegationVerifier.s.sol";
 
@@ -26,7 +25,9 @@ import {DeployDelegationVerifierScript} from "./DeployDelegationVerifier.s.sol";
 /// addresses. The repository deployment command sets the mask to contracts
 /// missing on the target chain, then verifies and records the resulting runtime
 /// bytecode. The ZeroDev modules the wallets use are ZeroDev's own deployments
-/// (`deployments/zerodev-modules.json`), never deployed here.
+/// (`deployments/zerodev-modules.json`), never deployed here. LeanSphincsAdapter
+/// (bit 16) is held back until the leanSPHINCS verifier's audit: no mask deploys
+/// it, and development chains get it from SeedKernel.
 contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
     uint256 private constant AUTHORIZATION_REGISTRY = 1 << 0;
     uint256 private constant SLICER_REGISTRY_HOOK = 1 << 1;
@@ -46,7 +47,7 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
     uint256 private constant P256_KEY_VERIFIER = 1 << 15;
     uint256 private constant LEAN_SPHINCS_ADAPTER = 1 << 16;
     uint256 private constant COMPOSITE_KEY_VERIFIER = 1 << 17;
-    uint256 private constant ALL_CONTRACTS = (1 << 18) - 1;
+    uint256 private constant ALL_CONTRACTS = ((1 << 18) - 1) & ~LEAN_SPHINCS_ADAPTER;
 
     bytes32 private constant AUTHORIZATION_REGISTRY_SALT =
         keccak256("slice.kernel.authorization-revocation-registry.v1");
@@ -64,11 +65,11 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
     bytes32 private constant COSIGNED_SESSION_SIGNER_SALT = keccak256("slice.kernel.cosigned-session-signer.v1");
     bytes32 private constant GRANT_SIGNATURE_POLICY_SALT = keccak256("slice.kernel.grant-signature-policy.v1");
     bytes32 private constant P256_KEY_VERIFIER_SALT = keccak256("slice.kernel.p256-key-verifier.v1");
-    bytes32 private constant LEAN_SPHINCS_ADAPTER_SALT = keccak256("slice.kernel.leansphincs-adapter.v1");
     bytes32 private constant COMPOSITE_KEY_VERIFIER_SALT = keccak256("slice.kernel.composite-key-verifier.v1");
 
     function run() external returns (address[18] memory deployed) {
         uint256 deploymentMask = vm.envOr("SLICE_WALLET_DEPLOYMENT_MASK", ALL_CONTRACTS);
+        require(deploymentMask & LEAN_SPHINCS_ADAPTER == 0, "LeanSphincsAdapter is held back");
         require(deploymentMask <= ALL_CONTRACTS, "Invalid Slice wallet deployment mask");
 
         if (deploymentMask & AUTHORIZATION_REGISTRY != 0) deployed[0] = _deployAuthorizationRegistry();
@@ -115,10 +116,6 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
         }
         if (deploymentMask & P256_KEY_VERIFIER != 0) {
             deployed[15] = _deployCreate2(P256_KEY_VERIFIER_SALT, type(P256KeyVerifier).creationCode, "P256KeyVerifier");
-        }
-        if (deploymentMask & LEAN_SPHINCS_ADAPTER != 0) {
-            deployed[16] =
-                _deployCreate2(LEAN_SPHINCS_ADAPTER_SALT, type(LeanSphincsAdapter).creationCode, "LeanSphincsAdapter");
         }
         if (deploymentMask & COMPOSITE_KEY_VERIFIER != 0) {
             deployed[17] = _deployCreate2(
