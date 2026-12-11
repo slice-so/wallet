@@ -15,6 +15,7 @@ import {GrantSignaturePolicy} from "../src/policies/GrantSignaturePolicy.sol";
 import {SpendingLimitHook} from "../src/hooks/SpendingLimitHook.sol";
 import {ParentExecutor} from "../src/executors/ParentExecutor.sol";
 import {ScopedCallPolicy} from "../src/policies/ScopedCallPolicy.sol";
+import {StoreScopePolicy} from "../src/policies/StoreScopePolicy.sol";
 import {GasPolicy} from "../src/policies/GasPolicy.sol";
 import {CosignedSessionSigner} from "../src/signers/CosignedSessionSigner.sol";
 import {P256KeyVerifier} from "../src/verifiers/P256KeyVerifier.sol";
@@ -159,6 +160,7 @@ contract SeedKernelScript is SeedHelpers, SliceStakerDeployment, OutsideVerifier
         _deployLocalContract("slice.kernel.spending-limit-hook.v1", type(SpendingLimitHook).creationCode);
         _deployLocalContract("slice.kernel.parent-executor.v1", type(ParentExecutor).creationCode);
         _deployLocalContract("slice.kernel.scoped-call-policy.v1", type(ScopedCallPolicy).creationCode);
+        _deployLocalContract("slice.kernel.store-scope-policy.v1", type(StoreScopePolicy).creationCode);
         _deployLocalContract("slice.kernel.gas-policy.v1", type(GasPolicy).creationCode);
         _deployLocalContract("slice.kernel.cosigned-session-signer.v1", type(CosignedSessionSigner).creationCode);
         _deployLocalContract("slice.kernel.grant-signature-policy.v1", type(GrantSignaturePolicy).creationCode);

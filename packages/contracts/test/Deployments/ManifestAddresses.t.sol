@@ -14,6 +14,7 @@ import {SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
 import {SpendingLimitHook} from "../../src/hooks/SpendingLimitHook.sol";
 import {ParentExecutor} from "../../src/executors/ParentExecutor.sol";
 import {ScopedCallPolicy} from "../../src/policies/ScopedCallPolicy.sol";
+import {StoreScopePolicy} from "../../src/policies/StoreScopePolicy.sol";
 import {GasPolicy} from "../../src/policies/GasPolicy.sol";
 import {CompositeKeyVerifier} from "../../src/verifiers/CompositeKeyVerifier.sol";
 import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
@@ -61,6 +62,7 @@ contract ManifestAddressesTest is Test {
         );
         _assertManifest("parentExecutor", "slice.kernel.parent-executor.v1", type(ParentExecutor).creationCode);
         _assertManifest("scopedCallPolicy", "slice.kernel.scoped-call-policy.v1", type(ScopedCallPolicy).creationCode);
+        _assertManifest("storeScopePolicy", "slice.kernel.store-scope-policy.v1", type(StoreScopePolicy).creationCode);
         _assertManifest("gasPolicy", "slice.kernel.gas-policy.v1", type(GasPolicy).creationCode);
         _assertManifest(
             "cosignedSessionSigner", "slice.kernel.cosigned-session-signer.v1", type(CosignedSessionSigner).creationCode

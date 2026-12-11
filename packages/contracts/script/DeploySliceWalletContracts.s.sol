@@ -14,6 +14,7 @@ import {GrantSignaturePolicy} from "../src/policies/GrantSignaturePolicy.sol";
 import {SpendingLimitHook} from "../src/hooks/SpendingLimitHook.sol";
 import {ParentExecutor} from "../src/executors/ParentExecutor.sol";
 import {ScopedCallPolicy} from "../src/policies/ScopedCallPolicy.sol";
+import {StoreScopePolicy} from "../src/policies/StoreScopePolicy.sol";
 import {GasPolicy} from "../src/policies/GasPolicy.sol";
 import {CosignedSessionSigner} from "../src/signers/CosignedSessionSigner.sol";
 import {P256KeyVerifier} from "../src/verifiers/P256KeyVerifier.sol";
@@ -47,7 +48,8 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
     uint256 private constant P256_KEY_VERIFIER = 1 << 15;
     uint256 private constant LEAN_SPHINCS_ADAPTER = 1 << 16;
     uint256 private constant COMPOSITE_KEY_VERIFIER = 1 << 17;
-    uint256 private constant ALL_CONTRACTS = ((1 << 18) - 1) & ~LEAN_SPHINCS_ADAPTER;
+    uint256 private constant STORE_SCOPE_POLICY = 1 << 18;
+    uint256 private constant ALL_CONTRACTS = ((1 << 19) - 1) & ~LEAN_SPHINCS_ADAPTER;
 
     bytes32 private constant AUTHORIZATION_REGISTRY_SALT =
         keccak256("slice.kernel.authorization-revocation-registry.v1");
@@ -66,8 +68,9 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
     bytes32 private constant GRANT_SIGNATURE_POLICY_SALT = keccak256("slice.kernel.grant-signature-policy.v1");
     bytes32 private constant P256_KEY_VERIFIER_SALT = keccak256("slice.kernel.p256-key-verifier.v1");
     bytes32 private constant COMPOSITE_KEY_VERIFIER_SALT = keccak256("slice.kernel.composite-key-verifier.v1");
+    bytes32 private constant STORE_SCOPE_POLICY_SALT = keccak256("slice.kernel.store-scope-policy.v1");
 
-    function run() external returns (address[18] memory deployed) {
+    function run() external returns (address[19] memory deployed) {
         uint256 deploymentMask = vm.envOr("SLICE_WALLET_DEPLOYMENT_MASK", ALL_CONTRACTS);
         require(deploymentMask & LEAN_SPHINCS_ADAPTER == 0, "LeanSphincsAdapter is held back");
         require(deploymentMask <= ALL_CONTRACTS, "Invalid Slice wallet deployment mask");
@@ -121,6 +124,10 @@ contract DeploySliceWalletContractsScript is CanonicalCreate2Script {
             deployed[17] = _deployCreate2(
                 COMPOSITE_KEY_VERIFIER_SALT, type(CompositeKeyVerifier).creationCode, "CompositeKeyVerifier"
             );
+        }
+        if (deploymentMask & STORE_SCOPE_POLICY != 0) {
+            deployed[18] =
+                _deployCreate2(STORE_SCOPE_POLICY_SALT, type(StoreScopePolicy).creationCode, "StoreScopePolicy");
         }
     }
 

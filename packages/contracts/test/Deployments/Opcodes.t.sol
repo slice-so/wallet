@@ -11,6 +11,7 @@ import {DomainSignaturePolicy} from "../../src/policies/DomainSignaturePolicy.so
 import {GasPolicy} from "../../src/policies/GasPolicy.sol";
 import {GrantSignaturePolicy} from "../../src/policies/GrantSignaturePolicy.sol";
 import {ScopedCallPolicy} from "../../src/policies/ScopedCallPolicy.sol";
+import {StoreScopePolicy} from "../../src/policies/StoreScopePolicy.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {AuthorizationRevocationRegistry} from "../../src/registries/AuthorizationRevocationRegistry.sol";
 import {CosignedSessionSigner} from "../../src/signers/CosignedSessionSigner.sol";
@@ -26,7 +27,7 @@ import {Staker} from "../../src/Staker.sol";
 ///      contract may use an opcode newer than Cancun. Osaka added CLZ (0x1e); Prague added none.
 contract OpcodesTest is Test {
     function testNoContractUsesAnOpcodeNewerThanCancun() public {
-        address[19] memory deployed = [
+        address[20] memory deployed = [
             address(new AuthorizationRevocationRegistry()),
             address(new SlicerRegistryHook()),
             address(new TimelockPolicy()),
@@ -39,6 +40,7 @@ contract OpcodesTest is Test {
             address(new SpendingLimitHook()),
             address(new ParentExecutor()),
             address(new ScopedCallPolicy()),
+            address(new StoreScopePolicy()),
             address(new GasPolicy()),
             address(new CosignedSessionSigner()),
             address(new GrantSignaturePolicy()),
@@ -54,7 +56,7 @@ contract OpcodesTest is Test {
 
     /// @dev Constructors run on the chain too.
     function testNoConstructorUsesAnOpcodeNewerThanCancun() public pure {
-        bytes[19] memory creations = [
+        bytes[20] memory creations = [
             type(AuthorizationRevocationRegistry).creationCode,
             type(SlicerRegistryHook).creationCode,
             type(TimelockPolicy).creationCode,
@@ -67,6 +69,7 @@ contract OpcodesTest is Test {
             type(SpendingLimitHook).creationCode,
             type(ParentExecutor).creationCode,
             type(ScopedCallPolicy).creationCode,
+            type(StoreScopePolicy).creationCode,
             type(GasPolicy).creationCode,
             type(CosignedSessionSigner).creationCode,
             type(GrantSignaturePolicy).creationCode,
