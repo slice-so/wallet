@@ -106,7 +106,7 @@ const bare: SliceWalletAccountTarget = {
 /** As a writer may list it: no list in its canonical order. */
 const full: SliceWalletAccountTarget = {
   account,
-  owners: [second, root],
+  owners: [root, second],
   recovery,
   removed: [
     {
@@ -130,7 +130,7 @@ const full: SliceWalletAccountTarget = {
 const bareHash =
   "0x0bd6a2c59420da68231296db645033c24204c2ce27d32227cc54711b6bf46b1e"
 const fullHash =
-  "0xdec83a1904d7385d7a773cb94a3992174b84a74cbd857613e48e8da37cac2809"
+  "0x535ff8c46aa01d61d4bd2eb6ee39db971dc316f29a18b9da8b017c702cb9d830"
 
 describe("an account's target", () => {
   test("hashes its encoding as written out here", () => {
@@ -213,7 +213,7 @@ describe("an account's target", () => {
             "slice-id-account-target-v1",
             account,
             7n,
-            keccak256(encodeAbiParameters(passkeys, [[root, second]])),
+            keccak256(encodeAbiParameters(passkeys, [[second, root]])),
             keccak256(
               encodeAbiParameters(
                 [
@@ -282,20 +282,20 @@ describe("an account's target", () => {
         12
       )
     expect(ownerIdOf(root.publicKey)).toBe(
-      "0x8036cb66eb93c10da0465bd6ae3af07551fa5bc2"
+      "0xcff2e21a8805885afc32117dfce668f2659d8ddc"
     )
     expect(getSliceWalletOwnerId(root.publicKey).toLowerCase()).toBe(
-      "0x8036cb66eb93c10da0465bd6ae3af07551fa5bc2"
+      "0xcff2e21a8805885afc32117dfce668f2659d8ddc"
     )
     expect(ownerIdOf(second.publicKey)).toBe(
-      "0x80565a6c603fda5401e358a61aa90e05bfd15e41"
+      "0xbf59c8003425163ab98b18557a2907e1efff0d44"
     )
     expect(getSliceWalletOwnerId(second.publicKey).toLowerCase()).toBe(
-      "0x80565a6c603fda5401e358a61aa90e05bfd15e41"
+      "0xbf59c8003425163ab98b18557a2907e1efff0d44"
     )
     expect(canonical).toEqual({
       account,
-      owners: [root, second],
+      owners: [second, root],
       recovery: {
         permissionId: "0xc177f99e",
         recoveryGuardians: {
@@ -513,7 +513,7 @@ describe("a target's markers", () => {
       "0x030bd6a2c59420da68231296db645033c24204c2ce27d322"
     )
     expect(toHex(getSliceWalletAccountTargetKey(fullHash), { size: 24 })).toBe(
-      "0x03dec83a1904d7385d7a773cb94a3992174b84a74cbd8576"
+      "0x03535ff8c46aa01d61d4bd2eb6ee39db971dc316f29a18b9"
     )
     expect(
       buildSliceWalletAccountTargetMarkerCalls({
@@ -541,7 +541,7 @@ describe("a target's markers", () => {
       }).map(({ data }) => data)
     ).toEqual([
       "0x7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007",
-      "0x7adc576e000000000000000003dec83a1904d7385d7a773cb94a3992174b84a74cbd85760000000000000000000000000000000000000000000000000000000000000001"
+      "0x7adc576e000000000000000003535ff8c46aa01d61d4bd2eb6ee39db971dc316f29a18b90000000000000000000000000000000000000000000000000000000000000001"
     ])
     expect(() => getSliceWalletAccountTargetKey("0x1234")).toThrow("32 bytes")
     expect(() =>

@@ -8,7 +8,7 @@ import type { SliceWalletLeanSphincsProfile } from "./types/leanSphincs"
 
 /**
  * Slice's LeanSphincsAdapter, over the leanSPHINCS verifier
- * (`ethereum/lean-sphincs`): 92,665 gas a check measured through the adapter
+ * (`ethereum/lean-sphincs`): 92,629 gas a check measured through the adapter
  * (`LeanSphincsLibrary.t.sol`), with a margin.
  */
 const leanSphincsProfile = Object.freeze({

@@ -3,7 +3,7 @@ pragma solidity ^0.8.30;
 
 import {IERC7913SignatureVerifier} from "../interfaces/IERC7913SignatureVerifier.sol";
 
-/// @dev The leanSPHINCS verifier (`ethereum/lean-sphincs` at 1758c48, `evm/src/LeanSphincs.sol`).
+/// @dev The leanSPHINCS verifier (`ethereum/lean-sphincs` at e03316d, `evm/src/LeanSphincs.sol`).
 interface ILeanSphincs {
     function verify(bytes32 p, bytes32 root, bytes32 m0, bytes32 m1, bytes calldata signature)
         external
@@ -13,11 +13,11 @@ interface ILeanSphincs {
 
 /// @title LeanSphincsAdapter
 /// @author jacopo.eth
-/// @notice ERC-7913 adapter for the leanSPHINCS verifier (`ethereum/lean-sphincs` at 1758c48). Verifies a 36-byte
+/// @notice ERC-7913 adapter for the leanSPHINCS verifier (`ethereum/lean-sphincs` at e03316d). Verifies a 36-byte
 ///         key's 5,646-byte signature over the ERC-7913 hash followed by four zero bytes.
 contract LeanSphincsAdapter is IERC7913SignatureVerifier {
     /// @dev The leanSPHINCS verifier, deployed from `deployments/outside-verifiers.json`'s pinned init code.
-    ILeanSphincs internal constant LEAN_SPHINCS = ILeanSphincs(0x832B6B8966EA0626e5cE798F3F478D6A19b66Bf2);
+    ILeanSphincs internal constant LEAN_SPHINCS = ILeanSphincs(0xfB5c25BACBB63A7fB4D89c1B01EC41d04706D15C);
 
     /// @inheritdoc IERC7913SignatureVerifier
     function verify(bytes calldata key, bytes32 hash, bytes calldata signature) external view returns (bytes4) {

@@ -50,10 +50,10 @@ const expectedPermissionVectors = {
       "0x77b0a59c1db5b3e51309552817380414cc56c0a7c6c54e56d64545104a55a690",
       // CosignedSessionSigner at 0xf357D7…580E83, with the key's ERC-7913
       // signer and its co-signer.
-      "0x62725e0aa879c41b8b47d0e29806a2c3a2e4ee7604efca545bbd339510a289ef"
+      "0xef334bc087d9ec772aa8575f8809910863684ee98edef623fd9db2f7436fe226"
     ],
     typedDataHash:
-      "0xc6cc0eac608764844efb29f690d058019b37ef394a869875ec1297d6247b2b45"
+      "0xeb3e345c23f986c40d2ba15115cc49beff146fce7c9f43dc440ca500337d46a8"
   },
   generic: {
     permissionId: "0x8ab806e2",
@@ -67,11 +67,11 @@ const expectedPermissionVectors = {
       "0xfed86e3dd4ffa57655f69dbf0b3d1fe753283112603e808cf8109d9d2931c7ec",
       "0xd7a7343d7ee4c49d7b163540777cb5553b872e30b883034c2e241086163741a1",
       "0x1e59a83cf9a2eb572c8a36d8e628a4068db4065c46a7f66b16ca22a8a0d583e4",
-      "0xa8b5672d1d61ccd2a25007af6731ab9368b2130d845c6944eff679638a78afb5",
+      "0xd853dcd2b081be239dc6c108b1d356d17ec21ca02a711d70a12fd86847433732",
       "0xd6bca3a3ee1eea1e5c1a102438674a616d37a24cad558f4c978ae111b8c11afb"
     ],
     typedDataHash:
-      "0x3f1f3121ef2507dc0da0f894b0fd192585e5c09780b830f189ae818e3fe5fbab"
+      "0xa8f7e086ed84fb1f600c1503276fed082b57798e0e72902ddd551e69a803f91c"
   },
   management: {
     permissionId: "0x42979a97",
@@ -82,11 +82,11 @@ const expectedPermissionVectors = {
       // CosignedSessionSigner with the key and its co-signer, then
       // SlicerRegistryHook: no DenySignaturePolicy, as the signer refuses
       // account messages itself.
-      "0x9ec2f7a0c8d03db0aa1014127827968745a9d9cfe8ff9eaab76e4efd2e47a69c",
+      "0xa4dfd74e80eac2a25c5a477a434a2983c35d9bbf86df3d91ee5d2c0c8653d6da",
       "0x5c9448438bee374ade83818fbe3670a2a8db0072d58d966133036aca15c67c55"
     ],
     typedDataHash:
-      "0xa584d40241fcf7cf15809c17000ee3ed4b5271bfc8f9b188bb403d9a00856e3b"
+      "0x81717829fc8907b03ccbbde3c15ebfbe1e2d5a5a321cc77d2aba1cbc2059ff44"
   }
 } as const satisfies Record<
   WalletGrantKind,
@@ -214,21 +214,21 @@ describe("Kernel v4 protocol primitive vectors", () => {
         chainId: base.id,
         credential
       })
-    ).toBe("0xBa7Ee9cEC25270EabE38d3828bb353598c2945E8")
+    ).toBe("0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         index: 3n
       })
-    ).toBe("0x8E300d7105524904D1c73eab6efb3Bc5a4bA937b")
+    ).toBe("0x932014802AA6AE31B6bA1659F7E97D6b849e3935")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         initConfig: recovery.initConfig
       })
-    ).toBe("0xa4887C6B4F47e704E00368aeABC0b13861dFf525")
+    ).toBe("0x9ad92959Eed11989E58A6a12a758c43477bAcf0c")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
@@ -236,13 +236,13 @@ describe("Kernel v4 protocol primitive vectors", () => {
         index: 3n,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x97FD5B1bE55C33e8a38949BDeb5A49acb4F88737")
+    ).toBe("0xc0556fA8B4266B4F27524e1F1C3216CbbD2962A5")
     // Each one worked out from the contracts' rules too.
     for (const [index, packages, address] of [
-      [0n, [], "0xBa7Ee9cEC25270EabE38d3828bb353598c2945E8"],
-      [3n, [], "0x8E300d7105524904D1c73eab6efb3Bc5a4bA937b"],
-      [0n, recovery.initConfig, "0xa4887C6B4F47e704E00368aeABC0b13861dFf525"],
-      [3n, recovery.initConfig, "0x97FD5B1bE55C33e8a38949BDeb5A49acb4F88737"]
+      [0n, [], "0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8"],
+      [3n, [], "0x932014802AA6AE31B6bA1659F7E97D6b849e3935"],
+      [0n, recovery.initConfig, "0x9ad92959Eed11989E58A6a12a758c43477bAcf0c"],
+      [3n, recovery.initConfig, "0xc0556fA8B4266B4F27524e1F1C3216CbbD2962A5"]
     ] as const)
       expect(
         deriveTestAccountAddress({
