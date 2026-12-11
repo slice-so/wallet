@@ -1,15 +1,15 @@
-import { fundsModuleAbi, sliceCoreAbi, slicerAbi } from "@slicekit/abi"
-import { getAbiItem, toFunctionSelector } from "viem"
+import { toFunctionSelector } from "viem"
 
+// Keep the full commerce ABIs out of the standalone policy bundle.
 export const addCurrenciesSelector = toFunctionSelector(
-  getAbiItem({ abi: slicerAbi, name: "_addCurrencies" })
+  "_addCurrencies(address[])"
 )
 export const releaseSelector = toFunctionSelector(
-  getAbiItem({ abi: slicerAbi, name: "release" })
+  "release(address,address,bool)"
 )
 export const batchWithdrawSelector = toFunctionSelector(
-  getAbiItem({ abi: fundsModuleAbi, name: "batchWithdraw" })
+  "batchWithdraw(address,address[])"
 )
 export const sliceSelector = toFunctionSelector(
-  getAbiItem({ abi: sliceCoreAbi, name: "slice" })
+  "slice(((address,uint32,bool)[],uint256,address[],uint256,uint40,address,uint8,uint8))"
 )

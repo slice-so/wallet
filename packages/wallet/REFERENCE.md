@@ -264,6 +264,7 @@ Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` per
 
 ### Store management
 
+- Pass `stores` to `createSliceStoreManagementPolicyDescriptor` to restrict a key to specific store IDs and addresses. The account can update that list with `getSliceStoreScopeUpdateCall` without changing the policy hash or permission ID. Use `walletPolicyDescriptorsEqual` to compare the actual selections.
 - The browser's leanSPHINCS key signs via `signManagementOperation` (policy-checked in the signer frame).
 - `SlicerRegistryHook` restricts store calls onchain to canonical Slicers. Restricting hook configuration to product/variant hooks is checked by the frame, SDK, and Slice co-signer (not onchain).
 - Revoking a key needs no transaction: Slice stops co-signing immediately; modules remain installed until uninstalled or expired.

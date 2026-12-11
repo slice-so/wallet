@@ -22,6 +22,7 @@ flowchart LR
     end
     subgraph PO["Policies · n"]
       SCP[ScopedCallPolicy]
+      SSP[StoreScopePolicy]
       TSP[TimestampPolicy]
       TLP[TimelockPolicy]
       RLP[RateLimitPolicy]
@@ -54,7 +55,7 @@ flowchart LR
   classDef key fill:#f6f8fa,stroke:#8c959f,color:#1f2328
   class WV,PE module
   class WS,CS,WA signer
-  class SCP,TSP,TLP,RLP,GP,DSP,GSP,DNP policy
+  class SCP,SSP,TSP,TLP,RLP,GP,DSP,GSP,DNP policy
   class SLH,SRH hook
   class EOA,P256,LSV,CKV,V7913 key
 ```
@@ -105,7 +106,7 @@ Optional modules in parentheses:
 | Permission | Signer | Policies | Hook | UserOps | ERC-1271 |
 | --- | --- | --- | --- | --- | --- |
 | Scoped calls | `WebAuthnSigner`, `WeightedSigner` | `ScopedCallPolicy`, `TimestampPolicy`, `GasPolicy`, `DenySignaturePolicy`, (`RateLimitPolicy`) | (`SpendingLimitHook`) | Call rules | — |
-| Co-signed session | `CosignedSessionSigner` | `ScopedCallPolicy`, `TimestampPolicy` | (`SlicerRegistryHook`) | Call rules, co-signed | — |
+| Co-signed session | `CosignedSessionSigner` | `ScopedCallPolicy`, `TimestampPolicy`, (`StoreScopePolicy`) | (`SlicerRegistryHook`) | Call rules, co-signed | — |
 | Recovery | `WeightedSigner` | `ScopedCallPolicy`, `TimelockPolicy` | — | Root rotation after delay | — |
 | Typed data | Any | `DomainSignaturePolicy` | — | — | Listed EIP-712 domains |
 | Sign-in | Any | `GrantSignaturePolicy` | — | — | Bounded ERC-8395 grants |
@@ -117,6 +118,7 @@ Optional modules in parentheses:
 - **`WeightedValidator` & `WeightedSigner`:** Weighted root owners and permission signers. See [Weighted owners and signers](#weighted-owners-and-signers).
 - **`CosignedSessionSigner`:** Fixed 2-of-2 signer for checkout and store-management keys: an ERC-7913 session key (verifier ‖ key, leanSPHINCS in Slice ID) and Slice's ECDSA policy co-signer. Both sign a deadline returned as `validUntil`; the session key's proposal also signs `maxAccountFee`, the most the account pays for the operation, enforced when no paymaster pays. Signature: `signerLength(2) ‖ sessionSigner ‖ sessionSignature ‖ coSignature(65) ‖ validUntil(6) ‖ maxAccountFee(16)`. Refuses all ERC-1271 signatures.
 - **`ScopedCallPolicy`:** Adapted from vendored ZeroDev call policy to unwrap Kernel v4's `executeUserOp` prefix for hooked permissions. Selector `0x00000000` authorizes empty calldata only (blocking fallback calls with data). Rejects self-calls, `delegatecall` (including wildcards), and rules > 127 words (keeping reads in associated storage). Emits rules on install and ID on removal.
+- **`StoreScopePolicy`** restricts co-signed management calls to the selected store IDs and Slicer addresses. The account can change that selection in place with `updateStores`.
 - **`TimelockPolicy`:** Delayed, guardian-cancellable recovery proposals and execution windows (adapted from `kernel-7579-plugins` PR #61).
 - **`GasPolicy`:** Adapted from PR #61. Deducts each self-funded UserOperation's worst-case cost (all gas limits including paymaster × max fee) from an install-time budget; refuses if exceeded. `period == 0` budgets the permission's lifetime; non-zero `period` resets per window, named by `block.timestamp / period` in nonce bytes 6–11. Paymaster-funded ops cost nothing unless `enforcePaymaster` is set (optionally pinned to `allowedPaymaster`). Install data: `abi.encode(uint128 allowed, bool enforcePaymaster, address allowedPaymaster, uint48 period)`. Refuses all signatures.
 - **`SpendingLimitHook`:** Per-permission periodic budgets for native net outflow, ERC-20 transfers, and Permit2 allowances. Listed tokens may only `approve` Permit2 (`increaseAllowance`/`decreaseAllowance` refused); each Permit2 `approve` is charged in full to the current period, must expire within it, and cannot be max `uint160`. Standard ERC-20s only (exclude fee-on-transfer and rebasing tokens). Gas, EntryPoint prefund, and paymaster fees are separate—compose with `ScopedCallPolicy`, `GasPolicy`, and `DenySignaturePolicy`. Emits limits on install, ID on removal, and `Spent` on nonzero charges.
@@ -206,7 +208,7 @@ Exact vendored copies include an upstream path/commit header verified by `test/V
 
 ## Deployment
 
-All Slice contracts deploy via the canonical CREATE2 deployer (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) to identical addresses on every chain, recorded in [`deployments/addresses.json`](./deployments/addresses.json) with per-chain `runtimeCodeHashes` (`null` where undeployed). `CosignedSessionSigner` and `SlicerRegistryHook` deploy on Base only.
+All Slice contracts deploy via the canonical CREATE2 deployer (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) to identical addresses on every chain, recorded in [`deployments/addresses.json`](./deployments/addresses.json) with per-chain `runtimeCodeHashes` (`null` where undeployed). `CosignedSessionSigner`, `StoreScopePolicy` and `SlicerRegistryHook` deploy on Base only.
 
 **Chain rollout order:**
 1. **Upstream contracts:** EntryPoint v0.9, P-256 verifiers (`p256Verifier`, `soladyP256Verifier`), pinned Kernel v4 release, and ZeroDev modules (anyone can deploy missing Kernel/ZeroDev contracts by sending `salt(0) ‖ init_code` to CREATE2).
