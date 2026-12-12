@@ -15,7 +15,7 @@ ERC-7913 adapter over the leanSPHINCS verifier (`ethereum/lean-sphincs`), which 
 | Property | Value |
 | --- | --- |
 | **Address** | `0x6CD79C859532479835256B00FF84abad1Fae3919` (same on every chain) |
-| **Deployment** | `script/DeploySliceWalletContracts.s.sol` via canonical CREATE2 (`0x4e59b44847b379578588920cA78FbF26c0B4956C`), salt `keccak256("slice.kernel.leansphincs-adapter.v1")`. Held back on production chains until the leanSPHINCS verifier's audit; local and staging chains get it from `seed:wallet` (`script/SeedKernel.s.sol`) |
+| **Deployment** | `script/SeedKernel.s.sol` deploys the adapter via canonical CREATE2 (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) with salt `keccak256("slice.kernel.leansphincs-adapter.v1")`. Local chains use `seed:kernel` and staging forks use `seed:wallet`. Production deployment waits for the leanSPHINCS verifier's audit. |
 | **Build settings** | `foundry.toml`: solc `0.8.36`, optimizer `1,000,000` runs, EVM `osaka`, `bytecode_hash = "none"` |
 | **Verifier** | `evm/src/LeanSphincs.sol` at [`ethereum/lean-sphincs@e03316d`](https://github.com/ethereum/lean-sphincs/tree/e03316dff00781c6e11a9ddaba15d3f6b63a87d5/evm), at `0xfB5c25BACBB63A7fB4D89c1B01EC41d04706D15C`: `deployments/outside-verifiers.json`'s `leanSphincsVerifier` entry pins its init code, built with its own `foundry.toml` (solc `0.8.39`, Cancun, via IR, `1,000,000` runs), salt `keccak256("leansphincs.verifier")`, development chains alone until its audit |
 | **Parameters** | 36 B public key (`P(18) ‖ root(18)`), 5,646 B signature over the 32 B hash followed by four zero bytes (~110,000 gas/verification) |
