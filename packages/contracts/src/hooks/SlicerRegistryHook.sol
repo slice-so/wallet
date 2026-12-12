@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
+import {Multicall} from "@openzeppelin-4.8.0/utils/Multicall.sol";
+import {ISliceCore, ISlicer} from "slice/interfaces.sol";
 import {LibERC7579} from "solady/accounts/LibERC7579.sol";
 import {IScopedExecutionHook} from "../interfaces/IERC7579Modules.sol";
 import {IERC7579Account} from "../interfaces/IERC7579Account.sol";
-
-interface ISliceCoreRegistry {
-    function slicers(uint256 slicerId) external view returns (address);
-}
-
-interface ISlicerIdentity {
-    function slicerId() external view returns (uint128);
-}
 
 /// @title SlicerRegistryHook
 /// @author jacopo.eth
@@ -23,15 +17,7 @@ interface ISlicerIdentity {
 ///      only: the permission's ScopedCallPolicy sets the selectors, values and parameters it may call. It checks no
 ///      ERC-1271 signature: the permission's signer, CosignedSessionSigner, refuses every one.
 contract SlicerRegistryHook is IScopedExecutionHook {
-    ISliceCoreRegistry private constant SLICE_CORE = ISliceCoreRegistry(0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9);
-
-    bytes4 private constant ADD_CURRENCIES_SELECTOR = bytes4(keccak256("_addCurrencies(address[])"));
-    bytes4 private constant GRANT_ROLES_SELECTOR = bytes4(keccak256("grantRoles(bytes32,address)"));
-    bytes4 private constant MULTICALL_SELECTOR = bytes4(keccak256("multicall(bytes[])"));
-    bytes4 private constant RENOUNCE_ROLES_SELECTOR = bytes4(keccak256("renounceRoles(bytes32)"));
-    bytes4 private constant REVOKE_ROLES_SELECTOR = bytes4(keccak256("revokeRoles(bytes32,address)"));
-    bytes4 private constant SET_ROLES_SELECTOR = bytes4(keccak256("setRoles(bytes32,address)"));
-    bytes4 private constant RELEASE_SELECTOR = bytes4(keccak256("release(address,address,bool)"));
+    ISliceCore private constant SLICE_CORE = ISliceCore(0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9);
 
     error AlreadyInitialized(address account);
     error NotInitialized(address account);
@@ -132,24 +118,24 @@ contract SlicerRegistryHook is IScopedExecutionHook {
         bytes4 selector = bytes4(data[0:4]);
         // Slicer.multicall delegate-calls its inner payloads, so allowing the wrapper would bypass
         // the role-selector checks below.
-        if (selector == MULTICALL_SELECTOR || _isRoleMutation(selector)) return false;
-        if (selector != ADD_CURRENCIES_SELECTOR && selector != RELEASE_SELECTOR) {
+        if (selector == Multicall.multicall.selector || _isRoleMutation(selector)) return false;
+        if (selector != ISlicer._addCurrencies.selector && selector != ISlicer.release.selector) {
             return true;
         }
         return _isCanonicalSlicer(target);
     }
 
     function _isRoleMutation(bytes4 selector) private pure returns (bool) {
-        return selector == GRANT_ROLES_SELECTOR || selector == RENOUNCE_ROLES_SELECTOR
-            || selector == REVOKE_ROLES_SELECTOR || selector == SET_ROLES_SELECTOR;
+        return selector == ISlicer.grantRoles.selector || selector == ISlicer.renounceRoles.selector
+            || selector == ISlicer.revokeRoles.selector || selector == ISlicer.setRoles.selector;
     }
 
     /// @dev Whether `target` reports a slicer id, as one ABI word, under which SliceCore registers `target` itself.
     function _isCanonicalSlicer(address target) private view returns (bool) {
-        (bool identityRead, bytes32 slicerId) = _readWord(target, abi.encodeCall(ISlicerIdentity.slicerId, ()));
+        (bool identityRead, bytes32 slicerId) = _readWord(target, abi.encodeCall(ISlicer.slicerId, ()));
         if (!identityRead) return false;
         (bool registryRead, bytes32 registered) =
-            _readWord(address(SLICE_CORE), abi.encodeCall(ISliceCoreRegistry.slicers, (uint256(slicerId))));
+            _readWord(address(SLICE_CORE), abi.encodeCall(ISliceCore.slicers, (uint256(slicerId))));
         return registryRead && address(uint160(uint256(registered))) == target;
     }
 

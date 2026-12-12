@@ -10,7 +10,7 @@ dynamic_test_linking = true
 # Room for the tests that read every step of an operation's validation (test/utils/Erc7562Trace.sol): a
 # trace holding the verifiers' frames outgrows the default 2^30.
 gas_limit = 4294967296
-libs = ["dependencies"]
+libs = ["dependencies", "../core/src/public"]
 # Tests read the Kernel release manifest, the deployment facts, the vendored
 # upstream sources, the deploy script's contract list and the indexer's test
 # artifacts.
@@ -48,6 +48,8 @@ remappings_generate = false
 remappings_regenerate = false
 
 [dependencies]
+"@openzeppelin-contracts" = "4.8.0"
+"@openzeppelin-contracts-upgradeable" = "4.8.0"
 forge-std = "1.9.7"
 solady = "0.1.26"
 

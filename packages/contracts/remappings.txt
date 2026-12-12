@@ -1,5 +1,8 @@
+@openzeppelin-4.8.0/=dependencies/@openzeppelin-contracts-4.8.0/
+@openzeppelin-upgradeable-4.8.0/=dependencies/@openzeppelin-contracts-upgradeable-4.8.0/
 account-abstraction/=src/account-abstraction/
 forge-std/=dependencies/forge-std-1.9.7/src/
+slice/=../core/src/public/
 solady/=dependencies/solady-0.1.26/src/
 src/kernel-7579-plugins/:src/base/=src/kernel-7579-plugins/src/base/
 src/kernel-7579-plugins/:src/interfaces/=src/kernel-7579-plugins/src/interfaces/

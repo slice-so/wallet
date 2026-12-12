@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
+import {Multicall} from "@openzeppelin-4.8.0/utils/Multicall.sol";
+import {ISliceCore, ISlicer} from "slice/interfaces.sol";
 import {Test} from "forge-std/Test.sol";
 import {DeploySlicerRegistryHookScript} from "../../script/DeploySlicerRegistryHook.s.sol";
 import {IAccountExecute} from "../../src/interfaces/IAccountExecute.sol";
 import {IERC7579Account} from "../../src/interfaces/IERC7579Account.sol";
-import {ISliceCoreRegistry, ISlicerIdentity, SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
+import {SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
 import {LibERC7579} from "solady/accounts/LibERC7579.sol";
 
 contract MockSlicerIdentity {
@@ -49,13 +51,6 @@ contract SlicerRegistryHookTest is Test {
     /// @dev Kernel's id for a hook scoped to permission 0x11223344.
     bytes32 internal constant HOOK_ID = bytes32(abi.encodePacked(hex"0102", bytes4(0x11223344), bytes16(0)));
     bytes32 internal constant OTHER_HOOK_ID = bytes32(abi.encodePacked(hex"0102", bytes4(0x11223355), bytes16(0)));
-    bytes4 internal constant ADD_CURRENCIES_SELECTOR = bytes4(keccak256("_addCurrencies(address[])"));
-    bytes4 internal constant GRANT_ROLES_SELECTOR = bytes4(keccak256("grantRoles(bytes32,address)"));
-    bytes4 internal constant MULTICALL_SELECTOR = bytes4(keccak256("multicall(bytes[])"));
-    bytes4 internal constant RENOUNCE_ROLES_SELECTOR = bytes4(keccak256("renounceRoles(bytes32)"));
-    bytes4 internal constant RELEASE_SELECTOR = bytes4(keccak256("release(address,address,bool)"));
-    bytes4 internal constant REVOKE_ROLES_SELECTOR = bytes4(keccak256("revokeRoles(bytes32,address)"));
-    bytes4 internal constant SET_ROLES_SELECTOR = bytes4(keccak256("setRoles(bytes32,address)"));
 
     SlicerRegistryHook internal hook;
     MockSlicerIdentity internal slicer;
@@ -66,7 +61,7 @@ contract SlicerRegistryHookTest is Test {
         slicer = new MockSlicerIdentity(7);
         impostor = new MockSlicerIdentity(7);
 
-        vm.mockCall(SLICE_CORE, abi.encodeCall(ISliceCoreRegistry.slicers, (uint256(7))), abi.encode(address(slicer)));
+        vm.mockCall(SLICE_CORE, abi.encodeCall(ISliceCore.slicers, (uint256(7))), abi.encode(address(slicer)));
         vm.prank(ACCOUNT);
         hook.onInstall(abi.encodePacked(HOOK_ID));
     }
@@ -74,16 +69,16 @@ contract SlicerRegistryHookTest is Test {
     // ==================== Canonical Slicers ====================
 
     function testAllowsDynamicManagementCallToCanonicalSlicer() public {
-        _assertAllowed(singleExecution(address(slicer), abi.encodePacked(ADD_CURRENCIES_SELECTOR)));
-        _assertAllowed(singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        _assertAllowed(singleExecution(address(slicer), abi.encodePacked(ISlicer._addCurrencies.selector)));
+        _assertAllowed(singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector)));
     }
 
     function testRejectsDynamicManagementCallToContractClaimingRegisteredId() public {
-        _assertRefused(singleExecution(address(impostor), abi.encodePacked(ADD_CURRENCIES_SELECTOR)));
+        _assertRefused(singleExecution(address(impostor), abi.encodePacked(ISlicer._addCurrencies.selector)));
     }
 
     function testRejectsReleaseToNonCanonicalTarget() public {
-        _assertRefused(singleExecution(address(impostor), abi.encodePacked(RELEASE_SELECTOR)));
+        _assertRefused(singleExecution(address(impostor), abi.encodePacked(ISlicer.release.selector)));
     }
 
     /// @dev Other calls are the permission's call rules to judge, whatever their target.
@@ -97,40 +92,38 @@ contract SlicerRegistryHookTest is Test {
     // ==================== Malformed answers ====================
 
     function testRejectsTargetWithoutCode() public {
-        _assertRefused(singleExecution(address(0xC0DE), abi.encodePacked(RELEASE_SELECTOR)));
+        _assertRefused(singleExecution(address(0xC0DE), abi.encodePacked(ISlicer.release.selector)));
     }
 
     function testRejectsTargetWhoseIdentityReadReverts() public {
-        vm.mockCallRevert(address(slicer), abi.encodeCall(ISlicerIdentity.slicerId, ()), "");
-        _assertRefused(singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        vm.mockCallRevert(address(slicer), abi.encodeCall(ISlicer.slicerId, ()), "");
+        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector)));
     }
 
     function testRejectsIdentityThatIsNotOneWord() public {
-        vm.mockCall(address(slicer), abi.encodeCall(ISlicerIdentity.slicerId, ()), abi.encode(uint256(7), uint256(0)));
-        _assertRefused(singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
-        vm.mockCall(address(slicer), abi.encodeCall(ISlicerIdentity.slicerId, ()), hex"07");
-        _assertRefused(singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        vm.mockCall(address(slicer), abi.encodeCall(ISlicer.slicerId, ()), abi.encode(uint256(7), uint256(0)));
+        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector)));
+        vm.mockCall(address(slicer), abi.encodeCall(ISlicer.slicerId, ()), hex"07");
+        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector)));
     }
 
     function testRejectsRegistryAnswerThatIsNotOneWord() public {
         vm.mockCall(
-            SLICE_CORE,
-            abi.encodeCall(ISliceCoreRegistry.slicers, (uint256(7))),
-            abi.encode(address(slicer), uint256(0))
+            SLICE_CORE, abi.encodeCall(ISliceCore.slicers, (uint256(7))), abi.encode(address(slicer), uint256(0))
         );
-        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ADD_CURRENCIES_SELECTOR)));
+        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ISlicer._addCurrencies.selector)));
     }
 
     function testRejectsWhenRegistryReadReverts() public {
-        vm.mockCallRevert(SLICE_CORE, abi.encodeCall(ISliceCoreRegistry.slicers, (uint256(7))), "");
-        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ADD_CURRENCIES_SELECTOR)));
+        vm.mockCallRevert(SLICE_CORE, abi.encodeCall(ISliceCore.slicers, (uint256(7))), "");
+        _assertRefused(singleExecution(address(slicer), abi.encodePacked(ISlicer._addCurrencies.selector)));
     }
 
     /// @dev A 1 MiB answer costs the target itself about 2.2M gas; the hook copies at most one word of it, where
     ///      copying it whole would cost that again.
     function testRefusesAnOversizedIdentityWithoutCopyingIt() public {
         OversizedAnswer oversized = new OversizedAnswer(1 << 20);
-        bytes memory execution = singleExecution(address(oversized), abi.encodePacked(RELEASE_SELECTOR));
+        bytes memory execution = singleExecution(address(oversized), abi.encodePacked(ISlicer.release.selector));
         vm.prank(ACCOUNT);
         vm.expectRevert(SlicerRegistryHook.InvalidExecution.selector);
         uint256 before = gasleft();
@@ -141,18 +134,20 @@ contract SlicerRegistryHookTest is Test {
     /// @dev The registry is asked for the id the target reports, not for one the caller names.
     function testRejectsSlicerReportingAnotherId() public {
         MockSlicerIdentity unregistered = new MockSlicerIdentity(8);
-        _assertRefused(singleExecution(address(unregistered), abi.encodePacked(RELEASE_SELECTOR)));
-        vm.mockCall(
-            SLICE_CORE, abi.encodeCall(ISliceCoreRegistry.slicers, (uint256(8))), abi.encode(address(unregistered))
-        );
-        _assertAllowed(singleExecution(address(unregistered), abi.encodePacked(RELEASE_SELECTOR)));
+        _assertRefused(singleExecution(address(unregistered), abi.encodePacked(ISlicer.release.selector)));
+        vm.mockCall(SLICE_CORE, abi.encodeCall(ISliceCore.slicers, (uint256(8))), abi.encode(address(unregistered)));
+        _assertAllowed(singleExecution(address(unregistered), abi.encodePacked(ISlicer.release.selector)));
     }
 
     // ==================== Refused calls ====================
 
     function testRejectsEveryRoleMutationEvenForCanonicalSlicer() public {
-        bytes4[4] memory selectors =
-            [GRANT_ROLES_SELECTOR, RENOUNCE_ROLES_SELECTOR, REVOKE_ROLES_SELECTOR, SET_ROLES_SELECTOR];
+        bytes4[4] memory selectors = [
+            ISlicer.grantRoles.selector,
+            ISlicer.renounceRoles.selector,
+            ISlicer.revokeRoles.selector,
+            ISlicer.setRoles.selector
+        ];
 
         for (uint256 i; i < selectors.length; i++) {
             _assertRefused(singleExecution(address(slicer), abi.encodePacked(selectors[i])));
@@ -161,12 +156,12 @@ contract SlicerRegistryHookTest is Test {
 
     function testRejectsRoleMutationWrappedInSlicerMulticall() public {
         bytes[] memory calls = new bytes[](1);
-        calls[0] = abi.encodePacked(GRANT_ROLES_SELECTOR);
-        _assertRefused(singleExecution(address(slicer), abi.encodeWithSelector(MULTICALL_SELECTOR, calls)));
+        calls[0] = abi.encodePacked(ISlicer.grantRoles.selector);
+        _assertRefused(singleExecution(address(slicer), abi.encodeCall(Multicall.multicall, (calls))));
     }
 
     function testRejectsRoleMutationWrappedInKernelSelfCall() public {
-        bytes memory nestedExecution = singleExecution(address(slicer), abi.encodePacked(GRANT_ROLES_SELECTOR));
+        bytes memory nestedExecution = singleExecution(address(slicer), abi.encodePacked(ISlicer.grantRoles.selector));
         _assertRefused(singleExecution(ACCOUNT, nestedExecution));
         _assertRefused(singleExecution(ACCOUNT, ""));
     }
@@ -175,24 +170,26 @@ contract SlicerRegistryHookTest is Test {
 
     function testBatchOfCanonicalAndUnrelatedCallsIsAllowed() public {
         Execution[] memory calls = new Execution[](2);
-        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(RELEASE_SELECTOR)});
+        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(ISlicer.release.selector)});
         calls[1] = Execution({target: address(impostor), value: 0, callData: abi.encodePacked(bytes4(0xdeadbeef))});
         _assertAllowed(batchExecution(calls));
     }
 
     function testBatchRejectsOneNonCanonicalDynamicTarget() public {
         Execution[] memory calls = new Execution[](2);
-        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(RELEASE_SELECTOR)});
-        calls[1] = Execution({target: address(impostor), value: 0, callData: abi.encodePacked(ADD_CURRENCIES_SELECTOR)});
+        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(ISlicer.release.selector)});
+        calls[1] = Execution({
+            target: address(impostor), value: 0, callData: abi.encodePacked(ISlicer._addCurrencies.selector)
+        });
         _assertRefused(batchExecution(calls));
     }
 
     function testBatchRejectsOneSelfCallOrRoleMutation() public {
         Execution[] memory calls = new Execution[](2);
-        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(RELEASE_SELECTOR)});
+        calls[0] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(ISlicer.release.selector)});
         calls[1] = Execution({target: ACCOUNT, value: 0, callData: ""});
         _assertRefused(batchExecution(calls));
-        calls[1] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(SET_ROLES_SELECTOR)});
+        calls[1] = Execution({target: address(slicer), value: 0, callData: abi.encodePacked(ISlicer.setRoles.selector)});
         _assertRefused(batchExecution(calls));
     }
 
@@ -236,7 +233,7 @@ contract SlicerRegistryHookTest is Test {
 
     /// @dev Kernel passes `execute` without `executeUserOp`'s selector; anything else is no execution.
     function testRejectsDataThatIsNotExecute() public {
-        bytes memory execution = singleExecution(address(slicer), abi.encodePacked(ADD_CURRENCIES_SELECTOR));
+        bytes memory execution = singleExecution(address(slicer), abi.encodePacked(ISlicer._addCurrencies.selector));
         _assertRefused(abi.encodePacked(IAccountExecute.executeUserOp.selector, execution));
         bytes memory other = execution;
         other[0] = 0x00;
@@ -274,7 +271,9 @@ contract SlicerRegistryHookTest is Test {
         assertTrue(hook.initialized(OTHER_HOOK_ID, ACCOUNT));
         assertFalse(hook.initialized(HOOK_ID, ACCOUNT));
         vm.expectRevert(abi.encodeWithSelector(SlicerRegistryHook.NotInitialized.selector, ACCOUNT));
-        hook.preCheck(HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        hook.preCheck(
+            HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector))
+        );
         hook.onUninstall(abi.encodePacked(OTHER_HOOK_ID));
         vm.stopPrank();
         assertFalse(hook.isInitialized(ACCOUNT));
@@ -323,14 +322,18 @@ contract SlicerRegistryHookTest is Test {
 
         vm.expectRevert(abi.encodeWithSelector(SlicerRegistryHook.NotInitialized.selector, ACCOUNT));
         vm.prank(ACCOUNT);
-        hook.preCheck(HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        hook.preCheck(
+            HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector))
+        );
     }
 
     /// @dev Installs are per account: another account's checks under the same id fail closed.
     function testAnotherAccountsChecksFailClosed() public {
         vm.expectRevert(abi.encodeWithSelector(SlicerRegistryHook.NotInitialized.selector, address(0xA11CE)));
         vm.prank(address(0xA11CE));
-        hook.preCheck(HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(RELEASE_SELECTOR)));
+        hook.preCheck(
+            HOOK_ID, address(0), 0, singleExecution(address(slicer), abi.encodePacked(ISlicer.release.selector))
+        );
     }
 
     function testPostCheckChecksNothing() public {
