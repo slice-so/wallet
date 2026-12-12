@@ -32,7 +32,6 @@ import {
   readSliceWalletRecoveryGuardians,
   type SliceKernelClient,
   type SliceWalletRecoveryGuardians,
-  sliceWalletLeanSphincsKeyBytes,
   sliceWalletLeanSphincsProfile,
   sliceWalletOwnerKeyPattern,
   sliceWalletRecoveryApprovalLimit
@@ -55,8 +54,11 @@ import { isSliceWalletRecoveryAuthorityActive } from "./recoveryAuthority"
 import {
   check,
   recoveryLinkCheckLength as checkLength,
+  encodeRecoverySigner,
   fromBase64Url,
   reader,
+  readRecoverySigner,
+  recoveryShortKeyBytes,
   toBase64Url,
   uint
 } from "./recoveryEncoding"
@@ -92,7 +94,7 @@ import type { SliceWalletReplayableUserOperation } from "./types/rotation"
  */
 
 /** The format's version, by the kind of owner key it carries. */
-const requestVersions = { paired: 2, passkey: 1 } as const
+const requestVersions = { paired: 2, passkey: 1, signer: 3 } as const
 /** The request's own key, as its nonce's top 192 bits. */
 const nonceKeyOf = (nonce: bigint) => nonce >> 64n
 
@@ -158,20 +160,22 @@ export const encodeSliceWalletRecoveryRequest = (
 ) => {
   assertRequest(request)
   const factoryVersion = bytesToHex(stringToBytes(request.factoryVersion))
+  const key = request.replacement.publicKey
+  const version =
+    size(key) === 65
+      ? requestVersions.passkey
+      : size(key) === recoveryShortKeyBytes
+        ? requestVersions.paired
+        : requestVersions.signer
   const body = concat([
-    uint(
-      size(request.replacement.publicKey) === 65
-        ? requestVersions.passkey
-        : requestVersions.paired,
-      1
-    ),
+    uint(version, 1),
     getAddress(request.account),
     uint(request.accountIndex, 1),
     request.permissionId,
     request.configuration,
     uint(request.nonce, 32),
     request.replacement.credentialIdHash,
-    request.replacement.publicKey,
+    version === requestVersions.signer ? encodeRecoverySigner(key) : key,
     request.replacement.salt,
     getAddress(request.finalizer),
     uint(request.chainIds.length, 1),
@@ -202,7 +206,8 @@ export const decodeSliceWalletRecoveryRequest = (
     const version = Number(read.uint(1))
     if (
       version !== requestVersions.passkey &&
-      version !== requestVersions.paired
+      version !== requestVersions.paired &&
+      version !== requestVersions.signer
     )
       throw new Error("Unknown version.")
     const account = getAddress(read.hex(20))
@@ -211,11 +216,12 @@ export const decodeSliceWalletRecoveryRequest = (
     const configuration = read.hex(32)
     const nonce = read.uint(32)
     const credentialIdHash = read.hex(32)
-    const publicKey = read.hex(
-      version === requestVersions.paired
-        ? 65 + sliceWalletLeanSphincsKeyBytes
-        : 65
-    )
+    const publicKey =
+      version === requestVersions.signer
+        ? readRecoverySigner(read)
+        : read.hex(
+            version === requestVersions.paired ? recoveryShortKeyBytes : 65
+          )
     const salt = read.hex(32)
     const finalizer = getAddress(read.hex(20))
     const chainCount = Number(read.uint(1))

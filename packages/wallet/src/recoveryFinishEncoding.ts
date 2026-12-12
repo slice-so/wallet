@@ -4,11 +4,11 @@ import {
   concat,
   getAddress,
   hexToBytes,
+  size,
   slice,
   stringToBytes
 } from "viem"
 import { z } from "zod/mini"
-import { sliceWalletLeanSphincsKeyBytes } from "./protocol/leanSphincs"
 import { sliceWalletOwnerKeyPattern } from "./protocol/ownerKey"
 import {
   getSliceWalletRecoveryNonceKey,
@@ -16,9 +16,12 @@ import {
 } from "./recovery"
 import {
   check,
+  encodeRecoverySigner,
   fromBase64Url,
   reader,
+  readRecoverySigner,
   recoveryLinkCheckLength,
+  recoveryShortKeyBytes,
   toBase64Url,
   uint
 } from "./recoveryEncoding"
@@ -32,9 +35,10 @@ import type { SliceWalletRecoveryFinish } from "./types"
 const compactPrefix = "SLF3-"
 /**
  * The format's version: 5 carries an owner's two keys and 3-byte signature
- * lengths, which a finish with leanSPHINCS approvals needs.
+ * lengths. Version 6 carries a full, variable-length owner signer.
  */
 const compactVersion = 5
+const signerVersion = 6
 /** The longest finish link: its fields, its signature and its check, in base64url. */
 export const recoveryFinishLinkLimit =
   compactPrefix.length +
@@ -108,7 +112,7 @@ const readChain = (read: ReturnType<typeof reader>) => {
 }
 
 /**
- * A compact, self-contained v5 finish. Of the nonce it carries the request's
+ * A compact, self-contained finish. Of the nonce it carries the request's
  * 2-byte nonce key alone: the rest of the key is the permission's, and an
  * execution's sequence is always 1. The public-key prefix is reconstructed
  * too; ABI zeroes are packed only when this saves bytes.
@@ -125,8 +129,10 @@ export const encodeSliceWalletRecoveryFinish = (
   const compressed = packed.length < signature.length
   const payload = compressed ? packed : signature
   const factory = stringToBytes(finish.factoryVersion)
+  const key = finish.replacement.publicKey
+  const compact = size(key) === recoveryShortKeyBytes
   const body = concat([
-    uint(compactVersion, 1),
+    uint(compact ? compactVersion : signerVersion, 1),
     getAddress(finish.account),
     uint(finish.chainIds.length, 1),
     ...finish.chainIds.map(chainBytes),
@@ -135,7 +141,7 @@ export const encodeSliceWalletRecoveryFinish = (
     finish.permissionId,
     uint(requestKey, 2),
     finish.replacement.credentialIdHash,
-    slice(finish.replacement.publicKey, 1),
+    compact ? slice(key, 1) : encodeRecoverySigner(key),
     finish.replacement.salt,
     uint(compressed ? 1 : 0, 1),
     uint(signature.length, 3),
@@ -159,7 +165,8 @@ export const readSliceWalletRecoveryFinish = (
   if (bytesToHex(bytes.slice(-recoveryLinkCheckLength)) !== check(body))
     throw new Error("Finish check mismatch.")
   const read = reader(hexToBytes(body))
-  if (Number(read.uint(1)) !== compactVersion)
+  const version = Number(read.uint(1))
+  if (version !== compactVersion && version !== signerVersion)
     throw new Error("Bad finish version.")
   const account = getAddress(read.hex(20))
   const chains = Number(read.uint(1))
@@ -179,7 +186,10 @@ export const readSliceWalletRecoveryFinish = (
     1n
   const replacement = {
     credentialIdHash: read.hex(32),
-    publicKey: concat(["0x04", read.hex(64 + sliceWalletLeanSphincsKeyBytes)]),
+    publicKey:
+      version === compactVersion
+        ? concat(["0x04", read.hex(recoveryShortKeyBytes - 1)])
+        : readRecoverySigner(read),
     salt: read.hex(32)
   }
   const mode = read.uint(1)

@@ -13,9 +13,11 @@ import {
 import { privateKeyToAccount } from "viem/accounts"
 import { decodeKernelCalls } from "./kernel/execution"
 import {
+  encodeSliceWalletOwnerKey,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
   getSliceWalletRecoveryConfigurationHash,
+  readSliceWalletOwnerKey,
   recoverSliceWalletRecoveryApprovalSigner,
   splitSliceWalletWeightedApprovals
 } from "./protocol/index"
@@ -101,6 +103,40 @@ const approve = (signer: typeof bob, target = request) =>
   })
 
 describe("recovery request link", () => {
+  it("keeps a salted replacement's whole signer in the approval and finish links", () => {
+    const replacement = {
+      ...request.replacement,
+      publicKey: encodeSliceWalletOwnerKey({
+        ...readSliceWalletOwnerKey(request.replacement.publicKey),
+        salt: `0x${"ab".repeat(32)}`
+      })
+    }
+    const asked = { ...request, replacement }
+    const decoded = decodeSliceWalletRecoveryRequest(
+      encodeSliceWalletRecoveryRequest(asked)
+    )
+    expect(decoded).toEqual(asked)
+    expect(getSliceWalletRecoveryRequestCode(decoded)).not.toBe(
+      getSliceWalletRecoveryRequestCode(request)
+    )
+    const finish = {
+      account: asked.account,
+      chainIds: asked.chainIds,
+      factoryVersion: asked.factoryVersion,
+      nonce: asked.nonce + 1n,
+      permissionId: asked.permissionId,
+      replacement,
+      signature: "0x1234" as const
+    }
+    const restored = decodeSliceWalletRecoveryFinish(
+      encodeSliceWalletRecoveryFinish(finish)
+    )
+    expect(restored).toEqual(finish)
+    expect(getSliceWalletRecoveryFinishOperation(restored)).toEqual(
+      getSliceWalletRecoveryFinishOperation(finish)
+    )
+  })
+
   it("carries the request whole in its fragment", () => {
     const link = getSliceWalletRecoveryRequestLink({
       page: "https://id.slice.so/recover/approve",

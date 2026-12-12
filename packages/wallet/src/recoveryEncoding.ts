@@ -6,10 +6,14 @@ import {
   hexToBigInt,
   keccak256,
   numberToHex,
+  size,
   slice
 } from "viem"
+import { sliceWalletLeanSphincsKeyBytes } from "./protocol/leanSphincs"
+import { readSliceWalletOwnerKey } from "./protocol/ownerKey"
 
 export const recoveryLinkCheckLength = 4
+export const recoveryShortKeyBytes = 65 + sliceWalletLeanSphincsKeyBytes
 
 export const toBase64Url = (bytes: Uint8Array) =>
   Base64.fromBytes(bytes, { pad: false, url: true })
@@ -25,6 +29,22 @@ export const check = (...parts: Hex[]) =>
 
 export const uint = (value: bigint | number, bytes: number) =>
   numberToHex(value, { size: bytes })
+
+// A full owner signer includes its verifiers and optional salt. Its length
+// varies, unlike the short key in the compact request and finish formats.
+export const encodeRecoverySigner = (key: Hex) => {
+  readSliceWalletOwnerKey(key)
+  return concat([uint(size(key), 1), key])
+}
+
+export const readRecoverySigner = (read: ReturnType<typeof reader>) => {
+  const length = Number(read.uint(1))
+  if (length <= recoveryShortKeyBytes)
+    throw new Error("Expected a full owner signer.")
+  const key = read.hex(length)
+  readSliceWalletOwnerKey(key)
+  return key
+}
 
 /** A byte reader that refuses reading past the end. */
 export const reader = (bytes: Uint8Array) => {
