@@ -65,6 +65,13 @@ describe("leanSPHINCS utils", () => {
     expect(
       await leanSphincs.verify(keys.publicKey, {
         data: "hello quantum",
+        signature: signed,
+        wasm
+      })
+    ).toBe(true)
+    expect(
+      await leanSphincs.verify(keys.publicKey, {
+        data: "hello quantum",
         signature: signed
       })
     ).toBe(true)

@@ -33,7 +33,7 @@ Server and infrastructure consumers should import the narrow subpath they need (
 | `@slicekit/wallet/recovery` | Shared | Timelock proposal, cancellation, and root-rotation operations |
 | `@slicekit/wallet/recovery-runtime` | Browser / shared | Multi-chain recovery runtime (`createSliceWalletRecoveryRuntime`), unlock, session journaling, and guardian flows |
 | `@slicekit/wallet/server` | Server | Account reconstruction, credential classification, registry proofs, off-chain target/stop verification, scoped & co-signed signers, service accounts, and relay planning/batching (not an application HTTP request verifier) |
-| `@slicekit/wallet/utils` | Shared | `leanSphincs` post-quantum keygen, signing, and verification matching `LeanSphincsAdapter`, all by the signer's WebAssembly, so every off-chain check of a leanSPHINCS signature is async; pass `@slicekit/wallet/lean-sphincs/signer.wasm` as `{ wasm }` (to a check, `leanSphincs: { wasm }`) where runtime Wasm compilation is disallowed (under the `workerd` condition no signer is embedded) |
+| `@slicekit/wallet/utils` | Shared | Async leanSPHINCS key generation, signing and verification matching `LeanSphincsAdapter`. Workers import `@slicekit/wallet/lean-sphincs/signer.wasm` and pass the compiled module to `leanSphincs.generateKey({ wasm })`, `leanSphincs.sign(privateKey, data, { wasm })` and `leanSphincs.verify(publicKey, { data, signature, wasm })`. |
 | `@slicekit/wallet/lean-sphincs/signer.wasm` | Wasm module | Prebuilt Symbolic Software `leansphincs-rs` WebAssembly binary, Standard profile (see [`lean-sphincs/README.md`](./lean-sphincs/README.md)) |
 | `@slicekit/wallet/portfolio` | Shared | Multi-chain portfolio aggregation (`aggregateWalletPortfolio`), loader (`loadWalletPortfolio`), and schema |
 | `@slicekit/wallet/ceremony-routes` | Shared | Canonical embedded-dialog and broker-required ceremony route sets |
@@ -404,5 +404,3 @@ bun run test
 ```
 
 `bun run test` runs the unit and integration test suite.
-
-For real two-chain contract tests (Anvil chain IDs `10` and `8453`, seeded with `SeedKernel.s.sol`), run `bun run test:e2e:account-changes`. It exercises recovery by recovery code, by two wallet guardians, across guardian generations, and request cancellation across chains. Each run isolates ports (`--port 0`), temporary Foundry output/cache directories, and PID/start-time-tracked teardown (`scripts/lib/local-chain-run.sh`). Requires Foundry (`anvil`, `forge`, `cast`), Bun, `jq`, installed contract dependencies (`forge soldeer install` in `packages/contracts`), and `SEED_KERNEL_SOURCE_RPC` (any Base RPC URL) or `SLICEGLOBAL_INTERNAL_ALCHEMY_ID` in `.env` so seeding can copy EntryPoint and the P-256 verifiers from Base.

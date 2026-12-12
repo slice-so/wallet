@@ -4,6 +4,7 @@ import {
   SliceWalletLeanSphincsLoadError,
   verifySliceWalletLeanSphincs
 } from "./leanSphincsLoader"
+import { leanSphincs } from "./leanSphincsUtils"
 
 // The leanSPHINCS specification's known answer, as the contracts' tests hold it.
 const known: { message: Hex; publicKey: Hex; signature: Hex } = await Bun.file(
@@ -39,6 +40,13 @@ describe("leanSPHINCS verification", () => {
     )
     await expect(
       verifySliceWalletLeanSphincs({ ...known, leanSphincs: { wasm } })
+    ).rejects.toBeInstanceOf(SliceWalletLeanSphincsLoadError)
+    await expect(
+      leanSphincs.verify(hexToBytes(known.publicKey), {
+        data: hexToBytes(known.message),
+        signature: hexToBytes(known.signature),
+        wasm
+      })
     ).rejects.toBeInstanceOf(SliceWalletLeanSphincsLoadError)
   })
 
