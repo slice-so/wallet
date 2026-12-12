@@ -987,6 +987,7 @@ describe("a target's proof", async () => {
     expect(await verifies({ ...replayable, chainId: 8453 })).toBe(false)
   })
 
+  // Each nonce case signs a fresh proof with the real leanSPHINCS signer.
   test("is refused for another signer, another install, another root or another way of signing", async () => {
     const stranger = await generateSliceWalletP256KeyPair()
     // Another key behind the same name.
@@ -1140,7 +1141,7 @@ describe("a target's proof", async () => {
       const other = operation(nonce)
       expect(await verifies(await proofOf(chainId, other))).toBe(false)
     }
-  })
+  }, 30_000)
 
   test("is read from JSON in one shape only", () => {
     const stored = () =>
