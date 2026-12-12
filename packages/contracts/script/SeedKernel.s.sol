@@ -99,6 +99,21 @@ contract SeedKernelScript is SeedHelpers, SliceStakerDeployment, OutsideVerifier
         require(success && expected.code.length != 0, "Slice CREATE2 deployment failed");
     }
 
+    /// @dev The staging fork needs the development verifiers without reseeding the whole Kernel.
+    function seedWalletVerifiers() external {
+        require(block.chainid == DEVELOPMENT_CHAIN_ID, "Expected a development chain");
+        _seedWalletVerifiers();
+    }
+
+    function _seedWalletVerifiers() private {
+        _deployLocalContract("slice.kernel.leansphincs-adapter.v1", type(LeanSphincsAdapter).creationCode);
+        string memory outsideVerifiers = vm.readFile(OUTSIDE_VERIFIERS);
+        uint256 outsideVerifierCount = _outsideVerifierCount(outsideVerifiers);
+        for (uint256 i; i < outsideVerifierCount; i++) {
+            _deployOutsideVerifier(outsideVerifiers, i);
+        }
+    }
+
     function run() external {
         address[6] memory targets =
             [CREATE2_FACTORY, ENTRY_POINT, ENTRY_POINT_SENDER_CREATOR, MULTICALL3, P256_VERIFIER, SOLADY_P256_VERIFIER];
@@ -147,12 +162,7 @@ contract SeedKernelScript is SeedHelpers, SliceStakerDeployment, OutsideVerifier
         require(verifier.codehash == keccak256(type(DelegationVerifier).runtimeCode), "Unexpected verifier code");
 
         // The weighted-owner modules and their keys' verifiers, at the addresses the deployment command gives them.
-        _deployLocalContract("slice.kernel.leansphincs-adapter.v1", type(LeanSphincsAdapter).creationCode);
-        string memory outsideVerifiers = vm.readFile(OUTSIDE_VERIFIERS);
-        uint256 outsideVerifierCount = _outsideVerifierCount(outsideVerifiers);
-        for (uint256 i; i < outsideVerifierCount; i++) {
-            _deployOutsideVerifier(outsideVerifiers, i);
-        }
+        _seedWalletVerifiers();
         _deployLocalContract("slice.kernel.weighted-validator.v1", type(WeightedValidator).creationCode);
         _deployLocalContract("slice.kernel.weighted-signer.v1", type(WeightedSigner).creationCode);
         _deployLocalContract("slice.kernel.domain-signature-policy.v1", type(DomainSignaturePolicy).creationCode);

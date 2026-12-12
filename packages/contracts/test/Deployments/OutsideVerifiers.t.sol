@@ -3,7 +3,8 @@ pragma solidity ^0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {DeployOutsideVerifiersScript, OutsideVerifierDeployment} from "../../script/DeployOutsideVerifiers.s.sol";
-import {ILeanSphincs} from "../../src/verifiers/LeanSphincsAdapter.sol";
+import {SeedKernelScript} from "../../script/SeedKernel.s.sol";
+import {ILeanSphincs, LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 
 contract OutsideVerifierHarness is OutsideVerifierDeployment {
     function deploy(uint256 index) external returns (address) {
@@ -69,12 +70,40 @@ contract OutsideVerifiersTest is Test {
         assertEq(vm.parseJsonAddress(manifest, ".contracts[0].expected_address").code.length, 0);
     }
 
-    /// @dev The local chain and the staging fork (31337), where `seed:wallet` runs it, take it too.
     function testTheDeployScriptDeploysADevelopmentOnlyVerifierOnADevelopmentChain() public {
         vm.chainId(31337);
         new DeployOutsideVerifiersScript().run();
         address expected = vm.parseJsonAddress(manifest, ".contracts[0].expected_address");
         assertEq(expected.codehash, vm.parseJsonBytes32(manifest, ".contracts[0].runtime_code_hash"));
+    }
+
+    function testStagingSeedsTheVerifierAndAdapterOnAFreshFork() public {
+        vm.chainId(31337);
+        new SeedKernelScript().seedWalletVerifiers();
+        address verifier = vm.parseJsonAddress(deployments, ".contracts.leanSphincsVerifier.address");
+        assertEq(verifier.codehash, vm.parseJsonBytes32(manifest, ".contracts[0].runtime_code_hash"));
+        address adapter = vm.parseJsonAddress(deployments, ".contracts.leanSphincsAdapter.address");
+        assertEq(adapter.codehash, keccak256(type(LeanSphincsAdapter).runtimeCode));
+    }
+
+    function testStagingSeedsTheMissingAdapterOnAResumedFork() public {
+        vm.chainId(31337);
+        new DeployOutsideVerifiersScript().run();
+        address adapter = vm.parseJsonAddress(deployments, ".contracts.leanSphincsAdapter.address");
+        assertEq(adapter.code.length, 0);
+
+        SeedKernelScript seed = new SeedKernelScript();
+        seed.seedWalletVerifiers();
+        assertEq(adapter.codehash, keccak256(type(LeanSphincsAdapter).runtimeCode));
+        vm.expectCall(CREATE2_FACTORY, "", 0);
+        seed.seedWalletVerifiers();
+    }
+
+    function testStagingSeedRefusesBase() public {
+        vm.chainId(8453);
+        SeedKernelScript seed = new SeedKernelScript();
+        vm.expectRevert("Expected a development chain");
+        seed.seedWalletVerifiers();
     }
 
     /// @dev A key's two 18-byte halves, each left-aligned in a word, as the verifier takes them.

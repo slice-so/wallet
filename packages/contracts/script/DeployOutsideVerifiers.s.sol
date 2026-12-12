@@ -8,6 +8,7 @@ import {Script} from "forge-std/Script.sol";
 ///         under its salt label, and the code at its address must hash to the entry's runtime code hash, deployed now
 ///         or earlier.
 abstract contract OutsideVerifierDeployment is Script {
+    uint256 internal constant DEVELOPMENT_CHAIN_ID = 31337;
     string internal constant OUTSIDE_VERIFIERS = "deployments/outside-verifiers.json";
 
     function _outsideVerifierCount(string memory manifest) internal view returns (uint256 count) {
@@ -42,11 +43,8 @@ abstract contract OutsideVerifierDeployment is Script {
     }
 }
 
-/// @notice Deploys every outside verifier meant for public chains, and on a development chain (31337: the local chain
-///         and the staging fork, which `seed:wallet` runs it on) the development-only ones too.
+/// @notice Deploys every outside verifier meant for public chains, and on chain 31337 the development-only ones too.
 contract DeployOutsideVerifiersScript is OutsideVerifierDeployment {
-    uint256 private constant DEVELOPMENT_CHAIN_ID = 31337;
-
     function run() external {
         string memory manifest = vm.readFile(OUTSIDE_VERIFIERS);
         uint256 count = _outsideVerifierCount(manifest);
