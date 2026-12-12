@@ -1,19 +1,26 @@
 import { describe, expect, it } from "bun:test"
-import { getAddress, toHex } from "viem"
+import { getAddress, type Hex, toHex } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import {
   createSliceWalletRecoveryGuardians,
   getSliceWalletOwnerId,
-  getSliceWalletRecoveryGuardianId
+  getSliceWalletRecoveryGuardianId,
+  sliceWalletRecoveryApprovalLimit,
+  splitSliceWalletWeightedApprovals
 } from "./protocol/index"
 import { getTestLeanSphincsSigner } from "./protocol/test/testOwnerKey"
+import { encodeSliceWalletSecp256k1Approval } from "./protocol/weightedApproval"
 import { getSliceWalletRecoveryNonceKey } from "./recovery"
 import {
   signSliceWalletRecoveryApproval,
   signSliceWalletRecoveryPasskeyApproval
 } from "./recoveryApprovals"
 import { createSliceWalletRecoveryCodeSigner } from "./recoveryCodeKeys"
-import { openSliceWalletRecoveryCollection } from "./recoveryCollection"
+import {
+  createSliceWalletRecoveryApprove,
+  openSliceWalletRecoveryCollection
+} from "./recoveryCollection"
+import { getSliceWalletRecoveryRequestOperations } from "./recoveryRequest"
 import { createTestOwner, testOwnerSigner } from "./test/testOwner"
 import type { SliceWalletRecoveryRequest } from "./types/recoveryRequest"
 
@@ -61,6 +68,74 @@ const memoryStorage = () => {
 }
 
 describe("collecting approvals", () => {
+  it("keeps extra replies after reload but fits the heaviest replies and requester in both operations", async () => {
+    const storage = memoryStorage()
+    const others = Array.from({ length: 10 }, (_, index) =>
+      privateKeyToAccount(toHex(index + 1, { size: 32 }))
+    )
+    // The last reply has weight three. It and seven others must fit beside Alice.
+    const recoveryGuardians = {
+      guardians: [alice, ...others].map(({ address }, index) => ({
+        address,
+        weight: index === others.length ? 3 : 1
+      })),
+      threshold: 11
+    }
+    const open = () =>
+      openSliceWalletRecoveryCollection({ recoveryGuardians, request, storage })
+    const collection = await open()
+    for (const other of others) await collection.add(await approve(other))
+    const selected = collection.approvals().filter((_, i) => i < 7 || i === 9)
+    const ordered = selected.sort((a, b) =>
+      a.guardian.toLowerCase().localeCompare(b.guardian.toLowerCase())
+    )
+    const operations = getSliceWalletRecoveryRequestOperations(request)
+    const submit = createSliceWalletRecoveryApprove({
+      collect: async ({ collection }) => {
+        expect(collection.approvals()).toHaveLength(10)
+      },
+      link: () => "https://id.slice.so/recover",
+      storage: () => storage
+    })
+    const finalizations: Hex[] = []
+    const signatures = await submit({
+      finalize: async (typedData) => {
+        const approval = encodeSliceWalletSecp256k1Approval(
+          await alice.signTypedData(typedData)
+        )
+        finalizations.push(approval)
+        return approval
+      },
+      operations,
+      proposal: operations.proposal,
+      request: { ...request, recoveryGuardians }
+    })
+    for (const operation of ["creation", "execution"] as const) {
+      const packed = splitSliceWalletWeightedApprovals(
+        signatures[operation] ?? "0x"
+      )
+      expect(packed).toHaveLength(sliceWalletRecoveryApprovalLimit)
+      expect(packed).toEqual([
+        ...ordered.map((entry) => entry[operation]),
+        finalizations[operation === "creation" ? 0 : 1] ?? "0x"
+      ])
+    }
+    expect((await open()).approvals()).toEqual(collection.approvals())
+    await expect(
+      submit({
+        finalize: async () => {
+          throw new Error("Should not prompt for an oversized recovery")
+        },
+        operations,
+        proposal: operations.proposal,
+        request: {
+          ...request,
+          recoveryGuardians: { ...recoveryGuardians, threshold: 12 }
+        }
+      })
+    ).rejects.toThrow("more weight")
+  })
+
   it("keeps each guardian's code across reloads, once", async () => {
     const storage = memoryStorage()
     const open = () =>

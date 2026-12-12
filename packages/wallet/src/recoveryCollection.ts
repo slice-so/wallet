@@ -7,7 +7,8 @@ import {
 } from "viem"
 import {
   SliceWalletLeanSphincsLoadError,
-  type SliceWalletRecoveryGuardians
+  type SliceWalletRecoveryGuardians,
+  sliceWalletRecoveryApprovalLimit
 } from "./protocol/index"
 import {
   assembleSliceWalletRecoverySignerSignatures,
@@ -186,6 +187,24 @@ export const createSliceWalletRecoveryApprove =
       request,
       requestCode: getSliceWalletRecoveryRequestCode(request)
     })
+    // Keep every reply across reloads. Reserve the last slot for the requester
+    // and prefer higher weights so an extra reply can't displace a required one.
+    let approvals = collection.approvals()
+    if (approvals.length >= sliceWalletRecoveryApprovalLimit) {
+      approvals = [...approvals]
+        .sort((a, b) => b.weight - a.weight)
+        .slice(0, sliceWalletRecoveryApprovalLimit - 1)
+      if (
+        !tallySliceWalletRecoveryApprovals({
+          approvals,
+          recoveryGuardians,
+          request
+        }).complete
+      )
+        throw new Error(
+          `The recovery needs more weight within its ${sliceWalletRecoveryApprovalLimit} signatures.`
+        )
+    }
     const typedData = getSliceWalletRecoveryFinalizationTypedDatas(
       request,
       operations
@@ -201,7 +220,7 @@ export const createSliceWalletRecoveryApprove =
       guardian: request.finalizer
     }
     const signatures = await assembleSliceWalletRecoverySignerSignatures({
-      approvals: collection.approvals(),
+      approvals,
       finalizations,
       ...origin,
       recoveryGuardians,

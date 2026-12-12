@@ -8,6 +8,8 @@ import {
   slice
 } from "viem"
 import { encodeKernelPermissionSignature } from "./protocol/kernel"
+import { sliceWalletLeanSphincsSignatureBytes } from "./protocol/leanSphincs"
+import { sliceWalletRecoveryApprovalLimit } from "./protocol/recovery"
 import { getSliceWalletRecoveryNonceKey } from "./recovery"
 import {
   decodeSliceWalletRecoveryFinishes,
@@ -236,8 +238,11 @@ describe("compact recovery finishes", () => {
   })
 
   it("carries leanSPHINCS approvals: a signature up to its limit, and not past it", () => {
-    // Sixteen guardians' leanSPHINCS approvals are about 125 KB.
-    for (const length of [2 * 7_797, recoveryFinishSignatureLimit]) {
+    for (const length of [
+      2 * 7_797,
+      sliceWalletRecoveryApprovalLimit * sliceWalletLeanSphincsSignatureBytes,
+      recoveryFinishSignatureLimit
+    ]) {
       const candidate = {
         ...finish,
         signature: bytesToHex(
