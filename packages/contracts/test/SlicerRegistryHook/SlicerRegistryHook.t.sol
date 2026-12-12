@@ -38,7 +38,7 @@ contract OversizedAnswer {
 ///      `execute` calldata of the operation, without `executeUserOp`'s selector. SliceCore is mocked to
 ///      register `slicer` under id 7, which `impostor` claims too. The Kernel composition is in
 ///      SlicerRegistryHookKernel.t.sol.
-contract SlicerRegistryHookTest is Test {
+abstract contract SlicerRegistryHookFixture is Test {
     struct Execution {
         address target;
         uint256 value;
@@ -47,7 +47,7 @@ contract SlicerRegistryHookTest is Test {
 
     address internal constant ACCOUNT = address(0x1234);
     address internal constant SLICE_CORE = 0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9;
-    address internal constant PINNED_CREATE2_ADDRESS = 0xaf2D796b4F8FC40d1c7B3F725904CF480E1D2e16;
+    address internal constant PINNED_CREATE2_ADDRESS = 0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7;
     /// @dev Kernel's id for a hook scoped to permission 0x11223344.
     bytes32 internal constant HOOK_ID = bytes32(abi.encodePacked(hex"0102", bytes4(0x11223344), bytes16(0)));
     bytes32 internal constant OTHER_HOOK_ID = bytes32(abi.encodePacked(hex"0102", bytes4(0x11223355), bytes16(0)));
@@ -56,7 +56,7 @@ contract SlicerRegistryHookTest is Test {
     MockSlicerIdentity internal slicer;
     MockSlicerIdentity internal impostor;
 
-    function setUp() public {
+    function setUp() public virtual {
         hook = new SlicerRegistryHook();
         slicer = new MockSlicerIdentity(7);
         impostor = new MockSlicerIdentity(7);
@@ -66,6 +66,33 @@ contract SlicerRegistryHookTest is Test {
         hook.onInstall(abi.encodePacked(HOOK_ID));
     }
 
+    // ==================== Helpers ====================
+
+    function _assertAllowed(bytes memory data) internal {
+        vm.prank(ACCOUNT);
+        assertEq(hook.preCheck(HOOK_ID, address(0), 0, data).length, 0);
+    }
+
+    function _assertRefused(bytes memory data) internal {
+        vm.expectRevert(SlicerRegistryHook.InvalidExecution.selector);
+        vm.prank(ACCOUNT);
+        hook.preCheck(HOOK_ID, address(0), 0, data);
+    }
+
+    function singleExecution(address target, bytes memory data) internal pure returns (bytes memory) {
+        bytes32 mode =
+            LibERC7579.encodeMode(LibERC7579.CALLTYPE_SINGLE, LibERC7579.EXECTYPE_DEFAULT, bytes4(0), bytes22(0));
+        return abi.encodeCall(IERC7579Account.execute, (mode, abi.encodePacked(target, uint256(0), data)));
+    }
+
+    function batchExecution(Execution[] memory calls) internal pure returns (bytes memory) {
+        bytes32 mode =
+            LibERC7579.encodeMode(LibERC7579.CALLTYPE_BATCH, LibERC7579.EXECTYPE_DEFAULT, bytes4(0), bytes22(0));
+        return abi.encodeCall(IERC7579Account.execute, (mode, abi.encode(calls)));
+    }
+}
+
+contract SlicerRegistryHookTest is SlicerRegistryHookFixture {
     // ==================== Canonical Slicers ====================
 
     function testAllowsDynamicManagementCallToCanonicalSlicer() public {
@@ -279,7 +306,7 @@ contract SlicerRegistryHookTest is Test {
         assertFalse(hook.isInitialized(ACCOUNT));
     }
 
-    function testInstallTakesTheHookIdAlone() public {
+    function testInstallRejectsMalformedConfiguration() public {
         bytes[4] memory malformed = [
             bytes(""),
             abi.encodePacked(bytes31(OTHER_HOOK_ID)),
@@ -294,7 +321,7 @@ contract SlicerRegistryHookTest is Test {
         assertFalse(hook.initialized(OTHER_HOOK_ID, ACCOUNT));
     }
 
-    function testUninstallTakesTheHookIdAlone() public {
+    function testUninstallRejectsMalformedConfiguration() public {
         vm.expectRevert(SlicerRegistryHook.InvalidConfiguration.selector);
         vm.prank(ACCOUNT);
         hook.onUninstall(bytes.concat(HOOK_ID, hex"00"));
@@ -341,30 +368,5 @@ contract SlicerRegistryHookTest is Test {
         hook.postCheck(HOOK_ID, "");
         vm.prank(address(0xA11CE));
         hook.postCheck(OTHER_HOOK_ID, hex"aa");
-    }
-
-    // ==================== Helpers ====================
-
-    function _assertAllowed(bytes memory data) internal {
-        vm.prank(ACCOUNT);
-        assertEq(hook.preCheck(HOOK_ID, address(0), 0, data).length, 0);
-    }
-
-    function _assertRefused(bytes memory data) internal {
-        vm.expectRevert(SlicerRegistryHook.InvalidExecution.selector);
-        vm.prank(ACCOUNT);
-        hook.preCheck(HOOK_ID, address(0), 0, data);
-    }
-
-    function singleExecution(address target, bytes memory data) internal pure returns (bytes memory) {
-        bytes32 mode =
-            LibERC7579.encodeMode(LibERC7579.CALLTYPE_SINGLE, LibERC7579.EXECTYPE_DEFAULT, bytes4(0), bytes22(0));
-        return abi.encodeCall(IERC7579Account.execute, (mode, abi.encodePacked(target, uint256(0), data)));
-    }
-
-    function batchExecution(Execution[] memory calls) internal pure returns (bytes memory) {
-        bytes32 mode =
-            LibERC7579.encodeMode(LibERC7579.CALLTYPE_BATCH, LibERC7579.EXECTYPE_DEFAULT, bytes4(0), bytes22(0));
-        return abi.encodeCall(IERC7579Account.execute, (mode, abi.encode(calls)));
     }
 }

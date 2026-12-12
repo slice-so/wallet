@@ -56,7 +56,7 @@
       "address": "0xe0a3Da23878746eD230A9189674690baA75aBfd7"
     },
     "slicerRegistryHook": {
-      "address": "0xaf2D796b4F8FC40d1c7B3F725904CF480E1D2e16"
+      "address": "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7"
     },
     "authorizationRevocationRegistry": {
       "address": "0xB2A9330825D6AabBf7Cc7004Bc0916291C3322AD"
@@ -102,9 +102,6 @@
     },
     "leanSphincsVerifier": {
       "address": "0xfB5c25BACBB63A7fB4D89c1B01EC41d04706D15C"
-    },
-    "storeScopePolicy": {
-      "address": "0x117FA5e6286762efCd13Fb61BFD5718cb85D4Ee5"
     }
   },
   "chains": {
@@ -140,8 +137,7 @@
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsAdapter": null,
         "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-        "leanSphincsVerifier": null,
-        "storeScopePolicy": null
+        "leanSphincsVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 26445924,
@@ -237,8 +233,7 @@
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsAdapter": null,
         "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-        "leanSphincsVerifier": null,
-        "storeScopePolicy": null
+        "leanSphincsVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 159727194,
@@ -319,7 +314,7 @@
         "p256Verifier": "0x3cd725b6ba67b40b7979190c41a015e82cf21e098eb61832ba623f8538bab7fc",
         "soladyP256Verifier": "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
         "timelockPolicy": "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
-        "slicerRegistryHook": "0x818d1d754e2505d283042c81a5b8dd7698ba12c9a957667ec53767b8163e4758",
+        "slicerRegistryHook": null,
         "authorizationRevocationRegistry": "0x5a93f9fbc9de24c9d2b5fe7e9fd81ac3b59a8bb6919977a844c24227b7d58804",
         "delegationVerifier": "0x69d2e7785175fb12fb12032cf8a9cfff8bc506d669d975aa5b49016fec08b28a",
         "weightedValidator": "0xc5fbf919338990d58d9508c9ddbd281374abaaa5560361a3ebd1c94f8e8fdb78",
@@ -334,8 +329,7 @@
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsAdapter": null,
         "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-        "leanSphincsVerifier": null,
-        "storeScopePolicy": null
+        "leanSphincsVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 59314172,
@@ -435,8 +429,7 @@
         "p256KeyVerifier": "0x8fbf2a15f491b36270cd29510f1cefb0af87452b08b17c42f71b19f9be4e5518",
         "leanSphincsAdapter": null,
         "compositeKeyVerifier": "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-        "leanSphincsVerifier": null,
-        "storeScopePolicy": null
+        "leanSphincsVerifier": null
       },
       "deploymentBlocks": {
         "timelockPolicy": 525487131,

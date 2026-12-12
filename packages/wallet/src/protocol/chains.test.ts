@@ -36,7 +36,6 @@ const baseOnlyContractNames: readonly string[] = [
 const recordsEveryRuntime = (chainId: number) =>
   Object.entries(getSliceWalletChainPolicy(chainId).contracts).every(
     ([name, { runtimeCodeHash }]) =>
-      name === "storeScopePolicy" ||
       runtimeCodeHash !== null ||
       (chainId !== 8453 && baseOnlyContractNames.includes(name))
   )
@@ -192,11 +191,7 @@ describe("Slice Wallet chain manifest", () => {
       expect(manifest.authorityAdmission).toEqual({
         checkout: onBase && deployed,
         generic: deployed,
-        management: onBase && deployed,
-        storeScopedManagement:
-          onBase &&
-          deployed &&
-          contracts.storeScopePolicy.runtimeCodeHash !== null
+        management: onBase && deployed
       })
       expect(contracts.weightedValidator.address).toBe(
         "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
@@ -221,10 +216,8 @@ describe("Slice Wallet chain manifest", () => {
           : null
       })
       expect(contracts.slicerRegistryHook).toEqual({
-        address: "0xaf2D796b4F8FC40d1c7B3F725904CF480E1D2e16",
-        runtimeCodeHash: onBase
-          ? "0x818d1d754e2505d283042c81a5b8dd7698ba12c9a957667ec53767b8163e4758"
-          : null
+        address: "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7",
+        runtimeCodeHash: null
       })
       // The Staker's owner, Slice's Safe, fixes its address on every chain.
       expect(contracts.sliceStaker.owner).toBe(
@@ -295,8 +288,7 @@ describe("Slice Wallet chain manifest", () => {
     expect(local.authorityAdmission).toEqual({
       checkout: true,
       generic: true,
-      management: true,
-      storeScopedManagement: true
+      management: true
     })
     // Its runtime holds the chain it was created on.
     expect(local.contracts.cosignedSessionSigner.runtimeCodeHash).toBeNull()

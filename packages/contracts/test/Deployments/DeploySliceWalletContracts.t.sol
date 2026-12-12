@@ -17,7 +17,7 @@ contract DeploySliceWalletContractsTest is Test {
         vm.chainId(10);
         string memory deployments = vm.readFile("deployments/addresses.json");
         // deploy-wallet-contracts.sh's `contract_keys`, in its order (checked against the shell below).
-        string[19] memory keys = [
+        string[18] memory keys = [
             "authorizationRevocationRegistry",
             "slicerRegistryHook",
             "timelockPolicy",
@@ -35,8 +35,7 @@ contract DeploySliceWalletContractsTest is Test {
             "grantSignaturePolicy",
             "p256KeyVerifier",
             "leanSphincsAdapter",
-            "compositeKeyVerifier",
-            "storeScopePolicy"
+            "compositeKeyVerifier"
         ];
         string memory shellKeys = "contract_keys=(\n";
         for (uint256 i; i < keys.length; i++) {
@@ -46,7 +45,7 @@ contract DeploySliceWalletContractsTest is Test {
             vm.contains(vm.readFile("../../../scripts/deploy-wallet-contracts.sh"), string.concat(shellKeys, ")\n")),
             "deploy-wallet-contracts.sh's contract_keys"
         );
-        address[19] memory expected;
+        address[18] memory expected;
         for (uint256 i; i < keys.length; i++) {
             vm.setEnv("SLICE_WALLET_DEPLOYMENT_MASK", vm.toString(uint256(1) << i));
             if (i == ADAPTER) {
@@ -56,7 +55,7 @@ contract DeploySliceWalletContractsTest is Test {
                 continue;
             }
             expected[i] = vm.parseJsonAddress(deployments, string.concat(".contracts.", keys[i], ".address"));
-            address[19] memory deployed = new DeploySliceWalletContractsScript().run();
+            address[18] memory deployed = new DeploySliceWalletContractsScript().run();
             for (uint256 j; j < keys.length; j++) {
                 assertEq(
                     deployed[j], i == j ? expected[i] : address(0), string.concat(keys[i], ": slot ", vm.toString(j))
@@ -69,7 +68,7 @@ contract DeploySliceWalletContractsTest is Test {
             "SLICE_WALLET_DEPLOYMENT_MASK", vm.toString(((uint256(1) << keys.length) - 1) & ~(uint256(1) << ADAPTER))
         );
         vm.expectCall(CREATE2_FACTORY, "", 0);
-        address[19] memory again = new DeploySliceWalletContractsScript().run();
+        address[18] memory again = new DeploySliceWalletContractsScript().run();
         for (uint256 i; i < keys.length; i++) {
             assertEq(again[i], expected[i], keys[i]);
         }

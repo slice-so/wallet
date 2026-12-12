@@ -105,7 +105,6 @@ export type SliceKernelPolicy = {
     | "gas"
     | "grant-signature"
     | "rate-limit"
-    | "store-scope"
     | "timelock"
     | "timestamp"
 }

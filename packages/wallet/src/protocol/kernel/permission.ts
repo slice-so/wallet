@@ -23,7 +23,7 @@ import { kernelModuleType, kernelValidationType } from "./constants"
 const kernelExecuteSelector = "0xe9ae5c53" as const
 
 const assertPermissionId = (permissionId: Hex) => {
-  if (size(permissionId) !== 4) {
+  if (!/^0x[0-9a-f]{8}$/i.test(permissionId)) {
     throw new Error("Kernel permission id must be four bytes.")
   }
 }
@@ -65,16 +65,20 @@ export const unwrapKernelExecuteUserOp = (callData: Hex): Hex =>
 const validationHookScope = "0x01" as const
 
 /**
- * A permission's scoped execution hook as Kernel installs it: its target is
- * the scope and the permission's `ValidationId` (22 bytes), and the hook is
- * handed its id, those bytes padded to 32, ahead of its own data.
- */
-/**
  * What Kernel keys a permission's scoped hook by: the validation scope, then
  * the permission's `ValidationId` (22 bytes).
  */
 export const getKernelPermissionHookTarget = (permissionId: Hex) =>
   concat([validationHookScope, getKernelPermissionValidationId(permissionId)])
+
+/** Kernel prefixes a hook’s install data with its right-padded target. */
+export const getKernelPermissionHookId = (permissionId: Hex) => {
+  assertPermissionId(permissionId)
+  return pad(getKernelPermissionHookTarget(permissionId), {
+    dir: "right",
+    size: 32
+  })
+}
 
 const toPermissionHookInstall = (
   permissionId: Hex,
@@ -84,7 +88,7 @@ const toPermissionHookInstall = (
   return {
     internalData: target,
     module: hook.address,
-    moduleData: concat([pad(target, { dir: "right", size: 32 }), hook.data]),
+    moduleData: concat([getKernelPermissionHookId(permissionId), hook.data]),
     moduleType: kernelModuleType.hook
   }
 }

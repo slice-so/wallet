@@ -80,13 +80,13 @@ const expectedPermissionVectors = {
       "0x9281e5701224cf497a36cab49c967c40fb2cf542ef3dd7ba8041f3a7d455a390",
       "0x6115366d7102858c9979619c82f35e30109d96292051bea090a45f65cd7efe7e",
       // CosignedSessionSigner with the key and its co-signer, then
-      // SlicerRegistryHook: no DenySignaturePolicy, as the signer refuses
+      // SlicerRegistryHook v2. No DenySignaturePolicy, as the signer refuses
       // account messages itself.
       "0xa4dfd74e80eac2a25c5a477a434a2983c35d9bbf86df3d91ee5d2c0c8653d6da",
-      "0x5c9448438bee374ade83818fbe3670a2a8db0072d58d966133036aca15c67c55"
+      "0xd3f52c4add09de0014a93c45eedab7c718056548c16c41f140d3ea5c83b1bf65"
     ],
     typedDataHash:
-      "0x81717829fc8907b03ccbbde3c15ebfbe1e2d5a5a321cc77d2aba1cbc2059ff44"
+      "0xbbe7706690a013eaf0006946108119fe659caebae780d1dc19c0384c5336e90c"
   }
 } as const satisfies Record<
   WalletGrantKind,

@@ -2,15 +2,15 @@
 pragma solidity ^0.8.30;
 
 import {StoreScopeFixture} from "./StoreScopeFixture.sol";
-import {StoreScopePolicy, StoreScope} from "../../src/policies/StoreScopePolicy.sol";
+import {SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
 import {IKernelV4Account} from "../utils/KernelV4Harness.sol";
 
-contract StoreScopePolicyGasTest is StoreScopeFixture {
+contract StoreScopeGasTest is StoreScopeFixture {
     // The corresponding constants in @slicekit/wallet src/protocol/storeScope.ts.
-    uint256 private constant INSTALL_BASE = 1_800_000;
-    uint256 private constant INSTALL_PER_STORE = 47_000;
+    uint256 private constant INSTALL_BASE = 1_750_000;
+    uint256 private constant INSTALL_PER_STORE = 23_000;
     uint256 private constant UPDATE_BASE = 50_000;
-    uint256 private constant UPDATE_PER_STORE = 47_000;
+    uint256 private constant UPDATE_PER_STORE = 24_000;
 
     function testInstallOneStore() public {
         _measureInstall(1);
@@ -18,6 +18,14 @@ contract StoreScopePolicyGasTest is StoreScopeFixture {
 
     function testInstallThirtyStores() public {
         _measureInstall(30);
+    }
+
+    function testInstallFiftyStores() public {
+        _measureInstall(50);
+    }
+
+    function testInstallBeyondOAuthLimit() public {
+        _measureInstall(100);
     }
 
     function testAddOneStore() public {
@@ -32,12 +40,11 @@ contract StoreScopePolicyGasTest is StoreScopeFixture {
         bytes memory data = abi.encodeCall(IKernelV4Account.installModule, (_management(_stores(0, count))));
         vm.cool(address(calls));
         vm.cool(address(timestamp));
-        vm.cool(address(scope));
         vm.cool(address(cosigned));
         vm.cool(address(hook));
         uint256 used = _execute(account, data);
         emit log_named_uint("full management install", used);
-        assertEq(uint8(scope.status(ID, account)), uint8(StoreScopePolicy.Status.Live));
+        assertTrue(hook.initialized(_hookId(), account));
         assertLe(used, INSTALL_BASE + INSTALL_PER_STORE * count);
     }
 
@@ -45,9 +52,9 @@ contract StoreScopePolicyGasTest is StoreScopeFixture {
         bytes memory install = abi.encodeCall(IKernelV4Account.installModule, (_management(_stores(0, 1))));
         _execute(account, install);
         bytes memory update =
-            abi.encodeCall(StoreScopePolicy.updateStores, (ID, _stores(1, count), new StoreScope[](0)));
-        vm.cool(address(scope));
-        uint256 used = _execute(address(scope), update);
+            abi.encodeCall(SlicerRegistryHook.updateStores, (_hookId(), _stores(1, count), new uint256[](0)));
+        vm.cool(address(hook));
+        uint256 used = _execute(address(hook), update);
         emit log_named_uint("management store additions", used);
         assertLe(used, UPDATE_BASE + UPDATE_PER_STORE * count);
     }

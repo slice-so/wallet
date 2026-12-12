@@ -72,7 +72,6 @@ export type SliceWalletContractDeployments = {
   readonly soladyP256Verifier: SliceWalletContractDeployment
   readonly spendingLimitHook: SliceWalletLoggingContractDeployment
   readonly timelockPolicy: SliceWalletLoggingContractDeployment
-  readonly storeScopePolicy: SliceWalletContractDeployment
   readonly timestampPolicy: SliceWalletContractDeployment
   readonly webAuthnSigner: SliceWalletContractDeployment
   readonly weightedSigner: SliceWalletLoggingContractDeployment
@@ -115,7 +114,6 @@ export type SliceWalletChainManifest = {
     readonly checkout: boolean
     readonly generic: boolean
     readonly management: boolean
-    readonly storeScopedManagement: boolean
   }
   readonly chain: Chain
   readonly contracts: SliceWalletContractDeployments

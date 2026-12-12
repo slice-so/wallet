@@ -12,7 +12,6 @@ import {
   hasVerifiedCheckoutAuthorityDeployment,
   hasVerifiedGenericAuthorityDeployment,
   hasVerifiedManagementAuthorityDeployment,
-  hasVerifiedStoreScopedManagementAuthorityDeployment,
   minimumSliceStakerUnstakeDelaySec
 } from "./lib/chainAdmission"
 
@@ -213,12 +212,7 @@ const entries = chainIds.map((chainId) => {
     authorityAdmission: {
       checkout: checkoutAuthorityAdmitted,
       generic: genericAuthorityAdmitted,
-      management: managementAuthorityAdmitted,
-      storeScopedManagement:
-        hasVerifiedStoreScopedManagementAuthorityDeployment(
-          deployment,
-          stakerRequirement
-        )
+      management: managementAuthorityAdmitted
     },
     chain: {
       contracts: { multicall3: chain.contracts.multicall3 },
@@ -381,7 +375,7 @@ const indexedContractNames = new Set<string>(${JSON.stringify(indexedWalletContr
 const developmentManifest = freezeManifest({
   ...canonicalDevelopmentManifest,
   admitted: true,
-  authorityAdmission: { checkout: true, generic: true, management: true, storeScopedManagement: true },
+  authorityAdmission: { checkout: true, generic: true, management: true },
   chain: ${JSON.stringify(sliceAnvilChain, null, 2)},
   contracts: Object.fromEntries(
     Object.entries(canonicalDevelopmentManifest.contracts).map(

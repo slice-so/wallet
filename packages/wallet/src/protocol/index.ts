@@ -31,8 +31,9 @@ export * from "./sessionKey"
 export * from "./sponsorship"
 export {
   getSliceStoreScopeInstallCapacity,
+  getSliceStoreScopeQuery,
   getSliceStoreScopeUpdateCall,
-  maximumSliceStoreScopeStores,
+  resolveSliceStoreScopeMembership,
   sliceStoreManagementInstallBaseGas,
   sliceStoreManagementInstallGasPerStore,
   sliceStoreScopeOperationGasMargin,

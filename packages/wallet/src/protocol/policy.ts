@@ -1150,13 +1150,6 @@ export const toWalletPermissionPolicies = (
     kind: "timestamp"
   })
 
-  if (normalized.stores !== undefined)
-    policies.push({
-      address: sliceWalletKernelAddresses.storeScopePolicy,
-      data: encodeStoreScope(normalized.stores),
-      kind: "store-scope"
-    })
-
   // RateLimitPolicy's (interval, count, startAt): `count` operations for the
   // grant's whole life, the k-th valid only after startAt + (k - 1) *
   // interval. Each operation lowers the count and moves startAt on by one
@@ -1212,11 +1205,9 @@ export const toWalletPermissionPolicies = (
 }
 
 /**
- * The hook Kernel runs around a permission's executions: for a
- * store-management key, SlicerRegistryHook, which checks as the calls run
- * that a store's own calls reach a store SliceCore lists; for an app grant
- * that limits a token, SpendingLimitHook with those limits. Other grants
- * have none: the hook refuses an empty list.
+ * Kernel runs SlicerRegistryHook for management keys to check direct Slicer
+ * calls against the registry and enforce any store selection. An app grant
+ * with token limits uses SpendingLimitHook. Other grants have no hook.
  */
 export const toWalletPermissionHook = (
   descriptor: WalletPolicyDescriptor
@@ -1225,7 +1216,10 @@ export const toWalletPermissionHook = (
   if (normalized.grantKind === "management") {
     return {
       address: sliceWalletKernelAddresses.slicerRegistryHook,
-      data: "0x"
+      data:
+        normalized.stores === undefined
+          ? "0x"
+          : encodeStoreScope(normalized.stores)
     }
   }
   if (

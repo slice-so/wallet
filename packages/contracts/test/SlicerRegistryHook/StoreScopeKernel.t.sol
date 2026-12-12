@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
+import {IProductsModule} from "slice/interfaces.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
-import {StoreScopePolicy, StoreScope} from "../../src/policies/StoreScopePolicy.sol";
+import {SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
 import {IAccountExecute} from "../../src/interfaces/IAccountExecute.sol";
 import {Erc7562Trace} from "../utils/Erc7562Trace.sol";
 import {IKernelV4Account} from "../utils/KernelV4Harness.sol";
-import {MockSliceCore, MockSlicer} from "../SlicerRegistryHook/SlicerRegistryHookKernel.t.sol";
+import {MockSliceCore, MockSlicer} from "./SlicerRegistryHookKernel.t.sol";
 import {StoreScopeFixture} from "./StoreScopeFixture.sol";
 
-contract StoreScopePolicyKernelTest is StoreScopeFixture {
+contract StoreScopeKernelTest is StoreScopeFixture {
     address private constant SLICE_CORE = 0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9;
     MockSlicer private first;
     MockSlicer private second;
@@ -24,13 +25,8 @@ contract StoreScopePolicyKernelTest is StoreScopeFixture {
         MockSliceCore(SLICE_CORE).register(0, address(first));
         MockSliceCore(SLICE_CORE).register(1, address(second));
         vm.startPrank(account);
-        IKernelV4Account(account).installModule(_management(_one(first)));
+        IKernelV4Account(account).installModule(_management(_stores(first.slicerId(), 1)));
         vm.stopPrank();
-    }
-
-    function _one(MockSlicer store) private view returns (StoreScope[] memory items) {
-        items = new StoreScope[](1);
-        items[0] = StoreScope(store.slicerId(), address(store));
     }
 
     function _signedRelease(MockSlicer store) private returns (PackedUserOperation memory op) {
@@ -46,7 +42,7 @@ contract StoreScopePolicyKernelTest is StoreScopeFixture {
         bytes32 approval = cosigned.hashCoSign(_signingHash(op), DEADLINE);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(CO_SIGNER, approval);
         op.signature = _permissionSignature(
-            3,
+            2,
             abi.encodePacked(
                 uint16(sessionSigner.length),
                 sessionSigner,
@@ -62,13 +58,12 @@ contract StoreScopePolicyKernelTest is StoreScopeFixture {
 
     function _expectOutOfScope(MockSlicer store) private {
         PackedUserOperation memory op = _signedRelease(store);
-        vm.expectRevert(
-            abi.encodeWithSelector(
-                IEntryPoint.FailedOpWithRevert.selector,
-                0,
-                "AA23 reverted",
-                abi.encodeWithSelector(StoreScopePolicy.StoreOutOfScope.selector)
-            )
+        vm.expectEmit(true, true, false, true, address(ENTRY_POINT));
+        emit IEntryPoint.UserOperationRevertReason(
+            ENTRY_POINT.getUserOpHash(op),
+            account,
+            op.nonce,
+            abi.encodeWithSelector(SlicerRegistryHook.InvalidExecution.selector)
         );
         _submit(op);
     }
@@ -79,9 +74,11 @@ contract StoreScopePolicyKernelTest is StoreScopeFixture {
         _expectOutOfScope(second);
         assertEq(second.releases(), 0);
 
-        bytes memory update = abi.encodeCall(StoreScopePolicy.updateStores, (ID, _one(second), _one(first)));
+        bytes memory update = abi.encodeCall(
+            SlicerRegistryHook.updateStores, (_hookId(), _stores(second.slicerId(), 1), _stores(first.slicerId(), 1))
+        );
         PackedUserOperation memory op =
-            _op(account, ENTRY_POINT.getNonce(account, 0), "", _single(address(scope), 0, update));
+            _op(account, ENTRY_POINT.getNonce(account, 0), "", _single(address(hook), 0, update));
         op.signature = _rootSignature(op, BOB, 1, _configHash(BOB, 1));
         _submit(op);
         _expectOutOfScope(first);
@@ -96,11 +93,17 @@ contract StoreScopePolicyKernelTest is StoreScopeFixture {
         targets[1] = PRODUCTS;
         bytes[] memory data = new bytes[](2);
         data[0] = abi.encodeCall(MockSlicer.release, (account, address(0), true));
-        data[1] = abi.encodeWithSignature("removeProduct(uint256,uint256)", first.slicerId(), 1);
+        data[1] = abi.encodeCall(IProductsModule.removeProduct, (first.slicerId(), 1));
         PackedUserOperation memory op = _signedOperation(_batch(targets, data));
         vm.pauseGasMetering();
         Vm.DebugStep[] memory steps = _traceValidation(op);
-        address[4] memory modules = [address(calls), address(timestamp), address(scope), address(cosigned)];
+        address[3] memory modules = [address(calls), address(timestamp), address(cosigned)];
+        for (uint256 i; i < steps.length; i++) {
+            assertTrue(
+                steps[i].contractAddr != address(hook) && steps[i].contractAddr != SLICE_CORE
+                    && steps[i].contractAddr != address(first)
+            );
+        }
         for (uint256 i; i < modules.length; i++) {
             Erc7562Trace.Report memory report = Erc7562Trace.inspect(steps, account, modules[i]);
             assertFalse(report.touchedUnassociatedStorage, vm.toString(report.unassociatedSlot));

@@ -19,7 +19,7 @@ import {
   sliceStoreManagementOperations
 } from "./policies"
 
-// StoreScopePolicy reads the first word after the selector, the target address,
+// SlicerRegistryHook reads the first word after the selector, the target address,
 // or rejects the operation outright. Every new operation needs an explicit choice.
 const byId = [
   "addProduct",

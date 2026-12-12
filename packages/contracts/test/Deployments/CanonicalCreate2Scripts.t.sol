@@ -28,7 +28,7 @@ contract CanonicalCreate2ScriptsTest is Test {
         );
         _assertDeployment(
             address(new DeploySlicerRegistryHookScript()),
-            keccak256("slice.kernel.slicer-registry-hook.v1"),
+            keccak256("slice.kernel.slicer-registry-hook.v2"),
             type(SlicerRegistryHook).creationCode
         );
         _assertDeployment(

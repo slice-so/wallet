@@ -118,7 +118,7 @@ const canonicalContracts = {
     address: "0xe0a3Da23878746eD230A9189674690baA75aBfd7"
   },
   slicerRegistryHook: {
-    address: "0xaf2D796b4F8FC40d1c7B3F725904CF480E1D2e16"
+    address: "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7"
   },
   weightedValidator: {
     address: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
@@ -158,9 +158,6 @@ const canonicalContracts = {
   },
   leanSphincsVerifier: {
     address: "0xfB5c25BACBB63A7fB4D89c1B01EC41d04706D15C"
-  },
-  storeScopePolicy: {
-    address: "0x117FA5e6286762efCd13Fb61BFD5718cb85D4Ee5"
   }
 } as const
 const deployments = [
@@ -172,8 +169,7 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false,
-      storeScopedManagement: false
+      management: false
     },
     chain: {
       contracts: {
@@ -290,8 +286,7 @@ const deployments = [
       leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsVerifier: null,
-      storeScopePolicy: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -313,8 +308,7 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false,
-      storeScopedManagement: false
+      management: false
     },
     chain: {
       contracts: {
@@ -431,8 +425,7 @@ const deployments = [
       leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsVerifier: null,
-      storeScopePolicy: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -454,8 +447,7 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false,
-      storeScopedManagement: false
+      management: false
     },
     chain: {
       contracts: {
@@ -549,8 +541,7 @@ const deployments = [
         "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
       timelockPolicy:
         "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
-      slicerRegistryHook:
-        "0x818d1d754e2505d283042c81a5b8dd7698ba12c9a957667ec53767b8163e4758",
+      slicerRegistryHook: null,
       weightedValidator:
         "0xc5fbf919338990d58d9508c9ddbd281374abaaa5560361a3ebd1c94f8e8fdb78",
       weightedSigner:
@@ -574,8 +565,7 @@ const deployments = [
       leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsVerifier: null,
-      storeScopePolicy: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -597,8 +587,7 @@ const deployments = [
     authorityAdmission: {
       checkout: false,
       generic: false,
-      management: false,
-      storeScopedManagement: false
+      management: false
     },
     chain: {
       contracts: {
@@ -716,8 +705,7 @@ const deployments = [
       leanSphincsAdapter: null,
       compositeKeyVerifier:
         "0x1193ae65577d74b8a3ed51b451e89fa2b524027440630d483b79ea142cac7985",
-      leanSphincsVerifier: null,
-      storeScopePolicy: null
+      leanSphincsVerifier: null
     },
     supersededDeployments: {
       timelockPolicy: [],
@@ -892,10 +880,6 @@ const buildContracts = (
     leanSphincsVerifier: {
       ...canonicalContracts.leanSphincsVerifier,
       runtimeCodeHash: runtimeCodeHashes.leanSphincsVerifier ?? null
-    },
-    storeScopePolicy: {
-      ...canonicalContracts.storeScopePolicy,
-      runtimeCodeHash: runtimeCodeHashes.storeScopePolicy ?? null
     }
   }) satisfies SliceWalletContractDeployments
 
@@ -951,12 +935,7 @@ const indexedContractNames = new Set<string>([
 const developmentManifest = freezeManifest({
   ...canonicalDevelopmentManifest,
   admitted: true,
-  authorityAdmission: {
-    checkout: true,
-    generic: true,
-    management: true,
-    storeScopedManagement: true
-  },
+  authorityAdmission: { checkout: true, generic: true, management: true },
   chain: {
     id: 31337,
     name: "Anvil",

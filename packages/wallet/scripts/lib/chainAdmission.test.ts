@@ -4,8 +4,7 @@ import {
   hasCompleteSliceWalletAdmissionEvidence,
   hasVerifiedCheckoutAuthorityDeployment,
   hasVerifiedGenericAuthorityDeployment,
-  hasVerifiedManagementAuthorityDeployment,
-  hasVerifiedStoreScopedManagementAuthorityDeployment
+  hasVerifiedManagementAuthorityDeployment
 } from "./chainAdmission"
 
 const releaseCommit = "437075d6fa371e123825a321f78f97c1161f84ac"
@@ -57,25 +56,19 @@ const admitted = {
 } as const
 
 describe("Kernel v4 chain admission", () => {
-  test("requires the store scope runtime only for store-scoped management", () => {
+  test("requires the registry hook for both kinds of store management", () => {
     expect(
       hasVerifiedManagementAuthorityDeployment(admitted, requirement)
     ).toBe(true)
     expect(
-      hasVerifiedStoreScopedManagementAuthorityDeployment(admitted, requirement)
-    ).toBe(false)
-    expect(
-      hasVerifiedStoreScopedManagementAuthorityDeployment(
+      hasVerifiedManagementAuthorityDeployment(
         {
           ...admitted,
-          runtimeCodeHashes: {
-            ...runtimeCodeHashes,
-            storeScopePolicy: "0x1234"
-          }
+          runtimeCodeHashes: { ...runtimeCodeHashes, slicerRegistryHook: null }
         },
         requirement
       )
-    ).toBe(true)
+    ).toBe(false)
   })
 
   test("requires the pinned release and base module evidence", () => {

@@ -5,7 +5,7 @@ import {CanonicalCreate2Script} from "./CanonicalCreate2Script.sol";
 import {SlicerRegistryHook} from "../src/hooks/SlicerRegistryHook.sol";
 
 contract DeploySlicerRegistryHookScript is CanonicalCreate2Script {
-    bytes32 internal constant SALT = keccak256("slice.kernel.slicer-registry-hook.v1");
+    bytes32 internal constant SALT = keccak256("slice.kernel.slicer-registry-hook.v2");
 
     function run() external returns (address) {
         return _deployCreate2(SALT, type(SlicerRegistryHook).creationCode, "SlicerRegistryHook");

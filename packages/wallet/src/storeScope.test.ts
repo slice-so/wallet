@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { storeScopePolicyAbi } from "@slicekit/abi/wallet"
+import { slicerRegistryHookAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   decodeFunctionData,
@@ -23,11 +23,14 @@ import {
   normalizeWalletPolicyDescriptor,
   parseSerializedWalletPolicyDescriptor,
   serializeWalletPolicyDescriptor,
+  toWalletPermissionHook,
   toWalletPermissionPolicies,
   walletPolicyDescriptorsEqual
 } from "./protocol/policy"
 import {
+  getSliceStoreScopeQuery,
   getSliceStoreScopeUpdateCall,
+  resolveSliceStoreScopeMembership,
   sliceStoreManagementInstallBaseGas,
   sliceStoreManagementInstallGasPerStore,
   sliceStoreScopeUpdateBaseGas,
@@ -58,7 +61,7 @@ describe("store-scoped wallet permissions", () => {
   test("uses the install and update gas bounds exercised by Kernel", async () => {
     const source = await Bun.file(
       new URL(
-        "../../contracts/wallet/test/StoreScopePolicy/StoreScopePolicyGas.t.sol",
+        "../../contracts/wallet/test/SlicerRegistryHook/StoreScopeGas.t.sol",
         import.meta.url
       )
     ).text()
@@ -102,7 +105,7 @@ describe("store-scoped wallet permissions", () => {
       ).toThrow()
   })
 
-  test("refuses an empty, oversized, duplicate or invalid scope and a scope on another grant", () => {
+  test("accepts more than 50 stores and rejects empty, duplicate, invalid or non-management scopes", () => {
     const large = Array.from({ length: 51 }, (_, index) => ({
       slicerId: BigInt(index),
       address: toHex(index + 1, { size: 20 })
@@ -110,9 +113,11 @@ describe("store-scoped wallet permissions", () => {
     expect(() =>
       normalizeWalletPolicyDescriptor({ ...broad, stores: large.slice(0, 50) })
     ).not.toThrow()
+    expect(
+      normalizeWalletPolicyDescriptor({ ...broad, stores: large }).stores
+    ).toEqual(large)
     for (const stores of [
       [],
-      large,
       [first, { ...first, address: second.address }],
       [first, { ...second, address: first.address.toLowerCase() as Address }],
       [{ ...first, address: zeroAddress }],
@@ -166,37 +171,63 @@ describe("store-scoped wallet permissions", () => {
     ).toThrow()
   })
 
-  test("installs the chosen pairs after the timestamp policy; ordinary rules remain unscoped", () => {
+  test("installs only store ids on the registry hook, keeping the call and timestamp policies", () => {
     expect(selected.calls).toEqual(broad.calls)
     const policies = toWalletPermissionPolicies(selected)
-    expect(policies.map((item) => item.kind)).toEqual([
-      "call",
-      "timestamp",
-      "store-scope"
-    ])
-    expect(policies[2]?.address).toBe(
-      getSliceWalletChainPolicy(8453).contracts.storeScopePolicy.address
-    )
-    expect(policies[2]?.data).toEqual(
-      encodeAbiParameters(
-        [
-          {
-            type: "tuple[]",
-            components: [{ type: "uint256" }, { type: "address" }]
-          }
-        ],
-        [
-          [
-            [first.slicerId, first.address],
-            [second.slicerId, second.address]
-          ]
-        ]
+    expect(policies.map((item) => item.kind)).toEqual(["call", "timestamp"])
+    expect(policies).toEqual(toWalletPermissionPolicies(broad))
+    const address =
+      getSliceWalletChainPolicy(8453).contracts.slicerRegistryHook.address
+    expect(toWalletPermissionHook(broad)).toEqual({ address, data: "0x" })
+    expect(toWalletPermissionHook(selected)).toEqual({
+      address,
+      data: encodeAbiParameters(
+        [{ type: "uint256[]" }],
+        [[first.slicerId, second.slicerId]]
       )
-    )
+    })
   })
 
-  test("encodes a right-padded permission id and admits the update only with root validation", () => {
+  test("distinguishes a missing store from an inconsistent registry result", () => {
+    const stores = [first, second]
+    expect(
+      resolveSliceStoreScopeMembership(stores, [first.address, zeroAddress])
+    ).toEqual([true, false])
+    expect(
+      resolveSliceStoreScopeMembership(stores, [second.address, first.address])
+    ).toBeUndefined()
+    expect(
+      resolveSliceStoreScopeMembership(stores, [first.address])
+    ).toBeUndefined()
+  })
+
+  test("rejects malformed permission ids before building an update", () => {
+    for (const permissionId of ["0x1234567", "0x1234567g"] as const) {
+      expect(() =>
+        getSliceStoreScopeUpdateCall({
+          chainId: 8453,
+          permissionId,
+          add: [first],
+          remove: []
+        })
+      ).toThrow("four bytes")
+    }
+  })
+
+  test("reads and updates the Kernel hook id and admits the update only with root validation", () => {
     const permissionId = "0x12345678"
+    const hookId = pad("0x010212345678", { dir: "right", size: 32 })
+    const query = getSliceStoreScopeQuery({
+      chainId: 8453,
+      account,
+      permissionId,
+      slicerIds: [first.slicerId, second.slicerId]
+    })
+    expect(query.args).toEqual([
+      hookId,
+      account,
+      [first.slicerId, second.slicerId]
+    ])
     const call = getSliceStoreScopeUpdateCall({
       add: [second],
       remove: [first],
@@ -204,18 +235,15 @@ describe("store-scoped wallet permissions", () => {
       chainId: 8453
     })
     expect(call.to).toBe(
-      getSliceWalletChainPolicy(8453).contracts.storeScopePolicy.address
+      getSliceWalletChainPolicy(8453).contracts.slicerRegistryHook.address
     )
+    expect(query.address).toBe(call.to)
     expect(call.value).toBe(0n)
     expect(
-      decodeFunctionData({ abi: storeScopePolicyAbi, data: call.data })
+      decodeFunctionData({ abi: slicerRegistryHookAbi, data: call.data })
     ).toEqual({
       functionName: "updateStores",
-      args: [
-        pad(permissionId, { dir: "right", size: 32 }),
-        [{ slicerId: second.slicerId, store: second.address }],
-        [{ slicerId: first.slicerId, store: first.address }]
-      ]
+      args: [hookId, [second.slicerId], [first.slicerId]]
     })
     const execution = { target: call.to, data: call.data, value: 0n }
     const context = {

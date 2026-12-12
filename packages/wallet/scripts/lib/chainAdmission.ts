@@ -132,10 +132,3 @@ export const hasVerifiedManagementAuthorityDeployment = (
   hasRuntime(deployment, "cosignedSessionSigner") &&
   hasLeanSphincs(deployment) &&
   hasRuntime(deployment, "slicerRegistryHook")
-
-export const hasVerifiedStoreScopedManagementAuthorityDeployment = (
-  deployment: AdmissionEvidence,
-  sliceStaker: SliceStakerAdmissionRequirement
-) =>
-  hasVerifiedManagementAuthorityDeployment(deployment, sliceStaker) &&
-  hasRuntime(deployment, "storeScopePolicy")

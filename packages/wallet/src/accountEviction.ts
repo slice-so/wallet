@@ -61,7 +61,6 @@ const policyKinds = (chainId: number) => {
     ],
     [sliceWalletKernelAddresses.gasPolicy.toLowerCase(), "gas"],
     [sliceWalletKernelAddresses.rateLimitPolicy.toLowerCase(), "rate-limit"],
-    [sliceWalletKernelAddresses.storeScopePolicy.toLowerCase(), "store-scope"],
     [sliceWalletKernelAddresses.timelockPolicy.toLowerCase(), "timelock"],
     [sliceWalletKernelAddresses.timestampPolicy.toLowerCase(), "timestamp"]
   ])
@@ -142,7 +141,7 @@ export const withSliceWalletAccountEvictionScope = (
  * A permission is uninstalled only where each of its modules is one of
  * Slice's whose uninstall the change's gas covers: a WeightedSigner of at
  * most 16 members, a co-signed session or WebAuthn signer, Slice's
- * scoped-call, store-scope, grant-signature, domain-signature, deny-signature, timelock,
+ * scoped-call, grant-signature, domain-signature, deny-signature, timelock,
  * gas, rate-limit and timestamp policies, and no scoped hook. Any other
  * stays. Nothing is uninstalled where the account has no code.
  */

@@ -15,8 +15,9 @@ export * from "./recoveryGuardians"
 export * from "./sessionKey"
 export {
   getSliceStoreScopeInstallCapacity,
+  getSliceStoreScopeQuery,
   getSliceStoreScopeUpdateCall,
-  maximumSliceStoreScopeStores,
+  resolveSliceStoreScopeMembership,
   sliceStoreManagementInstallBaseGas,
   sliceStoreManagementInstallGasPerStore,
   sliceStoreScopeOperationGasMargin,

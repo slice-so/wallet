@@ -1,5 +1,5 @@
 import {
-  storeScopePolicyAbi,
+  slicerRegistryHookAbi,
   timelockPolicyAbi,
   weightedValidatorAbi
 } from "@slicekit/abi/wallet"
@@ -88,7 +88,6 @@ const acceptedKernelValidationManagementFunctions = [
 
 const acceptedKernelPolicyModules = [
   sliceWalletKernelAddresses.scopedCallPolicy,
-  sliceWalletKernelAddresses.storeScopePolicy,
   sliceWalletKernelAddresses.gasPolicy,
   sliceWalletKernelAddresses.rateLimitPolicy,
   sliceWalletKernelAddresses.denySignaturePolicy,
@@ -661,12 +660,12 @@ export const classifySliceSmartAccountCall = (
   }
 ): SmartAccountCallClassification => {
   if (
-    isAddressEqual(call.target, sliceWalletKernelAddresses.storeScopePolicy)
+    isAddressEqual(call.target, sliceWalletKernelAddresses.slicerRegistryHook)
   ) {
     if (!allowAccountAdministration || !isRootValidation || call.value !== 0n)
       return "invalid"
     try {
-      return decodeFunctionData({ abi: storeScopePolicyAbi, data: call.data })
+      return decodeFunctionData({ abi: slicerRegistryHookAbi, data: call.data })
         .functionName === "updateStores"
         ? "account"
         : "invalid"

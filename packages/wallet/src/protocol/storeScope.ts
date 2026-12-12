@@ -1,4 +1,4 @@
-import { storeScopePolicyAbi } from "@slicekit/abi/wallet"
+import { slicerRegistryHookAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   encodeAbiParameters,
@@ -8,7 +8,6 @@ import {
   isAddress,
   isAddressEqual,
   maxUint256,
-  pad,
   zeroAddress
 } from "viem"
 import { getSliceWalletChainPolicy } from "./chains"
@@ -18,17 +17,16 @@ import {
   releaseSelector,
   sliceSelector
 } from "./execution/commerce/storeSelectors"
+import { getKernelPermissionHookId } from "./kernel/permission"
 import type { WalletCall, WalletPolicyDescriptor } from "./types/policy"
 
 type Stores = NonNullable<WalletPolicyDescriptor["stores"]>
 
-export const maximumSliceStoreScopeStores = 50
-
-// The Kernel install and update gas bounds are checked by StoreScopePolicyGas.t.sol.
-export const sliceStoreManagementInstallBaseGas = 1_800_000n
-export const sliceStoreManagementInstallGasPerStore = 47_000n
+// The Kernel install and update gas bounds are checked by StoreScopeGas.t.sol.
+export const sliceStoreManagementInstallBaseGas = 1_750_000n
+export const sliceStoreManagementInstallGasPerStore = 23_000n
 export const sliceStoreScopeUpdateBaseGas = 50_000n
-export const sliceStoreScopeUpdateGasPerStore = 47_000n
+export const sliceStoreScopeUpdateGasPerStore = 24_000n
 export const sliceStoreScopeOperationGasMargin = 100_000n
 
 export const getSliceStoreScopeInstallCapacity = (chainId: number) => {
@@ -36,18 +34,12 @@ export const getSliceStoreScopeInstallCapacity = (chainId: number) => {
     getSliceWalletChainPolicy(chainId).executionSafety.maxCallGasLimit -
     sliceStoreScopeOperationGasMargin -
     sliceStoreManagementInstallBaseGas
-  return Math.max(
-    0,
-    Math.min(
-      maximumSliceStoreScopeStores,
-      Number(available / sliceStoreManagementInstallGasPerStore)
-    )
-  )
+  return Math.max(0, Number(available / sliceStoreManagementInstallGasPerStore))
 }
 
 export const normalizeStoreScope = (stores: Stores) => {
-  if (stores.length === 0 || stores.length > maximumSliceStoreScopeStores)
-    throw new Error("A store scope must contain between 1 and 50 stores.")
+  if (stores.length === 0)
+    throw new Error("A store scope must contain at least one store.")
   const ids = new Set<bigint>()
   const addresses = new Set<Address>()
   const normalized = stores.map(({ address, slicerId }) => {
@@ -71,15 +63,50 @@ export const normalizeStoreScope = (stores: Stores) => {
   )
 }
 
-const scopeTuples = (stores: Stores) =>
-  stores.map(({ address, slicerId }) => ({ store: address, slicerId }))
+const scopeIds = (stores: Stores) => stores.map(({ slicerId }) => slicerId)
 
 const updateStores = getAbiItem({
-  abi: storeScopePolicyAbi,
+  abi: slicerRegistryHookAbi,
   name: "updateStores"
 })
 export const encodeStoreScope = (stores: Stores) =>
-  encodeAbiParameters([updateStores.inputs[1]], [scopeTuples(stores)])
+  encodeAbiParameters([updateStores.inputs[1]], [scopeIds(stores)])
+
+/** Read the registered address of each selected store at the same block as membership. */
+export const getSliceStoreScopeQuery = ({
+  chainId,
+  permissionId,
+  account,
+  slicerIds
+}: {
+  chainId: number
+  permissionId: Hex
+  account: Address
+  slicerIds: readonly bigint[]
+}) =>
+  ({
+    abi: slicerRegistryHookAbi,
+    address:
+      getSliceWalletChainPolicy(chainId).contracts.slicerRegistryHook.address,
+    functionName: "storesInScope",
+    args: [getKernelPermissionHookId(permissionId), account, slicerIds]
+  }) as const
+
+/** Zero marks an absent store. A different registered address invalidates the whole result. */
+export const resolveSliceStoreScopeMembership = (
+  stores: readonly { address: Address }[],
+  addresses: readonly Address[]
+) => {
+  if (addresses.length !== stores.length) return undefined
+  const held: boolean[] = []
+  for (const [i, address] of addresses.entries()) {
+    const selected = !isAddressEqual(address, zeroAddress)
+    if (selected && !isAddressEqual(address, stores[i].address))
+      return undefined
+    held.push(selected)
+  }
+  return held
+}
 
 export const getSliceStoreScopeUpdateCall = ({
   chainId,
@@ -92,18 +119,16 @@ export const getSliceStoreScopeUpdateCall = ({
   add: Stores
   remove: Stores
 }) => {
-  if (!/^0x[0-9a-f]{8}$/i.test(permissionId))
-    throw new Error("Kernel permission id must be four bytes.")
   return {
-    to: getSliceWalletChainPolicy(chainId).contracts.storeScopePolicy.address,
+    to: getSliceWalletChainPolicy(chainId).contracts.slicerRegistryHook.address,
     value: 0n,
     data: encodeFunctionData({
-      abi: storeScopePolicyAbi,
+      abi: slicerRegistryHookAbi,
       functionName: "updateStores",
       args: [
-        pad(permissionId, { dir: "right", size: 32 }),
-        scopeTuples(add),
-        scopeTuples(remove)
+        getKernelPermissionHookId(permissionId),
+        scopeIds(add),
+        scopeIds(remove)
       ]
     })
   }
