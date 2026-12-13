@@ -30,15 +30,12 @@ export * from "./rotationNonce"
 export * from "./sessionKey"
 export * from "./sponsorship"
 export {
-  getSliceStoreScopeInstallCapacity,
   getSliceStoreScopeQuery,
   getSliceStoreScopeUpdateCall,
   resolveSliceStoreScopeMembership,
   sliceStoreManagementInstallBaseGas,
   sliceStoreManagementInstallGasPerStore,
-  sliceStoreScopeOperationGasMargin,
-  sliceStoreScopeUpdateBaseGas,
-  sliceStoreScopeUpdateGasPerStore
+  sliceStoreScopeOperationGasMargin
 } from "./storeScope"
 export type * from "./types"
 export { isSliceWalletInfrastructureTarget } from "./walletInfrastructure"

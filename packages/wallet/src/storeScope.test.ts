@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { slicerRegistryHookAbi } from "@slicekit/abi/wallet"
+import { oauthMaximumSlicerIds } from "@slicekit/commerce"
 import {
   type Address,
   decodeFunctionData,
@@ -11,7 +12,11 @@ import {
   zeroAddress
 } from "viem"
 import { parseSliceWalletPolicyDescriptor } from "./frame/protocol"
-import { getSliceWalletChainPolicy } from "./protocol/chains"
+import {
+  getSliceWalletChainPolicy,
+  sliceWalletDevelopmentChainIds,
+  sliceWalletSupportedChainIds
+} from "./protocol/chains"
 import {
   assertSliceStoreManagementPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor
@@ -33,8 +38,7 @@ import {
   resolveSliceStoreScopeMembership,
   sliceStoreManagementInstallBaseGas,
   sliceStoreManagementInstallGasPerStore,
-  sliceStoreScopeUpdateBaseGas,
-  sliceStoreScopeUpdateGasPerStore
+  sliceStoreScopeOperationGasMargin
 } from "./protocol/storeScope"
 
 const account = "0x0000000000000000000000000000000000000001" as const
@@ -58,7 +62,7 @@ const selected = { ...broad, stores: [second, first] }
 const firstOnly = { ...broad, stores: [first] }
 
 describe("store-scoped wallet permissions", () => {
-  test("uses the install and update gas bounds exercised by Kernel", async () => {
+  test("uses the install gas bounds exercised by Kernel", async () => {
     const source = await Bun.file(
       new URL(
         "../../contracts/wallet/test/SlicerRegistryHook/StoreScopeGas.t.sol",
@@ -74,8 +78,21 @@ describe("store-scoped wallet permissions", () => {
     expect(bounds.INSTALL_PER_STORE).toBe(
       sliceStoreManagementInstallGasPerStore
     )
-    expect(bounds.UPDATE_BASE).toBe(sliceStoreScopeUpdateBaseGas)
-    expect(bounds.UPDATE_PER_STORE).toBe(sliceStoreScopeUpdateGasPerStore)
+  })
+
+  test("installs a key with every store an OAuth connection can select in one operation on every chain", () => {
+    for (const chainId of [
+      ...sliceWalletSupportedChainIds,
+      ...sliceWalletDevelopmentChainIds
+    ])
+      expect(
+        sliceStoreManagementInstallBaseGas +
+          sliceStoreManagementInstallGasPerStore *
+            BigInt(oauthMaximumSlicerIds) +
+          sliceStoreScopeOperationGasMargin
+      ).toBeLessThanOrEqual(
+        getSliceWalletChainPolicy(chainId).executionSafety.maxCallGasLimit
+      )
   })
 
   test("normalizes, serializes and reads ids and addresses together across both protocol parsers", () => {

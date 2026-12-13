@@ -22,20 +22,10 @@ import type { WalletCall, WalletPolicyDescriptor } from "./types/policy"
 
 type Stores = NonNullable<WalletPolicyDescriptor["stores"]>
 
-// The Kernel install and update gas bounds are checked by StoreScopeGas.t.sol.
+// The Kernel install gas bounds are checked by StoreScopeGas.t.sol.
 export const sliceStoreManagementInstallBaseGas = 1_750_000n
 export const sliceStoreManagementInstallGasPerStore = 23_000n
-export const sliceStoreScopeUpdateBaseGas = 50_000n
-export const sliceStoreScopeUpdateGasPerStore = 24_000n
 export const sliceStoreScopeOperationGasMargin = 100_000n
-
-export const getSliceStoreScopeInstallCapacity = (chainId: number) => {
-  const available =
-    getSliceWalletChainPolicy(chainId).executionSafety.maxCallGasLimit -
-    sliceStoreScopeOperationGasMargin -
-    sliceStoreManagementInstallBaseGas
-  return Math.max(0, Number(available / sliceStoreManagementInstallGasPerStore))
-}
 
 export const normalizeStoreScope = (stores: Stores) => {
   if (stores.length === 0)

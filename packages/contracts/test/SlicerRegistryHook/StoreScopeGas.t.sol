@@ -6,7 +6,7 @@ import {SlicerRegistryHook} from "../../src/hooks/SlicerRegistryHook.sol";
 import {IKernelV4Account} from "../utils/KernelV4Harness.sol";
 
 contract StoreScopeGasTest is StoreScopeFixture {
-    // The corresponding constants in @slicekit/wallet src/protocol/storeScope.ts.
+    // The install constants match @slicekit/wallet src/protocol/storeScope.ts.
     uint256 private constant INSTALL_BASE = 1_750_000;
     uint256 private constant INSTALL_PER_STORE = 23_000;
     uint256 private constant UPDATE_BASE = 50_000;
