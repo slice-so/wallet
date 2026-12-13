@@ -19,7 +19,7 @@ export type SliceWalletCheckoutUpkeep = {
   /**
    * The account's own upkeep Slice ID folds into a payment a passkey signs,
    * around the reviewed calls and the key's install: `before`, what brings
-   * the chain to the account's target and the uninstalls of Faster checkout
+   * the chain to the account's target and the uninstalls of Instant checkout
    * keys this browser replaces or the account removed; `after`, the
    * target's markers. Only the account's own administration
    * (`isAcceptedSliceRotationCall`, `classifySliceSmartAccountCall`).

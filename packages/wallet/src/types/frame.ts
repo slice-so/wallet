@@ -49,7 +49,7 @@ export type SliceWalletSessionStore = {
   ) => Promise<SliceWalletStoredSession>
   /**
    * Deletes a key's records. A checkout key is deleted only once its
-   * account no longer holds it (removed in Slice ID, or Faster checkout
+   * account no longer holds it (removed in Slice ID, or Instant checkout
    * turned off): the store remembers that this browser's key was removed
    * (`isCheckoutKeyRemoved`) until another key of the account commits here.
    */
@@ -231,9 +231,9 @@ export type SliceWalletFrameRequest =
       id: string
       /**
        * Whether the account removed this browser's checkout key (in Slice
-       * ID, or by turning Faster checkout off) and no key of the account,
+       * ID, or by turning Instant checkout off) and no key of the account,
        * committed or installing, is here since: a payment adds one again
-       * only where the person turns Faster checkout on. `"removed"`, or
+       * only where the person turns Instant checkout on. `"removed"`, or
        * null.
        */
       method: "isCheckoutKeyRemoved"

@@ -64,7 +64,7 @@ const isPinnedSliceWalletDeployment = ({
 }
 
 /**
- * The Faster checkout key Slice ID installs with a payment: the account's
+ * The Instant checkout key Slice ID installs with a payment: the account's
  * canonical checkout authority on the payment's chain, committing to terms.
  */
 const assertSliceWalletInstalledCheckoutKey = (
@@ -79,7 +79,7 @@ const assertSliceWalletInstalledCheckoutKey = (
     getSliceWalletCheckoutGrantTermsHash(session.checkout) === null
   )
     throw new SliceWalletOperationValidationError(
-      "Prepared checkout installs a key that isn't this account's Faster checkout."
+      "Prepared checkout installs a key that isn't this account's Instant checkout."
     )
   assertSliceCheckoutPolicyDescriptor(session.policy)
 }
@@ -111,7 +111,7 @@ const isSliceWalletAccountUpkeepCall = (
 
 /**
  * Shared browser/server check for the exact operation the native ceremony
- * reviews: the passkey's payment, with the Faster checkout key Slice ID
+ * reviews: the passkey's payment, with the Instant checkout key Slice ID
  * installs (`checkoutSession`) when the site offered it, or the same calls
  * signed with the account's key. A passkey's payment may carry the
  * account's own upkeep around them (`accountCalls`).
@@ -122,7 +122,7 @@ export const assertSliceWalletPreparedCheckout = (
     chainId: number
     calls: readonly WalletCall[]
     expiresAt: number
-    fasterCheckout?: {
+    instantCheckout?: {
       enabled?: true
       limits?: SliceWalletCheckoutLimitsProposal
     }
@@ -140,7 +140,7 @@ export const assertSliceWalletPreparedCheckout = (
     throw new SliceWalletOperationValidationError(
       "Checkout sender does not match the connected account."
     )
-  // A payment Slice ID signed with the account's Faster checkout key pays
+  // A payment Slice ID signed with the account's Instant checkout key pays
   // the reviewed calls alone, from a deployed account, and never replaces a
   // payment.
   const keyed = isKernelPermissionValidationNonce(userOperation.nonce)
@@ -152,7 +152,7 @@ export const assertSliceWalletPreparedCheckout = (
       userOperation.factory !== undefined)
   )
     throw new SliceWalletOperationValidationError(
-      "A Faster checkout payment pays the reviewed calls alone."
+      "An Instant checkout payment pays the reviewed calls alone."
     )
   if (!keyed && !isKernelRootValidationNonce(userOperation.nonce))
     throw new SliceWalletOperationValidationError(
@@ -205,7 +205,7 @@ export const assertSliceWalletPreparedCheckout = (
     )
   assertSliceWalletExecutionSafety({ chainId: request.chainId, userOperation })
   if (checkoutSession !== undefined) {
-    if (request.fasterCheckout === undefined)
+    if (request.instantCheckout === undefined)
       throw new SliceWalletOperationValidationError(
         "Prepared checkout installs a key this payment didn't offer."
       )

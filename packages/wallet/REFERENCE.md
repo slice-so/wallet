@@ -46,7 +46,7 @@ Contract ABIs for Slice's modules, vendored ZeroDev modules, Kernel Staker, and 
 ## Security Boundary
 
 - **Visible root ceremonies:** Root passkey operations run only in a visible trusted ceremony.
-- **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: each a leanSPHINCS key kept as bytes in Slice ID's storage: an app grant's, which signs its operations alone under `WeightedSigner`, and a Faster checkout or store-management key's, which Slice co-signs. Parent apps receive public metadata and signatures, never private-key bytes.
+- **Origin-isolated session keys:** Promptless session keys are held inside the signer frame, on Slice ID's origin: each a leanSPHINCS key kept as bytes in Slice ID's storage: an app grant's, which signs its operations alone under `WeightedSigner`, and an Instant checkout or store-management key's, which Slice co-signs. Parent apps receive public metadata and signatures, never private-key bytes.
 - **End-to-end policy checks:** Delegated calls are checked against the same canonical policy descriptor in the ceremony, signer frame, SDK, and onchain permission (except a store key's hook calls; see [Store management](#store-management)). Unsupported or opaque calls stay root-confirmed.
 - **Separate API auth:** General [ERC-8128](https://github.com/slice-so/erc8128) API sessions use a separate delegated key: in Slice ID an ML-DSA key (ML-DSA-44 by default), identified by its case-sensitive JWK Thumbprint URI. HTTP grants confer no onchain authority. Account ceremonies can pass one opaque extension value, which the host owns end to end.
 - **Non-browser signers (`@slicekit/wallet/server`):** `signSliceWalletScopedUserOperation` checks a generic grant's policy before signing; `createSliceWalletCosignedSigner` pairs a checkout or store-management key with Slice's policy co-signer; `createSliceWalletServiceAccount` signs ERC-8395 grants as a service account, with a leanSPHINCS key under the verifier it was made under. Browser keys are never exported; unattended custody, installation, and revocation belong to the integrating connector.
@@ -260,7 +260,7 @@ Slice commerce surfaces (Shop, Dashboard, API, automation) use their dedicated c
 
 ## Co-signed Commerce Authorities
 
-Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a browser leanSPHINCS key (an ERC-7913 signer under the leanSPHINCS verifier it names) proposes each operation with the most the account pays without a paymaster (`maxAccountFee`), and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
+Both Instant checkout and Store management use 2-of-2 `CosignedSessionSigner` permissions (Base-only): a browser leanSPHINCS key (an ERC-7913 signer under the leanSPHINCS verifier it names) proposes each operation with the most the account pays without a paymaster (`maxAccountFee`), and Slice's policy co-signer signs a ≤ 120-second deadline (`validUntil`, enforced onchain with or without a paymaster) only after validating sender, origin, nonce mode, calls, policy, gas bounds, and expiry. Keys on other browsers stay independent.
 
 ### Store management
 
@@ -269,12 +269,12 @@ Both Faster checkout and Store management use 2-of-2 `CosignedSessionSigner` per
 - `SlicerRegistryHook` restricts store calls onchain to canonical Slicers. Restricting hook configuration to product/variant hooks is checked by the frame, SDK, and Slice co-signer (not onchain).
 - Revoking a key needs no transaction: Slice stops co-signing immediately; modules remain installed until uninstalled or expired.
 
-### Faster checkout, budgets & reservations
+### Instant checkout, budgets & reservations
 
 - **Origin isolation:** Slice ID creates, holds, and uses the per-browser `(account, chain)` key; the signer frame admits only Slice's trusted checkout origin.
 - **Deterministic ERC-20 batch:** Fresh aggregate approvals per checkout currency in deterministic token order, followed by one canonical `ProductsModule.buy` or `ProductsModule.pay`. Missing, duplicate, reordered, or under-approvals are rejected; buffered approvals reserve their full authorized amount against the budget.
 - **Shared account budget:** All browser keys share one daily and monthly fiat limit (`sliceWalletCheckoutCurrencies`, half-open UTC days/months; payments priced in USD and converted at payment time; `0` disables a window). Connection checkout keys spend a lifetime allowance in USD micros instead.
-- **Terms & commitment:** Terms live off-chain, signed once by the account without gas as EIP-712 `FasterCheckoutTerms(address account, string currency, uint64 daily, uint64 monthly, uint64 version, bytes32 salt)` (domain `Slice ID Faster checkout`, version `1`, chain-bound; `getSliceWalletCheckoutTermsTypedData`, verified via ERC-1271 or ERC-6492). Slice keeps the highest version. Key installs commit to `hashSliceWalletCheckoutTerms` (salted keccak256) or reference the existing `(version, termsHash)`.
+- **Terms & commitment:** Terms live off-chain, signed once by the account without gas as EIP-712 `InstantCheckoutTerms(address account, string currency, uint64 daily, uint64 monthly, uint64 version, bytes32 salt)` (domain `Slice ID Instant checkout`, version `1`, chain-bound; `getSliceWalletCheckoutTermsTypedData`, verified via ERC-1271 or ERC-6492). Slice keeps the highest version. Key installs commit to `hashSliceWalletCheckoutTerms` (salted keccak256) or reference the existing `(version, termsHash)`.
 - **Pending reservations:** Pending variants sharing one full Kernel nonce reserve only the maximum still-viable quote. Confirmed inclusion finalizes the quote; reverted inclusion releases allowance while consuming the nonce; only latest-block proof of non-inclusion frees a nonce. Evidence fails closed during RPC outages.
 
 ## Recovery

@@ -364,7 +364,7 @@ export const createSliceWalletPermissionAccount = async (
       parameters.maxAccountFeeWei !== undefined &&
       getSliceWalletMaxAccountGasFee(unsigned) > parameters.maxAccountFeeWei
     )
-      throw new Error("The Faster checkout fee exceeds the reviewed maximum.")
+      throw new Error("The Instant checkout fee exceeds the reviewed maximum.")
     const challenge = await parameters.checkoutCoSigner.createChallenge(
       parameters.walletPermissionId
     )

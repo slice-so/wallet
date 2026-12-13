@@ -345,7 +345,7 @@ const buildInstallNonceCheckpoint = ({
  * revokes it alone; `alternatives` are what an operation revoking several
  * permissions may use for it (see `areSliceWalletPermissionRevocationCalls`).
  * A permission the account installed itself (`enableNonce` absent), as every
- * Faster checkout key is, has no approval: it is revoked once uninstalled,
+ * Instant checkout key is, has no approval: it is revoked once uninstalled,
  * and never needs the checkpoint.
  */
 export const buildSliceWalletPermissionRevocationCalls = async ({

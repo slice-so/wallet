@@ -17,7 +17,7 @@ const setup = (
   mode: "valid" | "missing" | "nonce" | "hash" | "popup" | "keyed",
   {
     askPaymaster = false,
-    fasterCheckout,
+    instantCheckout,
     fetchSponsorshipRequest,
     inline = true,
     popupBlocked = false,
@@ -26,8 +26,8 @@ const setup = (
   }: {
     /** Slice ID asks the app for paymaster data before it prepares. */
     askPaymaster?: boolean
-    /** The app offers Faster checkout. */
-    fasterCheckout?: { enabled: true }
+    /** The app offers Instant checkout. */
+    instantCheckout?: { enabled: true }
     /** The app's session route for Slice ID's paymaster requests. */
     fetchSponsorshipRequest?: (request: Request) => Promise<Response>
     /** The app mounts the checkout frame in its own page. */
@@ -44,7 +44,7 @@ const setup = (
     request: { account, calls },
     userOperation
   } = checkoutCeremonyFixture()
-  // The same calls, as Slice ID signs them with the account's Faster checkout key.
+  // The same calls, as Slice ID signs them with the account's Instant checkout key.
   const keyedOperation = {
     ...userOperation,
     nonce: getKernelPermissionNonceKey({ permissionId: "0x01020304" }) << 64n
@@ -246,7 +246,7 @@ const setup = (
     chainId: 31337,
     expiresAt: Date.now() + 60_000,
     document,
-    ...(fasterCheckout === undefined ? {} : { fasterCheckout }),
+    ...(instantCheckout === undefined ? {} : { instantCheckout }),
     ...(fetchSponsorshipRequest === undefined
       ? {}
       : { fetchSponsorshipRequest }),
@@ -371,7 +371,7 @@ test("returns the payment Slice ID signed with the account's key last, with its 
     expect(signed.hash).toBe(
       assertSliceWalletPreparedCheckout(f.received[0], f.keyedOperation)
     )
-    expect(f.received[0].fasterCheckout).toBeUndefined()
+    expect(f.received[0].instantCheckout).toBeUndefined()
   } finally {
     f.close()
   }
@@ -430,9 +430,9 @@ const pendingOf = (
     })
   })
 
-test("pays with the passkey in the frame, offering no Faster checkout, where the browser blocks the window a key needs", async () => {
+test("pays with the passkey in the frame, offering no Instant checkout, where the browser blocks the window a key needs", async () => {
   const f = setup("popup", {
-    fasterCheckout: { enabled: true },
+    instantCheckout: { enabled: true },
     popupBlocked: true
   })
   try {
@@ -443,8 +443,8 @@ test("pays with the passkey in the frame, offering no Faster checkout, where the
     expect(f.window.open).toHaveBeenCalledTimes(1)
     // The same payment again in the frame, without the offer.
     expect(f.received).toHaveLength(2)
-    expect(f.received[0]?.fasterCheckout).toEqual({ enabled: true })
-    expect(f.received[1]?.fasterCheckout).toBeUndefined()
+    expect(f.received[0]?.instantCheckout).toEqual({ enabled: true })
+    expect(f.received[1]?.instantCheckout).toBeUndefined()
     expect(f.received[1]?.calls).toEqual(f.received[0]?.calls)
     expect(signed.userOperation).toEqual(f.userOperation)
   } finally {
@@ -453,11 +453,11 @@ test("pays with the passkey in the frame, offering no Faster checkout, where the
 })
 
 test.each([
-  ["no Faster checkout offered", {}],
+  ["no Instant checkout offered", {}],
   [
     "another reason for the window",
     {
-      fasterCheckout: { enabled: true },
+      instantCheckout: { enabled: true },
       popupReason: "visibility_unstable"
     }
   ]

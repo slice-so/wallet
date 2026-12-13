@@ -19,14 +19,14 @@ import type {
 import { parseWalletAllowanceUsdMicros } from "./allowance"
 
 /**
- * How long before its expiry a Faster checkout key is renewed: from then,
+ * How long before its expiry an Instant checkout key is renewed: from then,
  * the next payment uses the passkey and installs the browser's next key,
  * which uninstalls this one in the same operation.
  */
 export const sliceWalletCheckoutKeyRenewalSec = 3 * 86_400
 
 /**
- * The fiat currencies Faster checkout limits are set in: those Slice's
+ * The fiat currencies Instant checkout limits are set in: those Slice's
  * commerce supports (`fiatCurrencies` in `@slicekit/commerce`, kept equal by
  * a test).
  */
@@ -64,7 +64,7 @@ const checkoutCurrencyScales: Record<SliceWalletCheckoutCurrency, number> = {
   USD: 1
 }
 
-/** A currency Faster checkout limits are set in, or a refusal. */
+/** A currency Instant checkout limits are set in, or a refusal. */
 export const parseSliceWalletCheckoutCurrency = (
   value: SliceWalletProtocolValue | undefined
 ): SliceWalletCheckoutCurrency => {
@@ -397,7 +397,7 @@ export const normalizeSliceWalletCheckoutGrant = (
 }
 
 const checkoutTermsTypes = {
-  FasterCheckoutTerms: [
+  InstantCheckoutTerms: [
     { name: "account", type: "address" },
     { name: "currency", type: "string" },
     { name: "daily", type: "uint64" },
@@ -425,7 +425,7 @@ export const getSliceWalletCheckoutTermsTypedData = ({
 }) => {
   const parsed = parseSliceWalletCheckoutTerms(terms)
   return {
-    domain: { chainId, name: "Slice ID Faster checkout", version: "1" },
+    domain: { chainId, name: "Slice ID Instant checkout", version: "1" },
     message: {
       account: getAddress(account),
       currency: parsed.currency,
@@ -434,7 +434,7 @@ export const getSliceWalletCheckoutTermsTypedData = ({
       version: BigInt(parsed.version),
       salt: parsed.salt
     },
-    primaryType: "FasterCheckoutTerms" as const,
+    primaryType: "InstantCheckoutTerms" as const,
     types: checkoutTermsTypes
   }
 }

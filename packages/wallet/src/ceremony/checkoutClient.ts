@@ -34,7 +34,7 @@ export const signSliceWalletCheckout = async ({
   chainId,
   document,
   expiresAt,
-  fasterCheckout,
+  instantCheckout,
   fetchSponsorshipRequest,
   inlineMount,
   replaces,
@@ -44,8 +44,8 @@ export const signSliceWalletCheckout = async ({
   const nonce = createSliceWalletCeremonyNonce(window)
   const run = async (
     mode: "iframe" | "popup",
-    /** The Faster checkout offer: the app's, or null for none. */
-    offer: typeof fasterCheckout | null = fasterCheckout
+    /** The Instant checkout offer: the app's, or null for none. */
+    offer: typeof instantCheckout | null = instantCheckout
   ) => {
     // Only a frame mounted in the app's own page is the embedded checkout
     // frame. Without one, the iframe is Slice ID's hosted dialog, which stays
@@ -61,7 +61,7 @@ export const signSliceWalletCheckout = async ({
       })),
       chainId,
       expiresAt,
-      ...(offer == null ? {} : { fasterCheckout: offer }),
+      ...(offer == null ? {} : { instantCheckout: offer }),
       nonce,
       ...(replaces === undefined ? {} : { replaces }),
       ...(fetchSponsorshipRequest === undefined ? {} : { sponsorship: "host" }),
@@ -83,7 +83,7 @@ export const signSliceWalletCheckout = async ({
       revealOnReady: checkoutFrame,
       window
     })
-    // Slice ID may prepare the payment again: the person changed Faster
+    // Slice ID may prepare the payment again: the person changed Instant
     // checkout, or it pays with the account's key. Each is checked, and the
     // signature must be the last one's.
     let prepared: SliceWalletSignedCheckout["userOperation"] | null = null
@@ -182,13 +182,13 @@ export const signSliceWalletCheckout = async ({
       resume: () =>
         runSliceWalletCeremonyAttempt(() => run("popup")).catch(
           (popupError: unknown) => {
-            // Only a Faster checkout offer the frame couldn't hold a key for
+            // Only an Instant checkout offer the frame couldn't hold a key for
             // (`capability_unsupported`) falls back: where the browser blocks
             // Slice ID's window for it, the frame pays with the passkey and
-            // offers no Faster checkout. Any other reason, or no offer, still
+            // offers no Instant checkout. Any other reason, or no offer, still
             // needs the window.
             if (
-              fasterCheckout !== undefined &&
+              instantCheckout !== undefined &&
               reason === "capability_unsupported" &&
               popupError instanceof SliceWalletUserGestureRequiredError &&
               popupError.reason === "popup_blocked"

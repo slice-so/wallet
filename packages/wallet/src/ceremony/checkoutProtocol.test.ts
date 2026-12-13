@@ -180,25 +180,25 @@ test.each(["sender", "calls", "expiry", "gas"])(
   }
 )
 
-test("offers Faster checkout with proposed limits and never a key", () => {
+test("offers Instant checkout with proposed limits and never a key", () => {
   const { request } = checkoutCeremonyFixture()
   const limits = { currency: "EUR", daily: 75, monthly: 250 } as const
   expect(
     parseSliceWalletCheckoutRequest({
       ...request,
-      fasterCheckout: { enabled: true, limits }
-    }).fasterCheckout
+      instantCheckout: { enabled: true, limits }
+    }).instantCheckout
   ).toEqual({ enabled: true, limits })
   // Without a currency, the person's: Slice ID resolves it.
   expect(
     parseSliceWalletCheckoutRequest({
       ...request,
-      fasterCheckout: { limits: { monthly: 300 } }
-    }).fasterCheckout
+      instantCheckout: { limits: { monthly: 300 } }
+    }).instantCheckout
   ).toEqual({ limits: { monthly: 300 } })
   expect(
-    parseSliceWalletCheckoutRequest({ ...request, fasterCheckout: {} })
-      .fasterCheckout
+    parseSliceWalletCheckoutRequest({ ...request, instantCheckout: {} })
+      .instantCheckout
   ).toEqual({})
   const invalid: readonly SliceWalletProtocolValue[] = [
     { session: {} },
@@ -207,9 +207,9 @@ test("offers Faster checkout with proposed limits and never a key", () => {
     { limits: { monthly: 12.5 } },
     { limits: { currency: "XYZ", monthly: 300 } }
   ]
-  for (const fasterCheckout of invalid)
+  for (const instantCheckout of invalid)
     expect(() =>
-      parseSliceWalletCheckoutRequest({ ...request, fasterCheckout })
+      parseSliceWalletCheckoutRequest({ ...request, instantCheckout })
     ).toThrow()
 })
 
@@ -239,7 +239,7 @@ test("binds the key Slice ID installs, with its terms, to the exact payment oper
       termsSalt: `0x${"ab".repeat(32)}` as const
     }
   }
-  const offered = { ...request, fasterCheckout: {} }
+  const offered = { ...request, instantCheckout: {} }
   const prepared = {
     ...userOperation,
     callData: encodeKernelCalls([
@@ -280,7 +280,7 @@ test("binds the key Slice ID installs, with its terms, to the exact payment oper
   ] satisfies SliceWalletFrameSession[])
     expect(() =>
       assertSliceWalletPreparedCheckout(offered, prepared, key)
-    ).toThrow("Faster checkout")
+    ).toThrow("Instant checkout")
 })
 
 test("takes a payment the account's key signed for the reviewed calls alone", () => {
@@ -361,14 +361,14 @@ test("binds a replacement to the replaced payment's nonce and outbids its fees",
   }
   const replacing = parseSliceWalletCheckoutRequest({ ...request, replaces })
   expect(replacing.replaces).toEqual(replaces)
-  // A replacement offers Faster checkout as any other payment.
+  // A replacement offers Instant checkout as any other payment.
   expect(
     parseSliceWalletCheckoutRequest({
       ...request,
-      fasterCheckout: { enabled: true },
+      instantCheckout: { enabled: true },
       replaces
     })
-  ).toMatchObject({ fasterCheckout: { enabled: true }, replaces })
+  ).toMatchObject({ instantCheckout: { enabled: true }, replaces })
   const outbid = {
     ...userOperation,
     maxFeePerGas: (userOperation.maxFeePerGas * 11n + 9n) / 10n,
@@ -438,7 +438,7 @@ test("binds a key made under the account's held terms by their hash alone", () =
     publicKey,
     signerId
   }
-  const offered = { ...request, fasterCheckout: {} }
+  const offered = { ...request, instantCheckout: {} }
   const install = encodeSliceWalletCheckoutPermissionInstallCall(session)
   expect(
     assertSliceWalletPreparedCheckout(

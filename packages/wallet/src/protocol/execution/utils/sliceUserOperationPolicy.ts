@@ -898,7 +898,7 @@ export const isKernelRootValidationNonce = (nonce: bigint) => {
 
 /**
  * A permission's own operation in Kernel's ordinary mode, its key installed
- * already: how a Faster checkout key pays.
+ * already: how an Instant checkout key pays.
  */
 export const isKernelPermissionValidationNonce = (nonce: bigint) => {
   const { validationMode, validationType } = getKernelNonceValidation(nonce)

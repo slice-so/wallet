@@ -1312,7 +1312,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
         signerId: key.signerId
       } satisfies SliceWalletFrameSession
     }
-    // Two keys the root installs directly, as Faster checkout and a
+    // Two keys the root installs directly, as Instant checkout and a
     // connection's keys are, leaving the install nonce unspent; and one only
     // approved at that nonce, never installed.
     const [purchase, store, approved] = await Promise.all([

@@ -333,7 +333,11 @@ describe("checkout terms", () => {
       terms
     })
     expect(typedData).toEqual({
-      domain: { chainId: 8453, name: "Slice ID Faster checkout", version: "1" },
+      domain: {
+        chainId: 8453,
+        name: "Slice ID Instant checkout",
+        version: "1"
+      },
       message: {
         account,
         currency: "EUR",
@@ -342,9 +346,9 @@ describe("checkout terms", () => {
         version: 3n,
         salt
       },
-      primaryType: "FasterCheckoutTerms",
+      primaryType: "InstantCheckoutTerms",
       types: {
-        FasterCheckoutTerms: [
+        InstantCheckoutTerms: [
           { name: "account", type: "address" },
           { name: "currency", type: "string" },
           { name: "daily", type: "uint64" },

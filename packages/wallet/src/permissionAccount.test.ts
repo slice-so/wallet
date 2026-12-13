@@ -404,7 +404,9 @@ describe("Kernel v4 permission lifecycle", () => {
           ...operation,
           maxFeePerGas: operation.maxFeePerGas + 1n
         })
-      ).rejects.toThrow("The Faster checkout fee exceeds the reviewed maximum.")
+      ).rejects.toThrow(
+        "The Instant checkout fee exceeds the reviewed maximum."
+      )
       expect(createChallenge).not.toHaveBeenCalled()
       expect(frameMethods).toEqual([])
       const signed = await accountClient.signUserOperation({

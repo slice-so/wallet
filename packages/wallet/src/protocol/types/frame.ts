@@ -12,12 +12,12 @@ export type SliceWalletProtocolValue =
   | readonly SliceWalletProtocolValue[]
   | { readonly [key: string]: SliceWalletProtocolValue }
 
-/** A fiat currency Faster checkout limits are set in. */
+/** A fiat currency Instant checkout limits are set in. */
 export type SliceWalletCheckoutCurrency =
   (typeof sliceWalletCheckoutCurrencies)[number]
 
 /**
- * Faster checkout limits: whole units of `currency` per UTC day and per UTC
+ * Instant checkout limits: whole units of `currency` per UTC day and per UTC
  * month, at least one of the two. Payments count against them at the rate
  * of the time of each payment.
  */
@@ -34,7 +34,7 @@ export type SliceWalletCheckoutLimitsProposal = Omit<
 > & { currency?: SliceWalletCheckoutCurrency }
 
 /**
- * An account's Faster checkout terms on one chain: its limits, a version
+ * An account's Instant checkout terms on one chain: its limits, a version
  * that only grows, and a random 32-byte salt made with them, which keeps the
  * limits out of the commitment a key's install puts on chain. One set per
  * account and chain; every key of the account spends from the budget they

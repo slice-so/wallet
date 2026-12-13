@@ -72,7 +72,7 @@ export const parseSliceWalletCheckoutRequest = (
   assertKeys(
     input,
     ["account", "calls", "chainId", "expiresAt", "nonce", "type", "version"],
-    ["surface", "fasterCheckout", "replaces", "sponsorship"]
+    ["surface", "instantCheckout", "replaces", "sponsorship"]
   )
   if (input.type !== "slice-wallet:checkout-request" || input.version !== 1)
     throw new Error("Checkout request is invalid.")
@@ -92,22 +92,22 @@ export const parseSliceWalletCheckoutRequest = (
   )
     throw new Error("Checkout calls are invalid.")
   const calls = input.calls.map(checkoutCallValue)
-  // A permission install only ever comes from the reviewed faster-checkout offer, never from the app's calls.
+  // A permission install only ever comes from the reviewed instant-checkout offer, never from the app's calls.
   const intent = getSliceCheckoutSpendIntent(calls, chainId, account)
   if (!intent || intent.permissionInstall !== undefined)
     throw new Error(
       "The Slice checkout frame accepts only canonical checkout requests."
     )
-  // The site offers Faster checkout and names no key: Slice ID holds the
+  // The site offers Instant checkout and names no key: Slice ID holds the
   // account's, and makes one when the person turns it on.
-  const fasterCheckout =
-    input.fasterCheckout === undefined
+  const instantCheckout =
+    input.instantCheckout === undefined
       ? undefined
       : (() => {
-          const offer = record(input.fasterCheckout, "Faster checkout offer")
+          const offer = record(input.instantCheckout, "Instant checkout offer")
           assertKeys(offer, [], ["enabled", "limits"])
           if (offer.enabled !== undefined && offer.enabled !== true)
-            throw new Error("Faster checkout selection is invalid.")
+            throw new Error("Instant checkout selection is invalid.")
           return {
             ...(offer.enabled === true ? { enabled: true as const } : {}),
             ...(offer.limits === undefined
@@ -141,14 +141,14 @@ export const parseSliceWalletCheckoutRequest = (
             maxFeePerGas >= 1n << 128n
           )
             throw new Error("Replaced payment is invalid.")
-          // A replacement offers Faster checkout as any passkey payment
+          // A replacement offers Instant checkout as any passkey payment
           // does: only one of the two lands, with whatever key it installs.
           return { maxFeePerGas, maxPriorityFeePerGas, nonce }
         })()
   return {
     account,
     calls,
-    ...(fasterCheckout === undefined ? {} : { fasterCheckout }),
+    ...(instantCheckout === undefined ? {} : { instantCheckout }),
     chainId,
     expiresAt,
     nonce: hexValue(input.nonce, "Checkout nonce", 32),
