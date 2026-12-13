@@ -307,11 +307,14 @@ contract SlicerRegistryHookTest is SlicerRegistryHookFixture {
     }
 
     function testInstallRejectsMalformedConfiguration() public {
-        bytes[4] memory malformed = [
+        bytes[6] memory malformed = [
             bytes(""),
             abi.encodePacked(bytes31(OTHER_HOOK_ID)),
             bytes.concat(OTHER_HOOK_ID, hex"00"),
-            abi.encode(OTHER_HOOK_ID, 1)
+            abi.encode(OTHER_HOOK_ID, 1),
+            // The list's offset must be 32, and its length must match the words after it.
+            bytes.concat(OTHER_HOOK_ID, abi.encode(uint256(64), uint256(1), uint256(7))),
+            bytes.concat(OTHER_HOOK_ID, abi.encode(uint256(32), uint256(2), uint256(7)))
         ];
         for (uint256 i; i < malformed.length; i++) {
             vm.expectRevert(SlicerRegistryHook.InvalidConfiguration.selector);

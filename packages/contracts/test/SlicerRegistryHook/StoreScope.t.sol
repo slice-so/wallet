@@ -83,6 +83,25 @@ contract StoreScopeTest is SlicerRegistryHookFixture {
         _scope(address(this), address(slicer), address(0xCAFE));
     }
 
+    function testEachScopedIdKeepsItsOwnSelection() public {
+        hook.onInstall(bytes.concat(OTHER_HOOK_ID, abi.encode(_one(0))));
+        bytes memory edit = abi.encodeWithSelector(IProductsModule.editProductMetadata.selector, uint256(0));
+        hook.preCheck(OTHER_HOOK_ID, address(0), 0, singleExecution(address(impostor), edit));
+        vm.expectRevert(SlicerRegistryHook.InvalidExecution.selector);
+        _check(singleExecution(address(impostor), edit));
+
+        hook.updateStores(OTHER_HOOK_ID, _one(7), _one(0));
+        _scope(address(this), address(slicer), address(0));
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 7;
+        ids[1] = 0;
+        address[] memory other = hook.storesInScope(OTHER_HOOK_ID, address(this), ids);
+        assertEq(other[0], address(slicer));
+        assertEq(other[1], address(0));
+        vm.expectRevert(SlicerRegistryHook.InvalidExecution.selector);
+        hook.preCheck(OTHER_HOOK_ID, address(0), 0, singleExecution(address(impostor), edit));
+    }
+
     function testChecksOnlyFirstArgumentOfProductAndConfigureCalls() public {
         bytes4[2] memory selectors = [IProductsModule.editProductMetadata.selector, IHook.configure.selector];
         for (uint256 i; i < selectors.length; i++) {
