@@ -1,34 +1,67 @@
-import { type Address, type Hex, toHex } from "viem"
+import { type Address, getAddress, type Hex, toHex } from "viem"
 import type { SliceWalletPublicClient } from "../types/account"
 
 /**
  * Runs `calls` in one block on the chain as it stands, without sending
- * them: one `eth_simulateV1` at `latest`, with no validation of fees or
- * balance, so the block's base fee is 0 (and Arbitrum takes no gas for a
- * call's data on Ethereum). Answers each call's result, in order. Throws
- * when the chain answers another simulation: another number of blocks or
- * of calls.
+ * them: one `eth_simulateV1` at `latest`, with no validation of nonces
+ * (and Arbitrum takes no gas for a call's data on Ethereum). With `fees`,
+ * the block has their base fee and each call is priced as sent with them,
+ * so the block's base fee and each call's gas price are what they would be
+ * on chain; without them both are 0. Whether a call's sender can pay is
+ * its send's to answer: with `fees`, each sender holds what its calls' gas
+ * costs at them. Answers each call's result, in order. Throws when the
+ * chain answers another simulation: another number of blocks or of calls.
  */
 export const simulateSliceWalletRelayCalls = async ({
   calls,
   chainId,
-  client
+  client,
+  fees
 }: {
   calls: readonly { data: Hex; from: Address; gas: bigint; to: Address }[]
   chainId: number
   client: SliceWalletPublicClient
+  /** The base fee the calls run at, and the fees they are sent with. */
+  fees?: {
+    baseFeePerGas: bigint
+    maxFeePerGas: bigint
+    maxPriorityFeePerGas: bigint
+  }
 }) => {
+  const costs = new Map<Address, bigint>()
+  if (fees !== undefined)
+    for (const { from, gas } of calls) {
+      const sender = getAddress(from)
+      costs.set(sender, (costs.get(sender) ?? 0n) + gas * fees.maxFeePerGas)
+    }
   const blocks = await client.request({
     method: "eth_simulateV1",
     params: [
       {
         blockStateCalls: [
           {
+            ...(fees === undefined
+              ? {}
+              : {
+                  blockOverrides: { baseFeePerGas: toHex(fees.baseFeePerGas) },
+                  stateOverrides: Object.fromEntries(
+                    [...costs].map(([sender, cost]) => [
+                      sender,
+                      { balance: toHex(cost) }
+                    ])
+                  )
+                }),
             calls: calls.map(({ data, from, gas, to }) => ({
               data,
               from,
               gas: toHex(gas),
-              to
+              to,
+              ...(fees === undefined
+                ? {}
+                : {
+                    maxFeePerGas: toHex(fees.maxFeePerGas),
+                    maxPriorityFeePerGas: toHex(fees.maxPriorityFeePerGas)
+                  })
             }))
           }
         ],

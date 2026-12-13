@@ -7,6 +7,7 @@ import {
   encodeAbiParameters,
   encodeErrorResult,
   encodeEventTopics,
+  getAddress,
   type Hex,
   isAddressEqual,
   toHex
@@ -52,16 +53,29 @@ type Outcome =
     }
 
 /**
+ * The base fee a run's block was given, the fees of its call, and the
+ * balance its sender was given.
+ */
+type RunFees = {
+  balance?: Hex
+  baseFeePerGas?: Hex
+  maxFeePerGas?: Hex
+  maxPriorityFeePerGas?: Hex
+} | null
+
+/**
  * A node answering `eth_simulateV1` of one `handleOps` from `answer`, given
- * the senders of the operations it carries. Each run is kept.
+ * the senders of the operations it carries and the fees it ran at. Each run
+ * is kept, and its fees beside it.
  */
 const nodeOf = (
   operations: readonly SliceWalletReplayableUserOperation[],
-  answer: (senders: readonly Address[]) => Outcome,
+  answer: (senders: readonly Address[], fees: RunFees) => Outcome,
   onChain = chainId
 ) => {
   const runs: { from: Address; gas: Hex; senders: Address[]; to: Address }[] =
     []
+  const priced: RunFees[] = []
   const client = createClient({
     transport: custom({
       request: async ({ method, params }) => {
@@ -70,13 +84,37 @@ const nodeOf = (
         const [{ blockStateCalls, validation }] = params as [
           {
             blockStateCalls: [
-              { calls: [{ data: Hex; from: Address; gas: Hex; to: Address }] }
+              {
+                blockOverrides?: { baseFeePerGas?: Hex }
+                stateOverrides?: Record<Address, { balance?: Hex }>
+                calls: [
+                  {
+                    data: Hex
+                    from: Address
+                    gas: Hex
+                    maxFeePerGas?: Hex
+                    maxPriorityFeePerGas?: Hex
+                    to: Address
+                  }
+                ]
+              }
             ]
             validation: boolean
           }
         ]
         expect(validation).toBe(false)
-        const [call] = blockStateCalls[0].calls
+        const [{ blockOverrides, calls, stateOverrides }] = blockStateCalls
+        const [call] = calls
+        const fees: RunFees =
+          blockOverrides === undefined && call.maxFeePerGas === undefined
+            ? null
+            : {
+                balance: stateOverrides?.[getAddress(call.from)]?.balance,
+                baseFeePerGas: blockOverrides?.baseFeePerGas,
+                maxFeePerGas: call.maxFeePerGas,
+                maxPriorityFeePerGas: call.maxPriorityFeePerGas
+              }
+        priced.push(fees)
         const decoded = decodeFunctionData({
           abi: entryPoint09Abi,
           data: call.data
@@ -87,7 +125,7 @@ const nodeOf = (
         expect(repaid).toBe(beneficiary)
         const senders = packed.map(({ sender }) => sender)
         runs.push({ from: call.from, gas: call.gas, senders, to: call.to })
-        const outcome = answer(senders)
+        const outcome = answer(senders, fees)
         if ("failed" in outcome) {
           const revert = encodeErrorResult({
             abi: entryPoint09Abi,
@@ -162,7 +200,7 @@ const nodeOf = (
       }
     })
   })
-  return { client, runs }
+  return { client, priced, runs }
 }
 
 const ran =
@@ -377,6 +415,64 @@ describe("a batch's dry run", () => {
     expect(run.gasUsed).toBe(500_000n)
     expect(runs).toHaveLength(2)
     expect(run.worth).toBeNull()
+  })
+
+  test("runs at the next block's base fee and the fees it is sent with, so an operation failing only there leaves", async () => {
+    // Operation 2 passes at a base fee of 0 and fails at the chain's.
+    const operations = [operationOf(1), operationOf(2)]
+    const offender = operations[1]?.sender
+    const { client, priced } = nodeOf(operations, (senders, fees) => {
+      const index = senders.findIndex(
+        (sender) => offender !== undefined && isAddressEqual(sender, offender)
+      )
+      return index === -1 || fees === null
+        ? { ran: ran(), transactionGas: 330_000n }
+        : { failed: { code: "AA33", index } }
+    })
+    const price = {
+      baseFeePerGas: 1_000n,
+      maxFeePerGas: 2_100n,
+      maxPriorityFeePerGas: 100n
+    }
+    const run = await dryRunSliceWalletRelayBatch({
+      beneficiary,
+      chainId,
+      client,
+      operations: repaidBy(operations),
+      price
+    })
+    expect(run.dropped).toEqual([
+      {
+        operation: { repaid: true, userOperation: operations[1] },
+        refusal: { code: "AA33", reason: "validation_failed" }
+      }
+    ])
+    expect(
+      run.kept.map(({ operation }) => operation.userOperation.sender)
+    ).toEqual([operations[0]?.sender])
+    // Whether the relayer can pay is its send's to answer: it holds what
+    // each run's gas costs at those fees, 800,000 gas an operation.
+    expect(priced).toEqual(
+      [2n, 1n].map((count) => ({
+        balance: toHex(count * 800_000n * price.maxFeePerGas),
+        baseFeePerGas: toHex(price.baseFeePerGas),
+        maxFeePerGas: toHex(price.maxFeePerGas),
+        maxPriorityFeePerGas: toHex(price.maxPriorityFeePerGas)
+      }))
+    )
+
+    // Without a price there is no fee to run at.
+    const bare = nodeOf(operations, () => ({
+      ran: ran(),
+      transactionGas: 650_000n
+    }))
+    await dryRunSliceWalletRelayBatch({
+      beneficiary,
+      chainId,
+      client: bare.client,
+      operations: repaidBy(operations)
+    })
+    expect(bare.priced).toEqual([null])
   })
 
   test("drops an operation whose calls revert: the account would pay for nothing", async () => {

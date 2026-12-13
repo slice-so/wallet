@@ -48,7 +48,8 @@ export const getSliceWalletRelayBatchGasLimit = ({
  * One `handleOps` of `userOperations` run on the chain as it stands, as the
  * transaction a node would run, without sending it
  * (`simulateSliceWalletRelayCalls`, from `beneficiary`: EntryPoint takes
- * `handleOps` from no contract), with the gas it executes with once mined.
+ * `handleOps` from no contract), with the gas it executes with once mined
+ * and, with `price`, at the base fee and fees it is sent with.
  * Answers the gas the transaction used and each operation's
  * `UserOperationEvent`, or, when it reverted, the operation EntryPoint
  * refused (`readSliceWalletHandleOpsFailure`; null for a revert that names
@@ -59,11 +60,13 @@ const simulateBatch = async ({
   beneficiary,
   chainId,
   client,
+  price,
   userOperations
 }: {
   beneficiary: Address
   chainId: number
   client: SliceWalletPublicClient
+  price: Parameters<typeof simulateSliceWalletRelayCalls>[0]["fees"] | undefined
   userOperations: readonly SliceWalletAccountTargetUserOperation[]
 }): Promise<
   | {
@@ -85,7 +88,8 @@ const simulateBatch = async ({
       }
     ],
     chainId,
-    client
+    client,
+    ...(price === undefined ? {} : { fees: price })
   })
   if (result === undefined)
     throw new Error(`Chain ${chainId} answered another simulation.`)
@@ -154,7 +158,8 @@ const without = <Operation extends DryRunOperation>(
 /**
  * The batch the relayer may sign, from the operations it was cut with, by
  * running it before anything is signed, with the gas it executes with once
- * mined:
+ * mined and, with `price`, at the next block's base fee and the relayer's
+ * fees, as it would run on chain:
  *
  * - an operation EntryPoint refuses (`FailedOp`) leaves the batch with its
  *   AA code, and the rest run again. Behind an operation of its account in
@@ -246,6 +251,7 @@ export const dryRunSliceWalletRelayBatch = async <
       beneficiary,
       chainId,
       client,
+      price,
       userOperations: current.map(({ userOperation }) => userOperation)
     })
     if (!simulated.ok) {
