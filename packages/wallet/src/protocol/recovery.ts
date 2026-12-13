@@ -9,6 +9,7 @@ import {
   isAddress,
   isAddressEqual,
   keccak256,
+  pad,
   size,
   slice,
   toFunctionSelector,
@@ -19,7 +20,12 @@ import { sliceWalletKernelAddresses } from "./constants"
 import { kernelValidatorLifecycleAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionInstalls } from "./kernel/permission"
-import { getSliceWalletOwnerSigner, getSliceWalletSignerId } from "./ownerKey"
+import {
+  encodeSliceWalletOwnerKey,
+  getSliceWalletOwnerSigner,
+  getSliceWalletSignerId,
+  readSliceWalletOwnerKey
+} from "./ownerKey"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type {
   SliceKernelClient,
@@ -271,6 +277,32 @@ export const getSliceWalletRecoveryGuardianId = (
   key.kind === "wallet"
     ? getAddress(key.address)
     : getSliceWalletSignerId(getSliceWalletRecoveryGuardianSigner(key))
+
+/**
+ * A passkey guardian's key in the guardian set whose recovery key's id is
+ * `recoveryKey`: its guardian code's key, salted with that id. Every setup
+ * has its own recovery key, so the same passkey is a guardian under another
+ * id in each set it is in, and no id links the accounts one person guards.
+ * The guardian finds its key again from its passkey and the set's ids.
+ */
+export const getSliceWalletRecoveryPasskeyGuardianKey = ({
+  publicKey,
+  recoveryKey
+}: {
+  /** The guardian's key, as its guardian code gives it, unsalted. */
+  publicKey: Hex
+  recoveryKey: Address
+}): Hex => {
+  const { leanSphincs, passkey, salt, verifiers } =
+    readSliceWalletOwnerKey(publicKey)
+  if (salt !== "0x") throw new Error("A guardian's key is already salted.")
+  return encodeSliceWalletOwnerKey({
+    leanSphincs,
+    passkey,
+    salt: pad(getAddress(recoveryKey)),
+    verifiers
+  })
+}
 
 /**
  * The guardian set of these keys, each one guardian at its weight (1 when

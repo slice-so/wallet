@@ -47,7 +47,9 @@ export type SliceWalletRecoveryGuardians = {
  * public key, signing alone under its leanSPHINCS verifier, the current
  * deployment's unless `verifier` names another), a passkey (its owner's key,
  * the passkey's and the leanSPHINCS key from its PRF, both signing as an
- * owner's do, under the verifiers the key names), or a wallet (its address).
+ * owner's do, under the verifiers the key names, salted with its set's
+ * recovery key: `getSliceWalletRecoveryPasskeyGuardianKey`), or a wallet
+ * (its address).
  */
 export type SliceWalletRecoveryGuardianKey =
   | { kind: "recovery-code"; leanSphincs: Hex; verifier?: Address }

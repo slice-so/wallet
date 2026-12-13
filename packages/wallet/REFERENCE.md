@@ -286,7 +286,7 @@ Recovery restores root control—installing the recovered passkey as `WeightedVa
 Every guardian is a `WeightedSigner` member (`createSliceWalletRecoveryGuardians`):
 
 - **Recovery code (`SLW-…`):** Crockford base32 payload (`encodeSliceWalletRecoveryCode`) carrying, in format version `5`, origin chain, account & index, 32-byte seed and the leanSPHINCS verifier of its key, the creation passkey's credential ID hash and whole owner key (passkey key, verifiers, leanSPHINCS key and salt), full guardian set (ids, weights, threshold), checksum, and (for existing accounts) creation installs. HKDF-SHA-256 derives one leanSPHINCS key (`deriveSliceWalletRecoveryLeanSphincsSeed`, `createSliceWalletRecoveryCodeSigner`), an ERC-7913 signer under the verifier the code names that signs alone; it pays no gas.
-- **Passkey guardian:** 2-of-2 composite of its P-256 key and PRF-derived leanSPHINCS key (`sliceWalletRecoveryGuardianPrfInput`), distinct from its owner key, written as an owner's key is and naming its verifiers. Guardians' approvals are checked under the verifiers each one's key names, any released profile's.
+- **Passkey guardian:** 2-of-2 composite of its P-256 key and PRF-derived leanSPHINCS key (`sliceWalletRecoveryGuardianPrfInput`), distinct from its owner key, written as an owner's key is and naming its verifiers, salted with its set's recovery code id (`getSliceWalletRecoveryPasskeyGuardianKey`), so the same passkey has another id in every set. Guardians' approvals are checked under the verifiers each one's key names, any released profile's.
 - **Wallet guardian:** Ethereum address (`getSliceWalletRecoveryGuardianId`). Any guardian set containing a wallet is not quantum-safe.
 
 With a recovery code and `n` other guardians (choosing threshold `k`):

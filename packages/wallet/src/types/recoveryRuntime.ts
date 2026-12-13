@@ -505,7 +505,8 @@ export type SliceWalletRecoveryRuntimeSource =
       payer: LocalAccount
       /**
        * The guardian's key: its passkey's, then the leanSPHINCS key its PRF
-       * gives under `sliceWalletRecoveryGuardianPrfInput`.
+       * gives under `sliceWalletRecoveryGuardianPrfInput`, salted for its set
+       * (`getSliceWalletRecoveryPasskeyGuardianKey`).
        */
       publicKey: Hex
       /** The account's guardians; the passkey alone when omitted. */

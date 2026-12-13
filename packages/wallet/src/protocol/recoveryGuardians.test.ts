@@ -23,6 +23,7 @@ import {
   getSliceWalletOwnerId,
   getSliceWalletOwnerSigner,
   getSliceWalletSignerId,
+  readSliceWalletOwnerKey,
   sliceWalletOwnerVerifiers
 } from "./ownerKey"
 import {
@@ -33,6 +34,7 @@ import {
   getSliceWalletRecoveryConfigurationHash,
   getSliceWalletRecoveryGuardianId,
   getSliceWalletRecoveryGuardianSigner,
+  getSliceWalletRecoveryPasskeyGuardianKey,
   isSameSliceWalletRecoveryGuardians,
   normalizeSliceWalletRecoveryGuardians
 } from "./recovery"
@@ -299,6 +301,45 @@ describe("recovery guardians", () => {
         kind: "wallet"
       })
     ).toBe(alice.address)
+  })
+
+  it("salts a passkey guardian with its set's recovery key: another id in every set", () => {
+    const passkey = `0x04${"11".repeat(64)}${"22".repeat(36)}` as const
+    const [first, second] = [
+      `0x${"aa".repeat(20)}`,
+      `0x${"bb".repeat(20)}`
+    ] as const
+    const keyIn = (recoveryKey: Address) =>
+      getSliceWalletRecoveryPasskeyGuardianKey({
+        publicKey: passkey,
+        recoveryKey
+      })
+    // The same passkey and leanSPHINCS key, salted with the recovery key's id.
+    expect(readSliceWalletOwnerKey(keyIn(first))).toMatchObject({
+      leanSphincs: `0x${"22".repeat(36)}`,
+      passkey: `0x04${"11".repeat(64)}`,
+      salt: pad(first)
+    })
+    const ids = [first, second].map((recoveryKey) =>
+      getSliceWalletRecoveryGuardianId({
+        kind: "passkey",
+        publicKey: keyIn(recoveryKey)
+      })
+    )
+    expect(new Set([...ids, getSliceWalletOwnerId(passkey)]).size).toBe(3)
+    // Its id is the same wherever that set is rebuilt.
+    expect(
+      getSliceWalletRecoveryGuardianId({
+        kind: "passkey",
+        publicKey: keyIn(getAddress(first))
+      })
+    ).toBe(ids[0])
+    expect(() =>
+      getSliceWalletRecoveryPasskeyGuardianKey({
+        publicKey: keyIn(first),
+        recoveryKey: second
+      })
+    ).toThrow("A guardian's key is already salted.")
   })
 
   it("weighs each guardian as set up: a code at k or required, the others at 1", () => {
