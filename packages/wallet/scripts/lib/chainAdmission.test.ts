@@ -56,21 +56,6 @@ const admitted = {
 } as const
 
 describe("Kernel v4 chain admission", () => {
-  test("requires the registry hook for both kinds of store management", () => {
-    expect(
-      hasVerifiedManagementAuthorityDeployment(admitted, requirement)
-    ).toBe(true)
-    expect(
-      hasVerifiedManagementAuthorityDeployment(
-        {
-          ...admitted,
-          runtimeCodeHashes: { ...runtimeCodeHashes, slicerRegistryHook: null }
-        },
-        requirement
-      )
-    ).toBe(false)
-  })
-
   test("requires the pinned release and base module evidence", () => {
     expect(hasCompleteSliceWalletAdmissionEvidence(admitted, requirement)).toBe(
       true

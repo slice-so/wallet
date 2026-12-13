@@ -264,7 +264,7 @@ Both Instant checkout and Store management use 2-of-2 `CosignedSessionSigner` pe
 
 ### Store management
 
-- Pass `stores` to `createSliceStoreManagementPolicyDescriptor` to restrict a key to specific stores. The SDK checks ID and address pairs. The registry hook stores the IDs alone and verifies direct Slicer targets against SliceCore. Omitting `stores` allows current and future stores where the account has the required role. The 50-store limit applies to OAuth connections only. The account can update that list with `getSliceStoreScopeUpdateCall` without changing the policy hash or permission ID. Use `walletPolicyDescriptorsEqual` to compare the actual selections.
+- Pass `stores` to `createSliceStoreManagementPolicyDescriptor` to restrict a key to specific stores. The SDK checks ID and address pairs. The registry hook stores the IDs alone and verifies direct Slicer targets against SliceCore. Omitting `stores` allows current and future stores where the account has the required role. The account can update that list with `getSliceStoreScopeUpdateCall` without changing the policy hash or permission ID. Use `walletPolicyDescriptorsEqual` to compare the actual selections.
 - The browser's leanSPHINCS key signs via `signManagementOperation` (policy-checked in the signer frame).
 - `SlicerRegistryHook` restricts store calls onchain to canonical Slicers. Restricting hook configuration to product/variant hooks is checked by the frame, SDK, and Slice co-signer (not onchain).
 - Revoking a key needs no transaction: Slice stops co-signing immediately; modules remain installed until uninstalled or expired.
