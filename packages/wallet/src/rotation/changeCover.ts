@@ -1,7 +1,5 @@
-import {
-  getSliceWalletRelayCoverGas,
-  getSliceWalletRelayOperationCost
-} from "../relay/cover"
+import { getSliceWalletRelayOperationBatchGas } from "../relay/batch"
+import { getSliceWalletRelayCoverGas } from "../relay/cover"
 import type { SliceWalletRelayQuote } from "../types/relay"
 import type { SliceWalletAccountChangeOperation } from "../types/rotation"
 import {
@@ -11,30 +9,39 @@ import {
 
 /**
  * An account change's operations (from `prepareSliceWalletAccountChange`,
- * before their approval) with the operations of `covered` chains paid for
- * by `payer`'s, so the account pays first there, where it can:
+ * before their approval) with what `payer`'s operation pays for first on
+ * other chains: the relayer sends nothing there before that operation is
+ * included, and sends what it paid for only within what it paid.
  *
- * - each covered operation charges no fee, and needs nothing on its chain;
- *   what it costs as priced at its chain's quote (its gas at its most per
- *   gas, the catch-up before it included:
- *   `getSliceWalletRelayOperationCost`) is the payer's to repay;
+ * - each chain of `catchUps` and `covered`: its catch-up (`catchUpWei`),
+ *   which then leaves its operation;
+ * - each chain of `covered`: its operation too, which then charges nothing
+ *   and needs nothing on its chain, at the most the relayer's transaction
+ *   for it costs there: the gas it is sent with
+ *   (`getSliceWalletRelayOperationBatchGas`) and its `preVerificationGas`,
+ *   which prices its bytes, at its own quote's most per gas;
  * - the payer's operation is priced again at `quote`, its chain's, with
- *   that cost on top, as gas at its price (`getSliceWalletRelayCoverGas`).
+ *   that on top, as gas at its price (`getSliceWalletRelayCoverGas`).
  *
- * The relayer sends a covered chain's operation only once the payer's is
- * included. Null where the payer's or a covered operation names a paymaster
- * (the account pays first, not a paymaster), or where the payer's can't be
- * priced with the cost on top or would pass its chain's envelope or the
- * relayer's gas for one operation: then nothing is covered.
+ * Null where nothing can be paid for that way: the payer is one of those
+ * chains, has catch-up of its own (it pays first: nothing goes before it),
+ * names a paymaster (its data is for the gas it was asked with: ask the
+ * paymaster again afterwards), or can't be priced with the cost on top
+ * within its chain's envelope and the relayer's gas for one operation; or a
+ * covered operation names a paymaster.
  */
 export const coverSliceWalletAccountChangeOperations = ({
-  covered,
+  catchUps = [],
+  covered = [],
   operations,
   payer,
   proofLevels,
   quote
 }: {
-  covered: readonly number[]
+  /** The chains whose catch-up the payer pays for. */
+  catchUps?: readonly number[]
+  /** The chains whose operation, catch-up included, the payer pays for. */
+  covered?: readonly number[]
   operations: readonly SliceWalletAccountChangeOperation[]
   payer: number
   /** The levels of the approval's proof the operations were priced with. */
@@ -43,23 +50,31 @@ export const coverSliceWalletAccountChangeOperations = ({
   quote: SliceWalletRelayQuote
 }): SliceWalletAccountChangeOperation[] | null => {
   const paying = operations.find(({ chainId }) => chainId === payer)
+  const paidFor = (chainId: number) =>
+    catchUps.includes(chainId) || covered.includes(chainId)
   if (
     paying === undefined ||
-    covered.includes(payer) ||
+    paidFor(payer) ||
+    (paying.catchUpWei ?? 0n) > 0n ||
+    paying.userOperation.paymaster != null ||
     operations.some(
       ({ chainId, userOperation }) =>
-        (chainId === payer || covered.includes(chainId)) &&
-        userOperation.paymaster != null
+        covered.includes(chainId) && userOperation.paymaster != null
     )
   )
     return null
-  const costWei = operations
-    .filter(({ chainId }) => covered.includes(chainId))
-    .reduce(
-      (sum, { userOperation }) =>
-        sum + getSliceWalletRelayOperationCost(userOperation),
-      0n
-    )
+  const costWei = operations.reduce((sum, operation) => {
+    if (!paidFor(operation.chainId)) return sum
+    const { userOperation } = operation
+    // The relayer's transaction for it, and its bytes, which its own
+    // preVerificationGas prices: at its quote's most per gas.
+    const whole = covered.includes(operation.chainId)
+      ? (getSliceWalletRelayOperationBatchGas(userOperation) +
+          userOperation.preVerificationGas) *
+        userOperation.maxFeePerGas
+      : 0n
+    return sum + whole + (operation.catchUpWei ?? 0n)
+  }, 0n)
   const repaysGas =
     (paying.repaysGas ?? 0n) + getSliceWalletRelayCoverGas({ costWei, quote })
   const gas = priceSliceWalletAccountChangeOperation({
@@ -76,14 +91,17 @@ export const coverSliceWalletAccountChangeOperations = ({
   return operations.map((operation) => {
     if (operation.chainId === payer)
       return { chainId: payer, repaysGas, userOperation: priced }
-    if (!covered.includes(operation.chainId)) return operation
-    return {
-      chainId: operation.chainId,
-      userOperation: {
-        ...operation.userOperation,
-        maxFeePerGas: 0n,
-        maxPriorityFeePerGas: 0n
-      }
-    }
+    if (!paidFor(operation.chainId)) return operation
+    const { chainId, userOperation } = operation
+    return covered.includes(chainId)
+      ? {
+          chainId,
+          userOperation: {
+            ...userOperation,
+            maxFeePerGas: 0n,
+            maxPriorityFeePerGas: 0n
+          }
+        }
+      : { chainId, userOperation }
   })
 }

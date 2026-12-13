@@ -470,6 +470,23 @@ describe("a batch's worth", () => {
     expect(worth.covered).toBe(false)
   })
 
+  test("is covered only while it repays what its operations paid for on other chains beyond its cost", () => {
+    // 450,000 × 1,250 repaid against 400,000 × 1,100: 122,500,000 beyond.
+    const owing = (owedWei: bigint) =>
+      getSliceWalletRelayWorth({
+        baseFeePerGas: 1_000n,
+        dataFeeWei: 0n,
+        operations: [operation],
+        owedWei,
+        transaction
+      })
+    expect(owing(122_500_000n)).toMatchObject({
+      covered: true,
+      marginWei: 122_500_000n
+    })
+    expect(owing(122_500_001n).covered).toBe(false)
+  })
+
   test("caps each price at its most when the base fee jumps", () => {
     const worth = getSliceWalletRelayWorth({
       baseFeePerGas: 2_050n,

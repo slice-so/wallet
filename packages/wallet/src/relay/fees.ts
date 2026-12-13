@@ -5,6 +5,7 @@ import type {
   SliceWalletAccountState,
   SliceWalletRotationGas
 } from "../types/rotation"
+import { chargesSliceWalletRelayL1Gas } from "./dataFee"
 
 const least = (left: bigint, right: bigint) => (left < right ? left : right)
 const most = (left: bigint, right: bigint) => (left > right ? left : right)
@@ -138,4 +139,29 @@ export const getSliceWalletRelayReplacementFees = ({
     maxPriorityFeePerGas > maxFeePerGas
     ? null
     : { maxFeePerGas, maxPriorityFeePerGas }
+}
+
+/**
+ * The most a transaction the relayer sends for work another chain's
+ * operation paid for may pay for each gas unit, so it never costs more than
+ * was paid (`budgetWei`): its whole gas limit at that price and, where the
+ * chain charges a transaction's data apart from its gas limit (OP Stack),
+ * the data's fee (`readSliceWalletRelayDataFee`). 0 when the data's fee
+ * alone takes it all.
+ */
+export const getSliceWalletRelayPaidMaxFee = ({
+  budgetWei,
+  chainId,
+  dataFeeWei,
+  gasLimit
+}: {
+  budgetWei: bigint
+  chainId: number
+  dataFeeWei: bigint
+  gasLimit: bigint
+}) => {
+  const apart = chargesSliceWalletRelayL1Gas(chainId) ? 0n : dataFeeWei
+  return budgetWei > apart && gasLimit > 0n
+    ? (budgetWei - apart) / gasLimit
+    : 0n
 }

@@ -2,8 +2,8 @@
 
 /**
  * Account changes a paymaster pays for, on two chains, for an account that
- * holds no ETH on either, and a chain's catch-up repaid by the change that
- * runs behind it, batched as the relayer batches it.
+ * holds no ETH on either, and a chain's catch-up paid for first by the other
+ * chain's change, batched as the relayer batches it.
  *
  *   bun --conditions=development scripts/relay-catch-up-two-chain-e2e.ts <rpcA> <rpcB>
  *
@@ -23,12 +23,14 @@
  *    chain B misses both.
  * 3. A fourth passkey added by the third, on both chains with one approval.
  *    Chain B's operation runs behind both copies and the relayer's
- *    deployment there, and repays them through its fees. One relay sends
- *    them: the deployment, the first copy, the second in the next
- *    transaction (signed by the passkey the first adds, it validates only
- *    once that one ran), then the change. Chain B then holds all four
- *    passkeys, in line with the target, and the relayer was repaid at least
- *    what every transaction cost it.
+ *    deployment there, and pays for itself alone; chain A's operation pays
+ *    for the catch-up first, through its fees, and its batch repays that
+ *    too. Once it is included, one relay sends chain B's deployment, the
+ *    first copy, the second in the next transaction (signed by the passkey
+ *    the first adds, it validates only once that one ran), then the change.
+ *    Chain B then holds all four passkeys, in line with the target, chain
+ *    A's operation repaid the relayer at least what chain B's catch-up cost
+ *    it beyond its own, and chain B's change at least its own.
  * 4. The fourth passkey signs a message on chain B with a plain signature.
  */
 
@@ -113,6 +115,7 @@ import {
   prepareSliceWalletAccountChange,
   signSliceWalletAccountChange
 } from "../src/rotation/change"
+import { coverSliceWalletAccountChangeOperations } from "../src/rotation/changeCover"
 import { sponsorSliceWalletAccountChangeOperation } from "../src/rotation/changeSponsorship"
 import { getSliceWalletAccountCreation } from "../src/rotation/creation"
 import { readSliceWalletAccountState } from "../src/rotation/state"
@@ -344,10 +347,13 @@ const quoteOn = async (chain: Chain) => {
  */
 const signChange = async ({
   by,
-  change
+  change,
+  payer
 }: {
   by: Passkey
   change: Parameters<typeof applySliceWalletAccountTargetChange>[0]["change"]
+  /** The chain whose operation pays first for the other chains' catch-up. */
+  payer?: Chain
 }) => {
   const creation = { owners: created.owners, recovery: created.recovery }
   const next = applySliceWalletAccountTargetChange({
@@ -380,16 +386,32 @@ const signChange = async ({
     signer: by.credential,
     target: next
   })
+  const quoteOf = (chainId: number) =>
+    priced.find((chain) => chain.chainId === chainId)?.quote ??
+    fail("no quote.")
+  const catchUpOf = (chain: Chain) =>
+    prepared.operations.find(({ chainId }) => chainId === chain.chainId)
+      ?.catchUpWei ?? 0n
+  const paid =
+    payer === undefined
+      ? prepared.operations
+      : (coverSliceWalletAccountChangeOperations({
+          catchUps: prepared.operations.flatMap(({ catchUpWei, chainId }) =>
+            (catchUpWei ?? 0n) > 0n ? [chainId] : []
+          ),
+          operations: prepared.operations,
+          payer: payer.chainId,
+          proofLevels: prepared.proofLevels,
+          quote: quoteOf(payer.chainId)
+        }) ?? fail(`chain ${payer.chainId} can't pay for the catch-up.`))
   const sponsored = await Promise.all(
-    prepared.operations.map(
+    paid.map(
       async (operation) =>
         (await sponsorSliceWalletAccountChangeOperation({
           operation,
           paymaster: paymasterClient,
           proofLevels: prepared.proofLevels,
-          quote:
-            priced.find(({ chainId }) => chainId === operation.chainId)
-              ?.quote ?? fail("no quote.")
+          quote: quoteOf(operation.chainId)
         })) ?? fail(`the paymaster's fields don't fit ${operation.chainId}.`)
     )
   )
@@ -431,6 +453,8 @@ const signChange = async ({
   })
   copyEntries.push({ signer: wire.signer, userOperation: wire.userOperation })
   return {
+    /** What a chain's catch-up costs at most, before another pays for it. */
+    catchUpOf,
     /** Why a chain got no operation: `prepareSliceWalletAccountChange`'s reason. */
     skipped: prepared.skipped,
     own: (chain: Chain): SliceWalletRelayOperationRequest => ({
@@ -458,12 +482,15 @@ const ledger: {
  * One chain's relay: planned as the registry plans it where Slice sponsors
  * nothing, simulated once, then sent as the relayer sends it: its
  * deployment, then its operations batch after batch, each cut from what is
- * left and run before it is signed. Answers each transaction's kinds.
+ * left and run before it is signed, an operation that pays for other chains
+ * first only while its batch repays what it owes them (`owesWei`). Answers
+ * each transaction's kinds.
  */
 const relay = async (
   name: string,
   chain: Chain,
-  request: SliceWalletRelayOperationRequest
+  request: SliceWalletRelayOperationRequest,
+  owesWei = 0n
 ) => {
   const { chainId, client } = chain
   const parsed = await parseSliceWalletRelayOperation({
@@ -596,6 +623,9 @@ const relay = async (
               userOperation: step.operation.userOperation
             }),
             kind: step.operation.kind,
+            ...(owesWei > 0n && step.operation.userOperation.maxFeePerGas > 0n
+              ? { owesWei }
+              : {}),
             ready: true,
             repaid: step.operation.userOperation.maxFeePerGas > 0n,
             userOperation: step.operation.userOperation
@@ -695,25 +725,33 @@ if ((await depositOf(chainA, paymaster)) >= deposited)
   fail("the paymaster should have paid on chain A.")
 if (await hasCode(chainB)) fail("chain B should still have no code.")
 
-// 3. The fourth passkey, by the third, on both chains: chain B catches up.
-// At a rollup's base fee and tip: within its caps, one operation's fees
-// carry a deployment and two copies only at a rollup's prices (Anvil's own,
-// 1 gwei, leave the priority fee's raise no room).
+// 3. The fourth passkey, by the third, on both chains: chain A's change
+// pays first for chain B's catch-up. At a rollup's base fee and tip on chain
+// B, so chain A's operation carries its deployment and two copies within its
+// caps.
 await chainB.anvil.setNextBlockBaseFeePerGas({
   baseFeePerGas: parseGwei("0.01")
 })
 await chainB.anvil.mine({ blocks: 1 })
 const fourthAdded = await signChange({
   by: passkeyOf(third),
-  change: { kind: "add", passkey: passkeyOf(fourth).credential }
+  change: { kind: "add", passkey: passkeyOf(fourth).credential },
+  payer: chainA
 })
-const behind =
-  fourthAdded.sponsored.find(({ chainId }) => chainId === chainB.chainId) ??
-  fail(`no operation for chain B (${JSON.stringify(fourthAdded.skipped)}).`)
-if ((behind.repaysGas ?? 0n) === 0n)
-  fail("chain B's operation should repay the catch-up before it.")
+const operationOf = (chain: Chain) =>
+  fourthAdded.sponsored.find(({ chainId }) => chainId === chain.chainId) ??
+  fail(
+    `no operation for chain ${chain.chainId} (${JSON.stringify(fourthAdded.skipped)}).`
+  )
+const owed = fourthAdded.catchUpOf(chainB)
+if (owed === 0n) fail("chain B should lack its deployment and copies.")
+if ((operationOf(chainB).repaysGas ?? 0n) > 0n)
+  fail("chain B's operation should pay for itself alone.")
+if ((operationOf(chainA).repaysGas ?? 0n) === 0n)
+  fail("chain A's operation should pay for chain B's catch-up first.")
 if (
-  (await relay("fourth added, A", chainA, fourthAdded.own(chainA))) !== "change"
+  (await relay("fourth added, A", chainA, fourthAdded.own(chainA), owed)) !==
+  "change"
 )
   fail("chain A should take the fourth passkey's addition alone.")
 const catchUp = await relay("fourth added, B", chainB, fourthAdded.own(chainB))
@@ -729,13 +767,22 @@ for (const chain of chains) {
   if ((await chain.client.getBalance({ address: account })) !== 0n)
     fail(`the account should still hold no ETH on ${chain.chainId}.`)
 }
+const sumOf = (
+  entries: typeof ledger,
+  field: "costWei" | "repaidWei"
+): bigint => entries.reduce((sum, entry) => sum + entry[field], 0n)
+const onA = ledger.filter(({ relay: name }) => name === "fourth added, A")
 const onB = ledger.filter(({ relay: name }) => name === "fourth added, B")
-const spent = onB.reduce((sum, { costWei }) => sum + costWei, 0n)
-const repaid = onB.reduce((sum, { repaidWei }) => sum + repaidWei, 0n)
-if (repaid < spent)
+const surplus = sumOf(onA, "repaidWei") - sumOf(onA, "costWei")
+const caughtUp = onB.filter(({ kind }) => kind !== "change")
+const spent = sumOf(caughtUp, "costWei")
+if (surplus < spent)
   fail(
-    `chain B's change repaid ${repaid} wei of the ${spent} its catch-up cost the relayer.`
+    `chain A's change repaid ${surplus} wei beyond its own cost, of the ${spent} chain B's catch-up cost the relayer.`
   )
+const own = onB.filter(({ kind }) => kind === "change")
+if (sumOf(own, "repaidWei") < sumOf(own, "costWei"))
+  fail("chain B's change should repay its own cost.")
 
 // 4. The fourth passkey signs on chain B with a plain signature.
 const fourthAccount = await createSliceWalletRegisteredKernelAccount({
@@ -773,5 +820,5 @@ for (const entry of ledger)
     `  chain ${entry.chainId}, ${entry.relay}: ${entry.kind} cost ${entry.costWei} wei, repaid ${entry.repaidWei} wei`
   )
 console.log(
-  `Catch-up e2e: passed; chain B's change repaid ${repaid} wei for the ${spent} its catch-up cost (${account}).`
+  `Catch-up e2e: passed; chain A's change repaid ${surplus} wei beyond its own for the ${spent} chain B's catch-up cost (${account}).`
 )

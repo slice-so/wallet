@@ -315,13 +315,15 @@ const least = (left: bigint, right: bigint) => (left < right ? left : right)
  * - the transaction costs its gas (the dry run's) at the relayer's own
  *   `min(maxFeePerGas, baseFee + tip)`, and the chain's fee for its data.
  *
- * `covered` when the repayments reach the cost. Pure arithmetic: the reads
+ * `covered` when the repayments reach the cost and, beyond it, `owedWei`:
+ * what its operations paid for on other chains. Pure arithmetic: the reads
  * are the caller's.
  */
 export const getSliceWalletRelayWorth = ({
   baseFeePerGas,
   dataFeeWei,
   operations,
+  owedWei = 0n,
   transaction
 }: {
   /** The base fee of the block the batch is sent for. */
@@ -333,6 +335,8 @@ export const getSliceWalletRelayWorth = ({
     maxFeePerGas: bigint
     maxPriorityFeePerGas: bigint
   }[]
+  /** What it repays beyond its cost: other chains' work it paid for. */
+  owedWei?: bigint
   transaction: {
     gasUsed: bigint
     maxFeePerGas: bigint
@@ -353,7 +357,7 @@ export const getSliceWalletRelayWorth = ({
   const repaid = repaidWei.reduce((sum, value) => sum + value, 0n)
   return {
     costWei,
-    covered: repaid >= costWei,
+    covered: repaid >= costWei + owedWei,
     marginWei: repaid - costWei,
     repaidWei
   }

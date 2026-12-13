@@ -77,6 +77,16 @@ export const sliceWalletRelayLimits = {
   },
   /** The signed operations one request carries, one per chain at most. */
   operations: 8,
+  /**
+   * How far a chain's base fee may fall, between a relay's pricing and the
+   * block that includes the operation paying for other chains' work, with
+   * that work still paid for: an eighth, EIP-1559's largest fall in one
+   * block. What it pays for is turned into its gas at that lower price
+   * (`getSliceWalletRelayCoverGas`), and the relayer sends it only while it
+   * still repays that much on top of its own transaction
+   * (`dryRunSliceWalletRelayBatch`).
+   */
+  paymentBaseFeeFall: { denominator: 8n, numerator: 1n },
   /** What one operation may hold and ask for. */
   operation: {
     /** Bytes of `callData`: ten calls of an account change. */
@@ -89,10 +99,10 @@ export const sliceWalletRelayLimits = {
     callGasLimit: 1_300_000n,
     /**
      * An operation the account pays for carries the chain's data fee,
-     * Slice's minimum and what it repays for other chains' operations
-     * (`coverSliceWalletAccountChangeOperations`) in it: the most any chain's
-     * envelope admits. EntryPoint charges it in full, and the envelopes'
-     * caps in ETH bound what it costs.
+     * Slice's minimum and what it pays for on other chains, their catch-up
+     * and their operations (`coverSliceWalletAccountChangeOperations`), in
+     * it: the most any chain's envelope admits. EntryPoint charges it in
+     * full, and the envelopes' caps in ETH bound what it costs.
      */
     preVerificationGas: 5_000_000n,
     /**

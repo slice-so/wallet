@@ -50,9 +50,10 @@ const sequenceOf = (state: SliceWalletAccountState, key: bigint) => {
  * request. Nothing here sends: the plan is simulated first.
  *
  * The catch-up before a chain's own operation, the copies it lacks and the
- * deployment before them where it has no code, goes on every chain: that
- * operation repays it (`repaysGas`), or another chain's does; whether it
- * covers it is the caller's to check. Only on a chain Slice sponsors
+ * deployment before them where it has no code, goes on every chain: where
+ * Slice doesn't sponsor it, another chain's operation pays for it first
+ * (`catchUpWei`); whether one does is the caller's to check. Only on a
+ * chain Slice sponsors
  * (`sponsored`) does it send copies alone, a stop, or a deployment before
  * a change that runs as the chain stands.
  *

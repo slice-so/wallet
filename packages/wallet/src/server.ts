@@ -118,6 +118,7 @@ export {
 } from "./relay/dryRun"
 export {
   getSliceWalletRelayFees,
+  getSliceWalletRelayPaidMaxFee,
   getSliceWalletRelayReplacementFees,
   getSliceWalletRelayShortfall,
   isSliceWalletRelayCostWithinCeiling,

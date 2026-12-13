@@ -17,6 +17,7 @@ import {
   readSliceWalletUserOperationEvents
 } from "./batch"
 import { chargesSliceWalletRelayL1Gas } from "./dataFee"
+import { getSliceWalletRelayPaidMaxFee } from "./fees"
 import {
   readSliceWalletRelaySimulatedGas,
   simulateSliceWalletRelayCalls
@@ -112,10 +113,23 @@ const simulateBatch = async ({
 
 /** An operation a batch's dry run is asked about. */
 type DryRunOperation = {
+  /**
+   * What an operation of another chain paid for it first, in wei: the most
+   * its transaction may cost the relayer.
+   */
+  coverWei?: bigint
+  /**
+   * What it paid for first on other chains, in wei: what its batch must
+   * repay beyond its own cost.
+   */
+  owesWei?: bigint
   /** Whether it pays the relayer back: then it is checked for worth. */
   repaid: boolean
   userOperation: SliceWalletAccountTargetUserOperation
 }
+
+/** Whether an operation of another chain paid for this one first. */
+const isPaidFor = ({ coverWei }: DryRunOperation) => coverWei !== undefined
 
 /**
  * `operations` without `leaving` and the operations of its account behind
@@ -149,9 +163,15 @@ const without = <Operation extends DryRunOperation>(
  * - an operation whose calls revert leaves it too (`calls_reverted`): the
  *   account would pay for nothing;
  * - with `price`, a batch of operations that pay the relayer back is kept
- *   only while their repayments cover its cost (`getSliceWalletRelayWorth`,
- *   with `readDataFee`'s fee for its data): until they do, the operation
- *   repaying least for each gas unit leaves (`fee_below_cost`).
+ *   only while their repayments cover its cost, and what they paid for on
+ *   other chains (`owesWei`) beyond it (`getSliceWalletRelayWorth`, with
+ *   `readDataFee`'s fee for its data): until they do, the operation
+ *   repaying least for each gas unit leaves (`fee_below_cost`);
+ * - with `price`, a batch of operations another chain's paid for
+ *   (`coverWei`) is sent at no more per gas than what was paid for them
+ *   leaves once its data's fee is counted (`fees`), so it never costs
+ *   more: where that is below the next block's price, nothing is kept and
+ *   nothing leaves (`waiting`), and it goes once the chain's fees fall.
  *
  * A batch that reverts naming no operation runs its head alone, the rest
  * left for the next batch (neither kept nor dropped); a head that reverts
@@ -193,12 +213,28 @@ export const dryRunSliceWalletRelayBatch = async <
 }): Promise<{
   data: Hex | null
   dropped: { operation: Operation; refusal: SliceWalletRelayBatchRefusal }[]
+  /**
+   * The fees the batch is sent with: `price`'s, or lower where what was
+   * paid for it on other chains bounds them. Null without `price` or a
+   * batch.
+   */
+  fees: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | null
   /** The gas limit the batch is sent with; 0 when nothing is kept. */
   gasLimit: bigint
   gasUsed: bigint
   kept: { event: SliceWalletUserOperationEvent; operation: Operation }[]
+  /** Whether what was paid for the batch doesn't reach the chain's price now. */
+  waiting: boolean
   worth: SliceWalletRelayWorth | null
 }> => {
+  const none = {
+    data: null,
+    fees: null,
+    gasLimit: 0n,
+    gasUsed: 0n,
+    kept: [],
+    worth: null
+  }
   const dropped: {
     operation: Operation
     refusal: SliceWalletRelayBatchRefusal
@@ -281,19 +317,52 @@ export const dryRunSliceWalletRelayBatch = async <
       continue
     }
     const worthy = price !== undefined && current.every(({ repaid }) => repaid)
+    const paid = price !== undefined && current.some(isPaidFor)
     const dataFee =
-      worthy || chargesSliceWalletRelayL1Gas(chainId)
+      worthy || paid || chargesSliceWalletRelayL1Gas(chainId)
         ? await readDataFee(simulated.data)
         : { feeWei: 0n, l1Gas: 0n }
+    const gasLimit = getSliceWalletRelayBatchGasLimit({
+      l1Gas: dataFee.l1Gas,
+      userOperations: current.map(({ userOperation }) => userOperation)
+    })
     const sent = {
       data: simulated.data,
       dropped,
-      gasLimit: getSliceWalletRelayBatchGasLimit({
-        l1Gas: dataFee.l1Gas,
-        userOperations: current.map(({ userOperation }) => userOperation)
-      }),
+      fees:
+        price === undefined
+          ? null
+          : {
+              maxFeePerGas: price.maxFeePerGas,
+              maxPriorityFeePerGas: price.maxPriorityFeePerGas
+            },
+      gasLimit,
       gasUsed: simulated.gasUsed,
-      kept: accounted
+      kept: accounted,
+      waiting: false
+    }
+    if (paid) {
+      // Never more than was paid for it.
+      const room = getSliceWalletRelayPaidMaxFee({
+        budgetWei: current.reduce(
+          (sum, { coverWei: wei = 0n }) => sum + wei,
+          0n
+        ),
+        chainId,
+        dataFeeWei: dataFee.feeWei,
+        gasLimit
+      })
+      const maxFeePerGas = room < price.maxFeePerGas ? room : price.maxFeePerGas
+      if (maxFeePerGas < price.baseFeePerGas + price.maxPriorityFeePerGas)
+        return { ...none, dropped, waiting: true }
+      return {
+        ...sent,
+        fees: {
+          maxFeePerGas,
+          maxPriorityFeePerGas: price.maxPriorityFeePerGas
+        },
+        worth: null
+      }
     }
     if (!worthy) return { ...sent, worth: null }
     const worth = getSliceWalletRelayWorth({
@@ -304,6 +373,7 @@ export const dryRunSliceWalletRelayBatch = async <
         maxFeePerGas: operation.userOperation.maxFeePerGas,
         maxPriorityFeePerGas: operation.userOperation.maxPriorityFeePerGas
       })),
+      owedWei: current.reduce((sum, { owesWei: wei = 0n }) => sum + wei, 0n),
       transaction: { gasUsed: simulated.gasUsed, ...price }
     })
     if (worth.covered) return { ...sent, worth }
@@ -326,12 +396,5 @@ export const dryRunSliceWalletRelayBatch = async <
     dropped.push({ operation: leaving, refusal: { reason: "fee_below_cost" } })
     current = without(current, leaving)
   }
-  return {
-    data: null,
-    dropped,
-    gasLimit: 0n,
-    gasUsed: 0n,
-    kept: [],
-    worth: null
-  }
+  return { ...none, dropped, waiting: false }
 }

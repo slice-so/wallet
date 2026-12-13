@@ -47,7 +47,7 @@ import {
   getSliceWalletRelayOperationBatchGas,
   getSliceWalletRelayOperationSize
 } from "../relay/batch"
-import { getSliceWalletRelayCatchUpGas } from "../relay/cover"
+import { getSliceWalletRelayCatchUpCost } from "../relay/cover"
 import { sliceWalletRelayLimits } from "../relay/limits"
 import type { SliceWalletAccountTargetCreation } from "../types/accountTarget"
 import type { SliceWalletRecoveryStopRequest } from "../types/recoveryStop"
@@ -135,7 +135,9 @@ const copiesBehind = ({
  * the chain where it is, its operation is the change itself on top of the
  * copies it lacks, at the rotation key's sequence they leave: the relay
  * sends the chain's deployment and those copies first, at most
- * `sliceWalletRelayLimits.copies` of them.
+ * `sliceWalletRelayLimits.copies` of them. Their cost is not in its fees:
+ * it says what they cost at most (`catchUpWei`), for an operation of
+ * another chain to pay first (`coverSliceWalletAccountChangeOperations`).
  *
  * A chain is left out with its reason (`skipped`), before anything is
  * signed:
@@ -367,13 +369,13 @@ export const prepareSliceWalletAccountChange = ({
         BigInt(behind ?? 0),
       sender: account
     }
-    // It repays the catch-up the relayer sends before it: the copies it
-    // lacks, each priced as this change and its copy, and the deployment
-    // where the account has no code.
-    const repaysGas =
+    // The catch-up the relayer sends before it, which another chain's
+    // operation pays for first: the copies it lacks, each priced as this
+    // change and its copy, and the deployment where the account has no code.
+    const catchUpWei =
       behind === null
         ? 0n
-        : getSliceWalletRelayCatchUpGas({
+        : getSliceWalletRelayCatchUpCost({
             copies: behind,
             copy: {
               callGasLimit: limits.callGasLimit,
@@ -400,7 +402,6 @@ export const prepareSliceWalletAccountChange = ({
       limits,
       proofLevels,
       quote,
-      repaysGas,
       unsigned
     })
     if (gas === null) {
@@ -408,16 +409,15 @@ export const prepareSliceWalletAccountChange = ({
       continue
     }
     const userOperation = { ...unsigned, ...gas, signature: "0x" as const }
-    // Its price, a catch-up's charge in it, may take it past its chain's
-    // envelope (Ethereum's cost ceiling at a high base fee): it isn't priced
-    // there.
+    // Its price may take it past its chain's envelope (Ethereum's cost
+    // ceiling at a high base fee): it isn't priced there.
     if (!isWithinSliceWalletRelayBounds(chainId, userOperation)) {
       skip("not_priced")
       continue
     }
     operations.push({
+      ...(catchUpWei > 0n ? { catchUpWei } : {}),
       chainId,
-      ...(repaysGas > 0n ? { repaysGas } : {}),
       userOperation
     })
   }

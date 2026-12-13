@@ -140,7 +140,9 @@ export type SliceWalletRelayStep =
  *   chain lacks;
  * - `not_sponsored`: the request needs what Slice pays for only on a chain
  *   it sponsors (a stop, a copy it names, the copies a chain lacks with no
- *   operation of its own after them), and it doesn't sponsor this one;
+ *   operation of its own after them), and it doesn't sponsor this one; or,
+ *   where something must pay for the chain's plan first, no operation of
+ *   another chain of the relay does;
  * - `nonce_mismatch`: the chain does not stand at the operation's nonce,
  *   after the copies it lacks (for a stop: an earlier stop on the same key
  *   has not run there, or another took its sequence and the request is not

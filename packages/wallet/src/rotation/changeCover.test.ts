@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { parseGwei } from "viem"
 import type { SliceWalletAccountTarget } from "../protocol/types/accountTarget"
-import {
-  getSliceWalletRelayCoverGas,
-  getSliceWalletRelayOperationCost
-} from "../relay/cover"
+import { getSliceWalletRelayOperationBatchGas } from "../relay/batch"
+import { getSliceWalletRelayCoverGas } from "../relay/cover"
 import { getSliceWalletRelayQuote } from "../relay/quote"
 import { prepareSliceWalletAccountChange } from "./change"
 import { coverSliceWalletAccountChangeOperations } from "./changeCover"
@@ -58,6 +56,16 @@ const prepared = async () => {
   })
 }
 
+/** The most EntryPoint charges an operation. */
+const chargedOf = (gas: {
+  callGasLimit: bigint
+  maxFeePerGas: bigint
+  preVerificationGas: bigint
+  verificationGasLimit: bigint
+}) =>
+  (gas.verificationGasLimit + gas.callGasLimit + gas.preVerificationGas) *
+  gas.maxFeePerGas
+
 describe("a change's operations covered by another chain's", () => {
   test("charge nothing there, and the payer repays what they cost on top of its own", async () => {
     const { operations, proofLevels } = await prepared()
@@ -83,24 +91,87 @@ describe("a change's operations covered by another chain's", () => {
         maxPriorityFeePerGas: 0n
       }
     })
-    // Base's repays what OP Mainnet's costs at its own quote, as gas at
-    // Base's price, beside its own.
+    // Base's repays what the relayer's transaction for OP Mainnet's costs
+    // at most there, at its own quote, as gas at Base's price with its base
+    // fee an eighth lower, beside its own.
+    const costWei =
+      (getSliceWalletRelayOperationBatchGas(optimism.userOperation) +
+        optimism.userOperation.preVerificationGas) *
+      optimism.userOperation.maxFeePerGas
     const repaysGas = getSliceWalletRelayCoverGas({
-      costWei: getSliceWalletRelayOperationCost(optimism.userOperation),
+      costWei,
       quote: quoteOf(8453, "0.01")
     })
     expect(paying?.repaysGas).toBe(repaysGas)
     expect(paying?.userOperation.callData).toBe(base.userOperation.callData)
     expect(
-      getSliceWalletRelayOperationCost(
-        paying?.userOperation ?? base.userOperation
-      ) - getSliceWalletRelayOperationCost(base.userOperation)
-    ).toBeGreaterThanOrEqual(
-      getSliceWalletRelayOperationCost(optimism.userOperation)
-    )
+      chargedOf(paying?.userOperation ?? base.userOperation) -
+        chargedOf(base.userOperation)
+    ).toBeGreaterThanOrEqual(costWei)
   })
 
-  test("are none where the payer names a paymaster, or is one of them", async () => {
+  test("leave a chain's catch-up to the payer, and its operation paying for itself", async () => {
+    const { operations, proofLevels } = await prepared()
+    const catchUpWei = 3_000_000_000_000n
+    const behind = operations.map((operation) =>
+      operation.chainId === 10 ? { ...operation, catchUpWei } : operation
+    )
+    const optimism = operations.find(({ chainId }) => chainId === 10)
+    const base = operations.find(({ chainId }) => chainId === 8453)
+    if (base === undefined || optimism === undefined)
+      throw new Error("Missing operations.")
+    const covered = coverSliceWalletAccountChangeOperations({
+      catchUps: [10],
+      operations: behind,
+      payer: 8453,
+      proofLevels,
+      quote: quoteOf(8453, "0.01")
+    })
+    if (covered === null) throw new Error("Nothing was covered.")
+    const [paying, own] = covered
+    // OP Mainnet's operation is as it was, its catch-up paid for.
+    expect(own).toEqual(optimism)
+    // Base's repays the catch-up, as gas at its price with its base fee an
+    // eighth lower.
+    expect(paying?.repaysGas).toBe(
+      getSliceWalletRelayCoverGas({
+        costWei: catchUpWei,
+        quote: quoteOf(8453, "0.01")
+      })
+    )
+    expect(
+      chargedOf(paying?.userOperation ?? base.userOperation) -
+        chargedOf(base.userOperation)
+    ).toBeGreaterThanOrEqual(catchUpWei)
+    // A covered chain's catch-up comes with its operation.
+    const whole = coverSliceWalletAccountChangeOperations({
+      covered: [10],
+      operations: behind,
+      payer: 8453,
+      proofLevels,
+      quote: quoteOf(8453, "0.01")
+    })
+    expect(whole?.[0]?.repaysGas).toBe(
+      getSliceWalletRelayCoverGas({
+        costWei:
+          (getSliceWalletRelayOperationBatchGas(optimism.userOperation) +
+            optimism.userOperation.preVerificationGas) *
+            optimism.userOperation.maxFeePerGas +
+          catchUpWei,
+        quote: quoteOf(8453, "0.01")
+      })
+    )
+    expect(whole?.[1]).toEqual({
+      chainId: 10,
+      userOperation: {
+        ...optimism.userOperation,
+        maxFeePerGas: 0n,
+        maxPriorityFeePerGas: 0n
+      }
+    })
+  })
+
+  test("are none where the payer names a paymaster, is one of them or has catch-up of its own", async () => {
     const { operations, proofLevels } = await prepared()
     const withPaymaster = operations.map((operation) =>
       operation.chainId === 8453
@@ -114,9 +185,14 @@ describe("a change's operations covered by another chain's", () => {
           }
         : operation
     )
+    // A payer with catch-up of its own goes after something itself.
+    const behindPayer = operations.map((operation) =>
+      operation.chainId === 8453 ? { ...operation, catchUpWei: 1n } : operation
+    )
     for (const [given, covered] of [
       [withPaymaster, [10]],
-      [operations, [10, 8453]]
+      [operations, [10, 8453]],
+      [behindPayer, [10]]
     ] as const)
       expect(
         coverSliceWalletAccountChangeOperations({

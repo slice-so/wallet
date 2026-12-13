@@ -27,10 +27,7 @@ import {
   getSliceWalletRelayOperationBatchGas,
   getSliceWalletRelayOperationSize
 } from "../relay/batch"
-import {
-  getSliceWalletRelayCatchUpGas,
-  getSliceWalletRelayOperationCost
-} from "../relay/cover"
+import { getSliceWalletRelayCatchUpCost } from "../relay/cover"
 import { sliceWalletRelayLimits } from "../relay/limits"
 import {
   getSliceWalletRelayOperationGas,
@@ -590,16 +587,22 @@ describe("an account change's operations", () => {
       target: addTablet
     })
     expect(prepared.skipped).toEqual([])
-    for (const { chainId, repaysGas, userOperation } of prepared.operations) {
-      // It repays the catch-up the relay sends before it: the copy, priced
-      // as this change and its copy, and on the chain without code the
-      // relay's deployment.
+    for (const {
+      catchUpWei,
+      chainId,
+      repaysGas,
+      userOperation
+    } of prepared.operations) {
+      // It says what the catch-up the relay sends before it costs, for
+      // another chain's operation to pay first: the copy, priced as this
+      // change and its copy, and on the chain without code the relay's
+      // deployment.
       const signature = getSliceWalletAccountChangeDummySignature({
         chainId,
         proofLevels: prepared.proofLevels
       })
-      expect(repaysGas).toBe(
-        getSliceWalletRelayCatchUpGas({
+      expect(catchUpWei).toBe(
+        getSliceWalletRelayCatchUpCost({
           copies: 1,
           copy: {
             callGasLimit: userOperation.callGasLimit,
@@ -616,15 +619,18 @@ describe("an account change's operations", () => {
           quote: quoteOf(chainId, "0.01")
         })
       )
+      // Its own fees repay only itself.
+      expect(repaysGas).toBeUndefined()
       const alone = getSliceWalletRelayOperationGas({
         ...userOperation,
         chainId,
         quote: quoteOf(chainId, "0.01"),
         size: getSliceWalletRelayOperationSize({ ...userOperation, signature })
       })
-      expect(
-        alone === null ? null : getSliceWalletRelayOperationCost(alone)
-      ).toBeLessThan(getSliceWalletRelayOperationCost(userOperation))
+      expect(alone).toMatchObject({
+        maxFeePerGas: userOperation.maxFeePerGas,
+        preVerificationGas: userOperation.preVerificationGas
+      })
       // One copy first: the rotation key at the sequence it leaves.
       expect(splitKernelNonce(userOperation.nonce)).toEqual({
         key: sliceWalletChainRotationNonceKey,

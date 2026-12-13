@@ -475,6 +475,125 @@ describe("a batch's dry run", () => {
     expect(second.runs.map(({ senders }) => senders.length)).toEqual([2, 1])
   })
 
+  test("keeps an operation that paid for other chains' work only while its batch repays that beyond its cost", async () => {
+    // As above: together the batch repays 75,000,000 beyond its cost, and
+    // operation 1 alone 480,000,000 against 330,000 × 1,100 + 20,000,000,
+    // 97,000,000 beyond it.
+    const operations = [
+      operationOf(1, { maxPriorityFeePerGas: 600n }),
+      operationOf(2, { maxPriorityFeePerGas: 100n })
+    ]
+    const owing = (owesWei: bigint) => {
+      const { client } = nodeOf(operations, (senders) => ({
+        ran: ran(),
+        transactionGas: senders.length === 2 ? 650_000n : 330_000n
+      }))
+      return dryRunSliceWalletRelayBatch({
+        beneficiary,
+        chainId,
+        client,
+        operations: operations.map((userOperation, index) => ({
+          ...(index === 0 ? { owesWei } : {}),
+          repaid: true,
+          userOperation
+        })),
+        price: {
+          baseFeePerGas: 1_000n,
+          maxFeePerGas: 2_100n,
+          maxPriorityFeePerGas: 100n
+        },
+        readDataFee: async () => ({ feeWei: 20_000_000n, l1Gas: 0n })
+      })
+    }
+    const senderOf = ({
+      operation
+    }: {
+      operation: { userOperation: SliceWalletReplayableUserOperation }
+    }) => operation.userOperation.sender
+    // Owing 70,000,000, the batch goes as it is.
+    const within = await owing(70_000_000n)
+    expect(within.dropped).toEqual([])
+    expect(within.worth?.marginWei).toBe(75_000_000n)
+    // Owing 90,000,000, the one repaying least leaves, and operation 1
+    // repays what it owes alone.
+    const alone = await owing(90_000_000n)
+    expect(alone.dropped.map(senderOf)).toEqual([operations[1]?.sender])
+    expect(alone.kept.map(senderOf)).toEqual([operations[0]?.sender])
+    expect(alone.worth).toMatchObject({
+      covered: true,
+      marginWei: 97_000_000n
+    })
+    // Owing 100,000,000, nothing goes.
+    const none = await owing(100_000_000n)
+    expect(none.dropped.map(({ refusal }) => refusal)).toEqual([
+      { reason: "fee_below_cost" },
+      { reason: "fee_below_cost" }
+    ])
+    expect(none.kept).toEqual([])
+    expect(none.data).toBeNull()
+  })
+
+  test("sends what other chains paid for at no more than was paid, and waits while the chain asks more", async () => {
+    const operations = [
+      operationOf(1, { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n }),
+      operationOf(2, { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n })
+    ]
+    // 2 × (200,000 + 400,000 + 200,000) the batch is sent with, and a data
+    // fee of 20,000,000 beside it.
+    const gasLimit = 1_600_000n
+    const paidAt = async (chainOf: number, budgetWei: bigint, l1Gas = 0n) => {
+      const { client } = nodeOf(
+        operations,
+        () => ({ ran: ran(), transactionGas: 650_000n }),
+        chainOf
+      )
+      return dryRunSliceWalletRelayBatch({
+        beneficiary,
+        chainId: chainOf,
+        client,
+        operations: operations.map((userOperation) => ({
+          coverWei: budgetWei / 2n,
+          repaid: false,
+          userOperation
+        })),
+        price: {
+          baseFeePerGas: 1_000n,
+          maxFeePerGas: 2_100n,
+          maxPriorityFeePerGas: 100n
+        },
+        readDataFee: async () => ({ feeWei: 20_000_000n, l1Gas })
+      })
+    }
+    // Paid for at the chain's own price: sent at it.
+    const full = await paidAt(chainId, gasLimit * 2_100n + 20_000_000n)
+    expect(full.fees).toEqual({
+      maxFeePerGas: 2_100n,
+      maxPriorityFeePerGas: 100n
+    })
+    expect(full.kept).toHaveLength(2)
+    expect(full.waiting).toBe(false)
+    expect(full.worth).toBeNull()
+    // Paid for at less: sent at no more than that.
+    const lower = await paidAt(chainId, gasLimit * 1_500n + 20_000_000n)
+    expect(lower.fees?.maxFeePerGas).toBe(1_500n)
+    // Paid for at less than the next block asks (1,000 + 100): nothing is
+    // sent and nothing leaves.
+    const short = await paidAt(chainId, gasLimit * 1_000n + 20_000_000n)
+    expect(short).toMatchObject({
+      data: null,
+      dropped: [],
+      fees: null,
+      kept: [],
+      waiting: true
+    })
+    // Where the data's gas is in the gas limit (Arbitrum), with a quarter
+    // more, its fee is not counted again beside it.
+    const withData = gasLimit + 125_000n
+    const arbitrum = await paidAt(42_161, withData * 2_100n, 100_000n)
+    expect(arbitrum.gasLimit).toBe(withData)
+    expect(arbitrum.fees?.maxFeePerGas).toBe(2_100n)
+  })
+
   test("checks no worth for operations Slice pays for", async () => {
     const operations = [
       operationOf(1, { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n })

@@ -119,8 +119,8 @@ export const getSliceWalletRelayQuote = ({
  * raise: the chain is not priced, and nothing is signed for it.
  *
  * `repaysGas` is what else the operation repays the relayer, as gas at this
- * chain's price (`getSliceWalletRelayCoverGas`): the catch-up sent before
- * it, or another chain's operation it pays for. It is charged after the
+ * chain's price (`getSliceWalletRelayCoverGas`): what it pays for first on
+ * other chains, their catch-up and their operations. It is charged after the
  * minimum: into `preVerificationGas` as far as the cap leaves room, the
  * rest as a raise of both fees, counted at the quote's most per gas.
  */

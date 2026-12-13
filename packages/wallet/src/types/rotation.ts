@@ -290,11 +290,19 @@ export type SliceWalletAccountEviction = {
 
 /** One chain's own operation of an account change, bound to that chain. */
 export type SliceWalletAccountChangeOperation = {
+  /**
+   * What the catch-up the relayer sends before it on its chain costs there
+   * at most, in wei (`getSliceWalletRelayCatchUpCost`): its deployment and
+   * the copies it lacks. Nothing it repays covers that: another chain's
+   * operation pays for it first (`coverSliceWalletAccountChangeOperations`),
+   * and once one does, it is gone.
+   */
+  catchUpWei?: bigint
   chainId: number
   /**
    * The gas at its chain's price it repays besides its own
-   * (`getSliceWalletRelayOperationGas`): the catch-up the relayer sends
-   * before it there, and another chain's operation it pays for.
+   * (`getSliceWalletRelayOperationGas`): what it pays for on other chains
+   * (`getSliceWalletRelayCoverGas`), their catch-up and their operations.
    */
   repaysGas?: bigint
   userOperation: SliceWalletAccountTargetUserOperation

@@ -4,7 +4,7 @@
 # on both, an app grant's UserOperation on each, a second passkey added as an
 # owner on both and the first removed, each with one approval for both
 # chains, the Slice relayer's transactions for the account changes, and a
-# chain's catch-up a paymaster pays for through the change behind it.
+# chain's catch-up the other chain's change pays for first.
 #
 # Two chains with different ids, because the account's address must not depend
 # on the chain. The run starts both chains and both bundlers on ports the system
