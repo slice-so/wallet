@@ -176,6 +176,25 @@ test("popup mode never opens a speculative window", async () => {
   }
 })
 
+test("the default popup waits for a request while auto can prepare a hidden frame", async () => {
+  const f = fixture()
+  try {
+    const { mode: _mode, ...defaultMode } = f.input
+    await f.cache.warm(defaultMode)
+    expect(f.open).not.toHaveBeenCalled()
+
+    await f.cache.warm({ ...f.input, mode: "auto" })
+    expect(f.open).toHaveBeenCalledTimes(1)
+    expect(f.open.mock.calls[0]?.[0]).toMatchObject({
+      prewarm: true,
+      revealOnReady: false
+    })
+    expect(f.surface.reveal).not.toHaveBeenCalled()
+  } finally {
+    f.dispose()
+  }
+})
+
 test("a hidden dialog that requests popup fallback is discarded, not reused", async () => {
   const f = fixture()
   try {

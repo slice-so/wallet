@@ -60,7 +60,7 @@ export const createAccountSurfaceCache = (
     if (
       resolveSliceWalletCeremonyMode({
         ...input,
-        mode: input.mode ?? "auto"
+        mode: input.mode ?? "popup"
       }) !== "iframe" ||
       input.extensionRoute
     )
