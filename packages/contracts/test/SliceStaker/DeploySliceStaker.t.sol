@@ -14,6 +14,7 @@ contract MultisigDouble {}
 /// default sender, which stands for the owner when it provisions.
 contract DeploySliceStakerTest is Test {
     address private constant KERNEL_FACTORY = 0x0b114d517D58D47085D74F78B7F47c862a06D53b;
+    address private constant PREVIOUS_KERNEL_FACTORY = 0x3D6D678742e276b6388fD06c1B8Ecd19e2d64C2d;
 
     DeploySliceStakerScript private script;
 
@@ -54,6 +55,19 @@ contract DeploySliceStakerTest is Test {
         _run(tx.origin, 2 ether);
         assertEq(_stake(staker).stake, 2 ether);
         assertTrue(_stake(staker).staked);
+    }
+
+    function testOwnerRevokesThePreviousReleaseFactory() public {
+        vm.deal(tx.origin, 1 ether);
+        Staker staker = _run(tx.origin, 1 ether);
+        vm.prank(tx.origin);
+        staker.approveFactory(PREVIOUS_KERNEL_FACTORY, true);
+
+        _run(tx.origin, 1 ether);
+
+        assertTrue(staker.approved(KERNEL_FACTORY));
+        assertFalse(staker.approved(PREVIOUS_KERNEL_FACTORY));
+        assertEq(_stake(staker).stake, 1 ether);
     }
 
     function testAMultisigOwnerProvisionsItself() public {

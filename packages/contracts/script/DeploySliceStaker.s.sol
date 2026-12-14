@@ -17,6 +17,10 @@ import {Staker} from "../src/Staker.sol";
 abstract contract SliceStakerDeployment is Script {
     address internal constant ENTRY_POINT = 0x433709009B8330FDa32311DF1C2AFA402eD8D009;
     address internal constant KERNEL_FACTORY = 0x0b114d517D58D47085D74F78B7F47c862a06D53b;
+    /// @dev KernelFactory of the previous Kernel release (c960b42): the Staker
+    /// deploys only through the current release's, so provisioning revokes it
+    /// wherever it is still approved.
+    address internal constant PREVIOUS_KERNEL_FACTORY = 0x3D6D678742e276b6388fD06c1B8Ecd19e2d64C2d;
     bytes32 internal constant SLICE_STAKER_SALT = keccak256("slice.kernel.staker.v1");
     /// @dev ERC-7562's MIN_UNSTAKE_DELAY.
     uint32 internal constant MINIMUM_UNSTAKE_DELAY = 1 days;
@@ -39,9 +43,9 @@ abstract contract SliceStakerDeployment is Script {
         require(success && address(staker).code.length != 0, "Slice Staker CREATE2 deployment failed");
     }
 
-    /// @dev Approves KernelFactory and locks at least `stakeWei` on EntryPoint
-    /// v0.9 for at least `unstakeDelay`, topping up only what is missing. The
-    /// broadcaster must be the Staker's owner.
+    /// @dev Approves KernelFactory, revokes the previous release's, and locks at
+    /// least `stakeWei` on EntryPoint v0.9 for at least `unstakeDelay`, sending
+    /// only what is missing. The broadcaster must be the Staker's owner.
     function _provisionSliceStaker(Staker staker, uint256 stakeWei, uint32 unstakeDelay) internal {
         require(unstakeDelay >= MINIMUM_UNSTAKE_DELAY, "Slice Staker unstake delay is below one day");
         require(stakeWei > 0, "Slice Staker stake is required");
@@ -50,6 +54,10 @@ abstract contract SliceStakerDeployment is Script {
         if (!staker.approved(KERNEL_FACTORY)) {
             vm.broadcast();
             staker.approveFactory(KERNEL_FACTORY, true);
+        }
+        if (staker.approved(PREVIOUS_KERNEL_FACTORY)) {
+            vm.broadcast();
+            staker.approveFactory(PREVIOUS_KERNEL_FACTORY, false);
         }
         IStakeManager.DepositInfo memory info = IEntryPoint(ENTRY_POINT).getDepositInfo(address(staker));
         if (info.staked && info.stake >= stakeWei && info.unstakeDelaySec >= unstakeDelay) return;
@@ -72,8 +80,8 @@ abstract contract SliceStakerDeployment is Script {
 }
 
 /// @notice Deploys Slice's Staker on one chain. When the broadcaster is its
-/// owner, it also approves KernelFactory and stakes; otherwise it prints the
-/// two calls the owner (Slice's multisig) must make.
+/// owner, it also approves KernelFactory, revokes the previous release's and
+/// stakes; otherwise it prints the calls the owner (Slice's multisig) must make.
 ///
 /// Inputs (environment):
 /// - SLICE_STAKER_OWNER: the owner, Slice's multisig. It must already exist on
@@ -104,6 +112,10 @@ contract DeploySliceStakerScript is SliceStakerDeployment {
         console.log("Slice's multisig must send to it, if not done yet:");
         console.log("  approveFactory(KernelFactory, true):");
         console.logBytes(abi.encodeCall(Staker.approveFactory, (KERNEL_FACTORY, true)));
+        if (staker.approved(PREVIOUS_KERNEL_FACTORY)) {
+            console.log("  approveFactory(previous KernelFactory, false):");
+            console.logBytes(abi.encodeCall(Staker.approveFactory, (PREVIOUS_KERNEL_FACTORY, false)));
+        }
         console.log("  stake(EntryPoint v0.9, unstake delay) with value (wei):", stakeWei);
         console.logBytes(abi.encodeCall(Staker.stake, (IEntryPoint(ENTRY_POINT), unstakeDelay)));
     }
