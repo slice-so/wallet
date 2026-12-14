@@ -1097,32 +1097,35 @@ export const createAccountChain = ({
     }
   }
   const client: SliceWalletPublicClient = createPublicClient({
-    transport: custom({
-      async request({ method, params }) {
-        requests.push({ method, params })
-        // Slice's RPC relay, as it bounds what a browser may ask a node.
-        if (
-          parseJsonRpcPayload({
-            id: 1,
-            jsonrpc: "2.0",
-            method,
-            params
-          } as never) === null
-        )
-          throw new Error(`${method} is outside the relay's bounds.`)
-        if (faults.offline) throw new Error("The node timed out.")
-        if (method === "eth_chainId") return numberToHex(chainId)
-        if (method === "eth_call") {
-          const [{ data, to }] = params as [{ data: Hex; to: Address }]
-          if (!isAddressEqual(to, sliceWalletSimulationMulticall))
-            throw new Error(`Unexpected call to ${to}.`)
-          return model.read(data, !faults.noModules)
+    transport: custom(
+      {
+        async request({ method, params }) {
+          requests.push({ method, params })
+          // Slice's RPC relay, as it bounds what a browser may ask a node.
+          if (
+            parseJsonRpcPayload({
+              id: 1,
+              jsonrpc: "2.0",
+              method,
+              params
+            } as never) === null
+          )
+            throw new Error(`${method} is outside the relay's bounds.`)
+          if (faults.offline) throw new Error("The node timed out.")
+          if (method === "eth_chainId") return numberToHex(chainId)
+          if (method === "eth_call") {
+            const [{ data, to }] = params as [{ data: Hex; to: Address }]
+            if (!isAddressEqual(to, sliceWalletSimulationMulticall))
+              throw new Error(`Unexpected call to ${to}.`)
+            return model.read(data, !faults.noModules)
+          }
+          if (method === "eth_getLogs")
+            throw new Error("An account change scans no log.")
+          throw new Error(`Unexpected chain request: ${method}`)
         }
-        if (method === "eth_getLogs")
-          throw new Error("An account change scans no log.")
-        throw new Error(`Unexpected chain request: ${method}`)
-      }
-    })
+      },
+      { retryCount: 0 }
+    )
   })
   let submitted = 0
   /** A payer's part: the account pays, and can't deploy itself. */

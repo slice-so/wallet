@@ -12,14 +12,17 @@ const clientOf = (chain: Chain, answers: Record<string, () => JsonValue>) => {
   const asked: string[] = []
   const client = createClient({
     chain,
-    transport: custom({
-      request: async ({ method }: { method: string }) => {
-        asked.push(method)
-        const answer = answers[method]
-        if (answer === undefined) throw new Error(`Unexpected ${method}.`)
-        return answer()
-      }
-    })
+    transport: custom(
+      {
+        request: async ({ method }: { method: string }) => {
+          asked.push(method)
+          const answer = answers[method]
+          if (answer === undefined) throw new Error(`Unexpected ${method}.`)
+          return answer()
+        }
+      },
+      { retryCount: 0 }
+    )
   })
   return { asked, client }
 }

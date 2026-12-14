@@ -93,27 +93,30 @@ describe("the profile a recovery without the account's creation runs under", () 
     const connect = (chainId: number) => ({
       batchFetch: async () => [],
       chain: chainId === mainnet.id ? mainnet : base,
-      transport: custom({
-        async request({ method, params }) {
-          requests.push([chainId, method])
-          const state = held[chainId] ?? "down"
-          if (state === "down") throw new Error("The RPC is down.")
-          if (method !== "eth_call")
-            throw new Error(`Unexpected RPC request: ${method}`)
-          const [{ data }] = params as [{ data: Hex }]
-          const { args } = decodeFunctionData({ abi: multicall3Abi, data })
-          return encodeFunctionResult({
-            abi: multicall3Abi,
-            functionName: "aggregate3",
-            result: (
-              args[0] as readonly { callData: Hex; target: Address }[]
-            ).map(({ callData, target }) => ({
-              returnData: answer(target, callData, state),
-              success: true
-            }))
-          })
-        }
-      })
+      transport: custom(
+        {
+          async request({ method, params }) {
+            requests.push([chainId, method])
+            const state = held[chainId] ?? "down"
+            if (state === "down") throw new Error("The RPC is down.")
+            if (method !== "eth_call")
+              throw new Error(`Unexpected RPC request: ${method}`)
+            const [{ data }] = params as [{ data: Hex }]
+            const { args } = decodeFunctionData({ abi: multicall3Abi, data })
+            return encodeFunctionResult({
+              abi: multicall3Abi,
+              functionName: "aggregate3",
+              result: (
+                args[0] as readonly { callData: Hex; target: Address }[]
+              ).map(({ callData, target }) => ({
+                returnData: answer(target, callData, state),
+                success: true
+              }))
+            })
+          }
+        },
+        { retryCount: 0 }
+      )
     })
     return { connect, requests }
   }

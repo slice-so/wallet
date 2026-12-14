@@ -189,10 +189,9 @@ watch_runner() {
   set +m
 }
 
-# Creates the run's directory and installs its teardown. From here on Foundry
-# reads the contracts' sources and writes only inside the run's directory, so a
-# concurrent `forge test` or another run keeps its own out, cache and
-# broadcast directories to itself.
+# Creates the run's directory and installs its teardown. Runs share one
+# compiled output, built once under a lock; each run keeps its own cache (where
+# forge scripts keep their broadcast recovery state) and broadcast directory.
 start_run() {
   if [[ ! -d "${contracts_wallet_dir}/dependencies" ]]; then
     echo "Solidity dependencies are required: run forge soldeer install in packages/contracts/wallet." >&2
@@ -211,10 +210,40 @@ start_run() {
   run_dir="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/slice-wallet-e2e.XXXXXX")" && pwd -P)"
   : >"${run_dir}/processes"
   watch_runner
-  export FOUNDRY_OUT="${run_dir}/forge/out"
-  export FOUNDRY_CACHE_PATH="${run_dir}/forge/cache"
+  # Share one Foundry output per checkout so parallel and sequential wallet
+  # chain suites reuse compiled Solidity artifacts instead of recompiling all
+  # 137 files per run, while keeping broadcast/Anvil state isolated in run_dir.
+  local forge_cache_root
+  forge_cache_root="${TMPDIR:-/tmp}/slice-wallet-e2e-forge-$(printf '%s' "${contracts_wallet_dir}" | cksum | awk '{print $1}')"
+  mkdir -p "${forge_cache_root}/out" "${forge_cache_root}/cache"
+  forge_cache_root="$(cd "${forge_cache_root}" && pwd -P)"
+  export FOUNDRY_OUT="${forge_cache_root}/out"
+  export FOUNDRY_CACHE_PATH="${forge_cache_root}/cache"
   export FOUNDRY_BROADCAST="${run_dir}/forge/broadcast"
-  mkdir -p "${FOUNDRY_OUT}" "${FOUNDRY_CACHE_PATH}" "${FOUNDRY_BROADCAST}"
+  mkdir -p "${FOUNDRY_BROADCAST}"
+  # Serialize initial build into the shared cache without blocking once warm.
+  local lock_dir="${forge_cache_root}/build.lock"
+  local lock_pid=""
+  while ! mkdir "${lock_dir}" 2>/dev/null; do
+    lock_pid="$(cat "${lock_dir}/pid" 2>/dev/null || true)"
+    if [[ -n "${lock_pid}" ]] && ! kill -0 "${lock_pid}" 2>/dev/null; then
+      rm -rf "${lock_dir}" 2>/dev/null || true
+      continue
+    fi
+    sleep 0.1
+  done
+  printf '%s\n' "$$" >"${lock_dir}/pid"
+  (
+    trap 'rm -rf "${lock_dir}" 2>/dev/null || true' EXIT
+    cd "${contracts_wallet_dir}"
+    forge build --skip test >/dev/null
+    # Scripts keep their broadcast recovery state under the cache path, which
+    # parallel runs can't share: each run reads a copy of the compilation
+    # cache, taken under the lock.
+    mkdir -p "${run_dir}/forge/cache"
+    cp "${FOUNDRY_CACHE_PATH}/solidity-files-cache.json" "${run_dir}/forge/cache/"
+  )
+  export FOUNDRY_CACHE_PATH="${run_dir}/forge/cache"
   # Anvil runs under the run's own name: the dev stack restarts with
   # `killall anvil`, which must not take a test chain down.
   ln -s "$(command -v anvil)" "${run_dir}/slice-e2e-anvil"

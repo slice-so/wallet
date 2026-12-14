@@ -146,7 +146,7 @@ const chainOf = (dryRun: () => void) => {
         throw new Error(`Unexpected request: ${method}`)
     }
   }
-  const transport = custom({ request })
+  const transport = custom({ request }, { retryCount: 0 })
   return {
     payer: createSliceWalletEoaRotationPayer({
       account,

@@ -1039,7 +1039,8 @@ const createChain = ({
       chain: chainId === mainnet.id ? mainnet : base,
       // As Slice ID connects: no `eth_fillTransaction` probe.
       transport: custom({ request } as EIP1193Provider, {
-        methods: { exclude: ["eth_fillTransaction"] }
+        methods: { exclude: ["eth_fillTransaction"] },
+        retryCount: 0
       })
     },
     methods,
