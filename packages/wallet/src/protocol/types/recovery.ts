@@ -58,13 +58,14 @@ export type SliceWalletRecoveryGuardianKey =
 
 /**
  * Where one generation of a recovery configuration stands for an account on
- * a chain (`readSliceWalletRecoveryGenerations`): held by Kernel, never
- * used, or used and removed, which no install can undo.
+ * a chain (`readSliceWalletRecoveryGenerations`): installed there, another
+ * permission at its id (`foreign`), never used, or used and removed, which
+ * no install can undo.
  */
 export type SliceWalletRecoveryGeneration = {
   generation: number
   permissionId: Hex
-  state: "fresh" | "installed" | "retired"
+  state: "foreign" | "fresh" | "installed" | "retired"
 }
 
 /**

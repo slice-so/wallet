@@ -121,6 +121,38 @@ export type SliceKernelPermissionData = {
   hook?: { address: Address; data: Hex }
 }
 
+/**
+ * A permission as one read of a chain shows it: Kernel's record of it, and
+ * what Slice's WeightedSigner and TimelockPolicy keep for its id.
+ * `signerConfiguration` and `timelock` are there only where Kernel holds
+ * the permission and the module keeps a configuration for it. Kernel binds
+ * no configuration to a permission id, so only these tell what a
+ * permission at an id is.
+ */
+export type SliceKernelPermissionState = {
+  /** Its scoped execution hook, where it has one. */
+  hook?: Address
+  installed: boolean
+  policies: readonly Address[]
+  signer: Address
+  /** WeightedSigner's configuration hash: the keccak of its install data. */
+  signerConfiguration?: Hex
+  /** TimelockPolicy's configuration, and the EntryPoint it holds operations to. */
+  timelock?: {
+    delay: number
+    entryPoint: Address
+    expirationPeriod: number
+    guardian: Address
+  }
+  /**
+   * Whether no recovery module ever held the id for the account, so a
+   * recovery can be installed at it: ScopedCallPolicy never did (it refuses
+   * an id it held before, for good), and neither TimelockPolicy nor
+   * WeightedSigner keeps a configuration for it.
+   */
+  unused: boolean
+}
+
 export type SliceKernelPermission = Omit<
   SliceKernelPermissionData,
   "signer"

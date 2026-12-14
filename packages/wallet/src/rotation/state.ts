@@ -408,7 +408,10 @@ type StateRead = {
     | { type: "timelock"; permissionId: Hex }
     | { type: "timelockEpoch"; permissionId: Hex }
     | { type: "module"; permissionId: Hex }
+    | { type: "callPolicyStatus"; permissionId: Hex }
+    | { type: "signerConfiguration"; permissionId: Hex }
     | { type: "signerWeight"; permissionId: Hex }
+    | { type: "timelockEntryPoint"; permissionId: Hex }
     | { type: "executor"; module: Address }
     | { type: "executorParent"; module: Address }
     | { type: "proposal"; callData: Hex; nonce: bigint; permissionId: Hex }
@@ -522,6 +525,11 @@ const planStateRead = (
           { abi: weightedSignerAbi, args, functionName: "weightedStorage" }
         ),
         read(
+          weightedSigner,
+          { permissionId, type: "signerConfiguration" },
+          { abi: weightedSignerAbi, args, functionName: "configurationHash" }
+        ),
+        read(
           timelockPolicy,
           { permissionId, type: "timelock" },
           { abi: timelockPolicyAbi, args, functionName: "timelockConfig" }
@@ -533,7 +541,7 @@ const planStateRead = (
         ),
         read(
           timelockPolicy,
-          { type: "module", permissionId },
+          { permissionId, type: "timelockEntryPoint" },
           {
             abi: timelockPolicyAbi,
             args,
@@ -542,7 +550,7 @@ const planStateRead = (
         ),
         read(
           scopedCallPolicy,
-          { type: "module", permissionId },
+          { permissionId, type: "callPolicyStatus" },
           { abi: scopedCallPolicyAbi, args, functionName: "status" }
         )
       ]
@@ -715,11 +723,29 @@ export const encodeSliceWalletAccountStateRead = ({
         totalWeight: 0,
         validationId: null as Hex | null
       }
-      /** Each permission's timelock, as read: installed, and its epoch. */
+      /**
+       * Each permission's timelock, as read: whether it keeps a
+       * configuration, which, its EntryPoint and its epoch.
+       */
       const timelocks = new Map<
         string,
-        { epoch?: bigint; installed?: boolean }
+        {
+          configuration?: Omit<
+            NonNullable<Permission["timelock"]>,
+            "entryPoint"
+          >
+          entryPoint?: Address
+          epoch?: bigint
+          installed?: boolean
+        }
       >()
+      /** Marks a permission's id as used by a module, as the read shows. */
+      const used = (permissionId: Hex) => {
+        const id = permissionId.toLowerCase()
+        const permission = permissions.get(id)
+        if (permission !== undefined)
+          permissions.set(id, { ...permission, unused: false })
+      }
       const timelock = (permissionId: Hex) => {
         const id = permissionId.toLowerCase()
         const known = timelocks.get(id) ?? {}
@@ -862,7 +888,9 @@ export const encodeSliceWalletAccountStateRead = ({
                   : { hook: info.scopedExecutionHook }),
                 installed: info?.installed ?? false,
                 policies: info?.policies ?? [],
-                signer: info?.signer ?? zeroAddress
+                signer: info?.signer ?? zeroAddress,
+                // Until a module's answer below shows the id used.
+                unused: info?.installed !== true
               })
               if (info !== null) {
                 // A reinstall can restore the same permission with another
@@ -908,8 +936,45 @@ export const encodeSliceWalletAccountStateRead = ({
               })
               if (permission?.installed === true && weight > 0)
                 permissions.set(id, { ...permission, signerWeight: weight })
+              if (weight > 0) used(kind.permissionId)
               break
             }
+            case "signerConfiguration": {
+              // What WeightedSigner keeps for the permission: the hash of
+              // its install data, its guardians, weights, threshold and salt.
+              const id = kind.permissionId.toLowerCase()
+              const permission = permissions.get(id)
+              const configuration = decodeFunctionResult({
+                abi: weightedSignerAbi,
+                data,
+                functionName: "configurationHash"
+              }).toLowerCase() as Hex
+              if (permission?.installed === true && configuration !== zeroHash)
+                permissions.set(id, {
+                  ...permission,
+                  signerConfiguration: configuration
+                })
+              break
+            }
+            case "callPolicyStatus":
+              // ScopedCallPolicy's status: anything but unused refuses an
+              // install at the id for good.
+              if (
+                decodeFunctionResult({
+                  abi: scopedCallPolicyAbi,
+                  data,
+                  functionName: "status"
+                }) !== 0
+              )
+                used(kind.permissionId)
+              break
+            case "timelockEntryPoint":
+              timelock(kind.permissionId).entryPoint = decodeFunctionResult({
+                abi: timelockPolicyAbi,
+                data,
+                functionName: "configuredEntryPoint"
+              })
+              break
             case "executor":
               if (
                 deployed &&
@@ -930,13 +995,21 @@ export const encodeSliceWalletAccountStateRead = ({
               executorParents.set(kind.module.toLowerCase(), parent)
               break
             }
-            case "timelock":
-              timelock(kind.permissionId).installed = decodeFunctionResult({
-                abi: timelockPolicyAbi,
-                data,
-                functionName: "timelockConfig"
-              })[3]
+            case "timelock": {
+              const [delay, expirationPeriod, guardian, installed] =
+                decodeFunctionResult({
+                  abi: timelockPolicyAbi,
+                  data,
+                  functionName: "timelockConfig"
+                })
+              const known = timelock(kind.permissionId)
+              known.installed = installed
+              if (installed) {
+                known.configuration = { delay, expirationPeriod, guardian }
+                used(kind.permissionId)
+              }
               break
+            }
             case "timelockEpoch":
               timelock(kind.permissionId).epoch = decodeFunctionResult({
                 abi: timelockPolicyAbi,
@@ -1043,6 +1116,19 @@ export const encodeSliceWalletAccountStateRead = ({
             : (data.toLowerCase() as Hex)
         )
       }
+      // Each installed permission's timelock, once its EntryPoint is read.
+      for (const [id, permission] of permissions) {
+        const { configuration, entryPoint } = timelocks.get(id) ?? {}
+        if (
+          permission.installed &&
+          configuration !== undefined &&
+          entryPoint !== undefined
+        )
+          permissions.set(id, {
+            ...permission,
+            timelock: { ...configuration, entryPoint }
+          })
+      }
       return {
         chainId,
         deployed,
@@ -1096,7 +1182,7 @@ export const getSliceWalletAccountStateWithoutCode = ({
     permissions: new Map(
       scope.permissionIds.map((permissionId) => [
         permissionId.toLowerCase(),
-        { installed: false, policies: [], signer: zeroAddress }
+        { installed: false, policies: [], signer: zeroAddress, unused: true }
       ])
     ),
     root: {

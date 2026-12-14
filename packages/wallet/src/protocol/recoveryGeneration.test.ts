@@ -6,14 +6,18 @@ import {
 } from "@slicekit/abi/wallet"
 import {
   type Address,
+  decodeAbiParameters,
   decodeFunctionData,
   encodeFunctionResult,
   type Hex,
   isAddressEqual,
+  keccak256,
   multicall3Abi,
   pad,
-  zeroAddress
+  zeroAddress,
+  zeroHash
 } from "viem"
+import { entryPoint09Address } from "viem/account-abstraction"
 import { base } from "viem/chains"
 import { kernelValidationInfoAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
@@ -62,6 +66,28 @@ type Chain = {
   signer?: readonly number[]
   /** Generations the timelock still keeps a configuration for. */
   timelock?: readonly number[]
+  /**
+   * Generations Kernel holds under Slice's modules with another
+   * configuration than the generation's: other guardians, or a timelock of
+   * one second.
+   */
+  foreign?: Readonly<Record<number, "guardians" | "timelock">>
+}
+
+/**
+ * The timelock a chain keeps for a generation: the one the generation
+ * installs, or one second where the chain holds another configuration.
+ */
+const timelockOf = (chain: Chain, generation: number) => {
+  const [delay, expirationPeriod, guardian] = decodeAbiParameters(
+    [{ type: "uint48" }, { type: "uint48" }, { type: "address" }],
+    permissions[generation]?.policies[1]?.data ?? "0x"
+  )
+  return [
+    chain.foreign?.[generation] === "timelock" ? 1 : delay,
+    expirationPeriod,
+    guardian
+  ] as const
 }
 
 const generationOf = (id: Hex) =>
@@ -99,16 +125,25 @@ const createClient = (chain: Chain, calls: { count: number }) =>
             const generation = permissions.findIndex(
               ({ id }) => getKernelPermissionValidationId(id) === validationId
             )
+            const installed = chain.installed?.includes(generation) ?? false
+            const permission = permissions[generation]
             return {
               returnData: encodeFunctionResult({
                 abi: kernelValidationInfoAbi,
                 functionName: "validationInfo",
                 result: {
-                  installed: chain.installed?.includes(generation) ?? false,
+                  installed,
                   nonce: 0,
-                  policies: [],
+                  // Kernel keeps a permission's modules while it holds it.
+                  policies:
+                    installed && permission !== undefined
+                      ? permission.policies.map(({ address }) => address)
+                      : [],
                   scopedExecutionHook: zeroAddress,
-                  signer: zeroAddress
+                  signer:
+                    installed && permission !== undefined
+                      ? permission.signer.address
+                      : zeroAddress
                 }
               }),
               success: true
@@ -136,38 +171,57 @@ const createClient = (chain: Chain, calls: { count: number }) =>
               abi: timelockPolicyAbi,
               data: callData
             })
+            const [id] = decoded.args as readonly Hex[] as [Hex]
+            const kept = chain.timelock?.includes(generationOf(id)) ?? false
+            if (decoded.functionName === "configuredEntryPoint")
+              return {
+                returnData: encodeFunctionResult({
+                  abi: timelockPolicyAbi,
+                  functionName: "configuredEntryPoint",
+                  result: kept ? entryPoint09Address : zeroAddress
+                }),
+                success: true
+              }
             if (decoded.functionName !== "timelockConfig")
               throw new Error(
                 `Unexpected timelock call: ${decoded.functionName}`
               )
-            const [id] = decoded.args
             return {
               returnData: encodeFunctionResult({
                 abi: timelockPolicyAbi,
                 functionName: "timelockConfig",
-                result: [
-                  0,
-                  0,
-                  zeroAddress,
-                  chain.timelock?.includes(generationOf(id)) ?? false
-                ]
+                result: kept
+                  ? [...timelockOf(chain, generationOf(id)), true]
+                  : [0, 0, zeroAddress, false]
               }),
               success: true
             }
           }
-          const [id] = decodeFunctionData({
+          const decoded = decodeFunctionData({
             abi: weightedSignerAbi,
             data: callData
-          }).args as readonly Hex[] as [Hex]
+          })
+          const [id] = decoded.args as readonly Hex[] as [Hex]
+          const generation = generationOf(id)
+          const kept = chain.signer?.includes(generation) ?? false
+          if (decoded.functionName === "configurationHash")
+            return {
+              returnData: encodeFunctionResult({
+                abi: weightedSignerAbi,
+                functionName: "configurationHash",
+                result: !kept
+                  ? zeroHash
+                  : chain.foreign?.[generation] === "guardians"
+                    ? keccak256("0x01")
+                    : keccak256(permissions[generation]?.signer.data ?? "0x")
+              }),
+              success: true
+            }
           return {
             returnData: encodeFunctionResult({
               abi: weightedSignerAbi,
               functionName: "weightedStorage",
-              result: [
-                chain.signer?.includes(generationOf(id)) ? 1 : 0,
-                0,
-                zeroAddress
-              ]
+              result: [kept ? 1 : 0, 0, zeroAddress]
             }),
             success: true
           }
@@ -278,6 +332,39 @@ describe("where a recovery's generations stand on a chain", () => {
       "fresh",
       "fresh"
     ])
+  })
+
+  it("reads another configuration at a generation's id as foreign: other guardians, or another timelock", async () => {
+    const { calls, states } = await read({
+      foreign: { 1: "guardians", 3: "timelock" },
+      installed: [1, 2, 3],
+      policy: { 1: 1, 2: 1, 3: 1 },
+      signer: [1, 2, 3],
+      timelock: [1, 2, 3]
+    })
+    expect(calls).toBe(1)
+    expect(states).toEqual([
+      "fresh",
+      "foreign",
+      "installed",
+      "foreign",
+      "fresh",
+      "fresh",
+      "fresh",
+      "fresh"
+    ])
+    // Neither is usable: beside a chain that used 0, a setup skips 1 and
+    // takes 2, which this chain holds and the other never used.
+    const other = states.map((_, generation) => ({
+      generation,
+      state: generation === 0 ? ("retired" as const) : ("fresh" as const)
+    }))
+    expect(
+      selectSliceWalletRecoveryGeneration([
+        states.map((state, generation) => ({ generation, state })),
+        other
+      ])
+    ).toBe(2)
   })
 
   it("reads an account without code as having used nothing", async () => {

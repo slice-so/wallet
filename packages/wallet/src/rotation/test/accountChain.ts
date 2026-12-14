@@ -946,11 +946,19 @@ const createAccountModel = (account: Address, chainId: number) => {
         setFunds: (held: { balance: bigint; deposit: bigint }) => void
         /** WeightedValidator's install of `data` in place of the root's, or none. */
         setRootData: (data: Hex | null) => void
+        /**
+         * ScopedCallPolicy's status for a permission id: 0 unused, 1 live, 2
+         * removed, which the contract refuses an install at for good.
+         */
+        setCallPolicyStatus: (permissionId: Hex, status: number) => void
       }) => void
     ) =>
       change({
         installNonces,
         nonces,
+        setCallPolicyStatus: (permissionId, status) => {
+          callPolicies.set(permissionId.toLowerCase(), status)
+        },
         setFunds: (held) => {
           funds = { ...held }
         },

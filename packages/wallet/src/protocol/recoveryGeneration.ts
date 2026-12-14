@@ -3,14 +3,29 @@ import {
   timelockPolicyAbi,
   weightedSignerAbi
 } from "@slicekit/abi/wallet"
-import { type Address, pad } from "viem"
+import {
+  type Address,
+  decodeAbiParameters,
+  type Hex,
+  isAddressEqual,
+  keccak256,
+  pad,
+  size,
+  zeroAddress,
+  zeroHash
+} from "viem"
 import { multicall } from "viem/actions"
 import { getAction } from "viem/utils"
 import { kernelValidationInfoAbi } from "./kernel/abi"
+import { kernelEntryPoint } from "./kernel/constants"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionValidationId } from "./kernel/permission"
 import { getSliceWalletRecoveryPermissionGenerations } from "./recovery"
-import type { SliceKernelClient } from "./types/kernel"
+import type {
+  SliceKernelClient,
+  SliceKernelPermissionData,
+  SliceKernelPermissionState
+} from "./types/kernel"
 import type {
   SliceTimelockPolicyParameters,
   SliceWalletRecoveryGeneration,
@@ -21,14 +36,93 @@ import type {
 const callPolicyUnused = 0
 
 /** What one generation reads: Kernel's record, then each module's. */
-const readsPerGeneration = 4
+const readsPerGeneration = 6
+
+/** TimelockPolicy's install data: legacy, or with the EntryPoint appended. */
+const timelockInstallOf = (data: Hex) => {
+  const legacy = [
+    { type: "uint48" },
+    { type: "uint48" },
+    { type: "address" }
+  ] as const
+  if (size(data) === 96) {
+    const [delay, expirationPeriod, guardian] = decodeAbiParameters(
+      legacy,
+      data
+    )
+    return {
+      delay,
+      entryPoint: kernelEntryPoint.address,
+      expirationPeriod,
+      guardian
+    }
+  }
+  if (size(data) !== 128) return null
+  const [delay, expirationPeriod, guardian, entryPoint] = decodeAbiParameters(
+    [...legacy, { type: "address" }],
+    data
+  )
+  return { delay, entryPoint, expirationPeriod, guardian }
+}
+
+/**
+ * Whether what a chain holds at a recovery permission's id is `permission`
+ * itself: Kernel holds a permission there under the same policies, in
+ * order, and signer, with no hook, and WeightedSigner and TimelockPolicy
+ * keep the configuration it installs (its guardians, weights, threshold and
+ * generation; its delay, expiry, timelock guardian and EntryPoint).
+ *
+ * Kernel binds no configuration to a permission id: whoever installs a
+ * permission at an id the account hasn't used chooses its modules and
+ * their settings, so a permission at a method's id with Slice's modules
+ * may still hold someone else's guardians. Left out: the call policy's
+ * scope, which under the same guardians and timelock bounds only what
+ * those guardians can propose, already all of the account through a root
+ * rotation; and Kernel's selector grants, which no view shows.
+ */
+export const isSliceWalletRecoveryPermissionHeld = ({
+  held,
+  permission
+}: {
+  held: SliceKernelPermissionState
+  permission: SliceKernelPermissionData
+}) => {
+  const timelockPolicy = permission.policies.find(
+    ({ kind }) => kind === "timelock"
+  )
+  const timelock =
+    timelockPolicy === undefined ? null : timelockInstallOf(timelockPolicy.data)
+  return (
+    held.installed &&
+    held.hook === undefined &&
+    permission.hook === undefined &&
+    held.policies.length === permission.policies.length &&
+    permission.policies.every((policy, index) => {
+      const address = held.policies[index]
+      return address !== undefined && isAddressEqual(address, policy.address)
+    }) &&
+    isAddressEqual(held.signer, permission.signer.address) &&
+    held.signerConfiguration === keccak256(permission.signer.data) &&
+    (timelockPolicy === undefined ||
+      (timelock !== null &&
+        held.timelock !== undefined &&
+        held.timelock.delay === timelock.delay &&
+        held.timelock.expirationPeriod === timelock.expirationPeriod &&
+        isAddressEqual(held.timelock.guardian, timelock.guardian) &&
+        isAddressEqual(held.timelock.entryPoint, timelock.entryPoint)))
+  )
+}
 
 /**
  * Where each generation of one recovery configuration stands for an account
  * on a chain, in one call: Kernel's own record of the permission, and what
  * each of its three modules keeps for its id.
  *
- * - `installed`: Kernel holds the permission.
+ * - `installed`: Kernel holds the permission, configured as this
+ *   generation (`isSliceWalletRecoveryPermissionHeld`).
+ * - `foreign`: Kernel holds another permission at its id. This generation
+ *   can't be installed there, and a change that names it as an earlier
+ *   method uninstalls it where its modules are Slice's.
  * - `fresh`: no module ever held that id for the account, so it can be
  *   installed: ScopedCallPolicy's status is unused, the timelock has no
  *   configuration and the guardians' signer no signer.
@@ -96,6 +190,18 @@ export const readSliceWalletRecoveryGenerations = async ({
           address: contracts.weightedSigner.address,
           args: [moduleId, account],
           functionName: "weightedStorage"
+        },
+        {
+          abi: weightedSignerAbi,
+          address: contracts.weightedSigner.address,
+          args: [moduleId, account],
+          functionName: "configurationHash"
+        },
+        {
+          abi: timelockPolicyAbi,
+          address: contracts.timelockPolicy.address,
+          args: [moduleId, account],
+          functionName: "configuredEntryPoint"
         }
       ] as const
     })
@@ -106,29 +212,67 @@ export const readSliceWalletRecoveryGenerations = async ({
   const deployed = permissions.some(
     (_, generation) => read(generation, 0)?.status === "success"
   )
-  return permissions.map(({ id }, generation) => {
+  return permissions.map((permission, generation) => {
     const validation = read(generation, 0)
     const status = read(generation, 1)
     const timelock = read(generation, 2)
     const signer = read(generation, 3)
+    const configuration = read(generation, 4)
+    const entryPoint = read(generation, 5)
     if (
       status?.status !== "success" ||
       timelock?.status !== "success" ||
       signer?.status !== "success" ||
+      configuration?.status !== "success" ||
+      entryPoint?.status !== "success" ||
       (deployed && validation?.status !== "success")
     )
       throw new Error("The account's recovery settings could not be read.")
-    const installed =
-      validation?.status === "success" &&
-      (validation.result as { installed: boolean }).installed
-    const unused =
-      Number(status.result) === callPolicyUnused &&
-      !(timelock.result as readonly [number, number, Address, boolean])[3] &&
-      (signer.result as readonly [number, number, Address])[0] === 0
+    const info =
+      validation?.status === "success"
+        ? (validation.result as {
+            installed: boolean
+            policies: readonly Address[]
+            scopedExecutionHook: Address
+            signer: Address
+          })
+        : null
+    const [delay, expirationPeriod, guardian, initialized] =
+      timelock.result as readonly [number, number, Address, boolean]
+    const signerConfiguration = configuration.result as Hex
+    const held: SliceKernelPermissionState = {
+      ...(info === null || isAddressEqual(info.scopedExecutionHook, zeroAddress)
+        ? {}
+        : { hook: info.scopedExecutionHook }),
+      installed: info?.installed ?? false,
+      policies: info?.policies ?? [],
+      signer: info?.signer ?? zeroAddress,
+      ...(signerConfiguration === zeroHash ? {} : { signerConfiguration }),
+      ...(initialized
+        ? {
+            timelock: {
+              delay,
+              entryPoint: entryPoint.result as Address,
+              expirationPeriod,
+              guardian
+            }
+          }
+        : {}),
+      unused:
+        Number(status.result) === callPolicyUnused &&
+        !initialized &&
+        (signer.result as readonly [number, number, Address])[0] === 0
+    }
     return {
       generation,
-      permissionId: id,
-      state: installed ? "installed" : unused ? "fresh" : "retired"
+      permissionId: permission.id,
+      state: held.installed
+        ? isSliceWalletRecoveryPermissionHeld({ held, permission })
+          ? "installed"
+          : "foreign"
+        : held.unused
+          ? "fresh"
+          : "retired"
     }
   })
 }

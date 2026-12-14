@@ -3,19 +3,20 @@ import { type Address, encodeFunctionData, type Hex } from "viem"
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import {
   getSliceWalletAccountTargetMarkers,
-  getSliceWalletAccountTargetRoot,
-  holdsSliceWalletRecoveryMethod
+  getSliceWalletAccountTargetRoot
 } from "./accountTarget"
 import {
+  getSliceWalletAccountTargetRecoveryPermission,
+  holdsSliceWalletRecoveryMethod,
+  holdsSliceWalletRecoveryModules
+} from "./accountTargetRecovery"
+import {
   hashSliceWalletAccountTarget,
-  parseSliceWalletAccountTarget,
-  parseSliceWalletAccountTargetRecovery
+  parseSliceWalletAccountTarget
 } from "./protocol/accountTarget"
 import { buildSliceWalletAccountTargetMarkerCalls } from "./protocol/accountTargetMarkers"
 import { maxAcceptedSliceCallsPerBatch } from "./protocol/execution/utils/sliceUserOperationLimits"
 import {
-  createRecoveryPermission,
-  getSliceWalletRecoveryPermissionGeneration,
   type SliceWalletAccountTarget,
   type SliceWalletAccountTargetCall,
   type SliceWalletAccountTargetRecovery,
@@ -92,22 +93,14 @@ const recoveryPermissionOf = ({
   factoryVersion: string | undefined
   method: SliceWalletAccountTargetRecovery
 }) => {
-  const { permissionId, recoveryGuardians } =
-    parseSliceWalletAccountTargetRecovery(method)
-  const generation = getSliceWalletRecoveryPermissionGeneration({
+  const permission = getSliceWalletAccountTargetRecoveryPermission({
     chainId,
-    ...(factoryVersion === undefined ? {} : { factoryVersion }),
-    permissionId,
-    recoveryGuardians
+    factoryVersion,
+    method
   })
-  if (generation === null)
+  if (permission === null)
     throw new Error("A recovery method's id is no setup of its guardians.")
-  return createRecoveryPermission({
-    chainId,
-    ...(factoryVersion === undefined ? {} : { factoryVersion }),
-    generation,
-    recoveryGuardians
-  })
+  return permission
 }
 
 const recoveryInstallOf = (
@@ -207,19 +200,41 @@ const stepsOf = ({
         : [creation.recovery])
     ].map((method) => [method.permissionId.toLowerCase(), method])
   )
-  const holds = (permissionId: string) =>
-    state.deployed
-      ? holdsSliceWalletRecoveryMethod(state, permissionId)
-      : creation?.recovery?.permissionId.toLowerCase() === permissionId
+  const created = (permissionId: string) =>
+    creation?.recovery?.permissionId.toLowerCase() === permissionId
+  const wantedHeld =
+    target.recovery !== null &&
+    (state.deployed
+      ? holdsSliceWalletRecoveryMethod({
+          factoryVersion,
+          method: target.recovery,
+          state
+        })
+      : created(target.recovery.permissionId.toLowerCase()))
+  // Off goes every permission at a named method's id under Slice's recovery
+  // modules but the target's method as it installs it: an earlier method,
+  // or another configuration someone installed at a method's id.
   for (const [permissionId, method] of methods)
-    if (permissionId !== wantedMethod && holds(permissionId))
+    if (
+      (permissionId !== wantedMethod || !wantedHeld) &&
+      (state.deployed
+        ? holdsSliceWalletRecoveryModules(state, permissionId)
+        : created(permissionId))
+    )
       add(
         encodeKernelPermissionUninstallCalls(
           account,
           recoveryPermissionOf({ chainId, factoryVersion, method })
         )
       )
-  if (target.recovery !== null && wantedMethod !== null && !holds(wantedMethod))
+  // The target's method goes in only at an id no module ever held: Kernel
+  // refuses one it holds, and ScopedCallPolicy one it held before.
+  if (
+    target.recovery !== null &&
+    wantedMethod !== null &&
+    !wantedHeld &&
+    (!state.deployed || state.permissions.get(wantedMethod)?.unused === true)
+  )
     add([
       recoveryInstallOf(
         account,
@@ -246,8 +261,10 @@ const stepsOf = ({
  *    weight 1;
  * 3. each owner the root holds that the target doesn't name: its
  *    `removeOwner`;
- * 4. the recovery method where it differs: the uninstall of each other
- *    method the chain holds, then the target's install;
+ * 4. the recovery method where it differs: the uninstall of each
+ *    permission at a named method's id under Slice's recovery modules that
+ *    isn't the target's method as it installs it, then the target's
+ *    install, where no module ever held its id;
  * 5. each of `evictions` that still fits the batch, in order, whole
  *    (`getSliceWalletAccountEvictions`);
  * 6. the passkey's own calls (`own`), then the target's two markers.

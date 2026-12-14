@@ -109,7 +109,7 @@ const stateOf = ({
     permissions: new Map(
       of.permissionIds.map((permissionId) => [
         permissionId,
-        { installed: false, policies: [], signer: zeroAddress }
+        { installed: false, policies: [], signer: zeroAddress, unused: true }
       ])
     ),
     root: {

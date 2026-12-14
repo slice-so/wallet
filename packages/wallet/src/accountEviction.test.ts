@@ -75,6 +75,7 @@ const grantSigning = (overrides: Partial<Held> = {}): Held => ({
   policies: [grantPolicy],
   signer: weightedSigner,
   signerWeight: 1,
+  unused: false,
   ...overrides
 })
 

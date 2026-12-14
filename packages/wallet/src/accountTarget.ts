@@ -1,4 +1,8 @@
-import { type Address, type Hex, isAddressEqual } from "viem"
+import type { Address, Hex } from "viem"
+import {
+  holdsSliceWalletRecoveryMethod,
+  holdsSliceWalletRecoveryModules
+} from "./accountTargetRecovery"
 import {
   hashSliceWalletAccountTarget,
   parseSliceWalletAccountTarget,
@@ -284,30 +288,11 @@ export const hasSliceWalletAccountTargetAuthority = (question: OwnerQuestion) =>
   (!question.state.deployed || question.state.root.threshold <= 1) &&
   isSliceWalletAccountTargetOwner(question)
 
-/** Whether a chain holds a recovery method: Slice's two policies and signer. */
-export const holdsSliceWalletRecoveryMethod = (
-  state: SliceWalletAccountStateWithoutDigest,
-  permissionId: string
-) => {
-  const permission =
-    state.permissions.get(permissionId.toLowerCase()) ??
-    uncovered("a recovery method")
-  const [callPolicy, timelockPolicy, ...otherPolicies] = permission.policies
-  return (
-    permission.installed &&
-    callPolicy !== undefined &&
-    timelockPolicy !== undefined &&
-    otherPolicies.length === 0 &&
-    isAddressEqual(callPolicy, sliceWalletKernelAddresses.scopedCallPolicy) &&
-    isAddressEqual(timelockPolicy, sliceWalletKernelAddresses.timelockPolicy) &&
-    isAddressEqual(permission.signer, sliceWalletKernelAddresses.weightedSigner)
-  )
-}
-
 /**
  * The settings a target names, as one chain holds them now: the owner ids
  * its root holds among those the read named, and which of
- * `recoveryMethods` it holds. Where the account has no code, they are the
+ * `recoveryMethods` it holds as each installs it
+ * (`holdsSliceWalletRecoveryMethod`). Where the account has no code, they are the
  * `creation`'s. An account's first target is built from them. A method
  * nobody names is not seen. The state must cover every method named.
  */
@@ -335,8 +320,8 @@ export const getSliceWalletAccountTargetSettings = ({
   return {
     owners: getSliceWalletAccountTargetRoot({ creation, state })?.owners ?? [],
     recovery: state.deployed
-      ? named.filter(({ permissionId }) =>
-          holdsSliceWalletRecoveryMethod(state, permissionId)
+      ? named.filter((method) =>
+          holdsSliceWalletRecoveryMethod({ method, state })
         )
       : creation?.recovery == null
         ? []
@@ -347,8 +332,10 @@ export const getSliceWalletAccountTargetSettings = ({
 /**
  * Whether a chain is in line with `target`: the same bounded read shows
  * every field applied. Its root holds exactly the target's owners, no
- * other; it holds the target's recovery method and none of the others
- * named. With null, there is no target to be behind.
+ * other; it holds the target's recovery method as the method installs it,
+ * and no permission under Slice's recovery modules at another named
+ * method's id, whatever its settings. With null, there is no target to be
+ * behind.
  *
  * The chain's state says so, and only the state. The markers do not: they
  * bind a signature to a target and keep an older row from being applied,
@@ -383,17 +370,25 @@ export const holdsSliceWalletAccountTarget = ({
   )
     return false
   const wanted = parsed.recovery?.permissionId.toLowerCase() ?? null
+  const named = [
+    ...(parsed.recovery === null ? [] : [parsed.recovery]),
+    ...recoveryMethods
+  ]
   const held = getSliceWalletAccountTargetSettings({
     ...(creation === undefined ? {} : { creation }),
-    recoveryMethods: [
-      ...(parsed.recovery === null ? [] : [parsed.recovery]),
-      ...recoveryMethods
-    ],
+    recoveryMethods: named,
     state
   }).recovery.map(({ permissionId }) => permissionId.toLowerCase())
   return (
     held.every((permissionId) => permissionId === wanted) &&
-    (wanted === null || held.includes(wanted))
+    (wanted === null || held.includes(wanted)) &&
+    // One at another method's id, under any settings, the change takes off.
+    (!state.deployed ||
+      named.every(
+        ({ permissionId }) =>
+          permissionId.toLowerCase() === wanted ||
+          !holdsSliceWalletRecoveryModules(state, permissionId)
+      ))
   )
 }
 

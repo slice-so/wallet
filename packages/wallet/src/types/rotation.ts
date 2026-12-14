@@ -1,5 +1,6 @@
 import type { Address, Hex } from "viem"
 import type {
+  SliceKernelPermissionState,
   SliceWalletAccountTargetCall,
   SliceWalletAccountTargetUserOperation
 } from "../protocol/index"
@@ -217,20 +218,13 @@ export type SliceWalletAccountState = {
     permissionId: Hex
   }[]
   /**
-   * Each permission of the scope, by lowercase id, with its modules as Kernel
-   * holds them: `hook`, its scoped execution hook, where it has one, and
-   * `signerWeight`, the total weight WeightedSigner keeps for an installed
-   * one, which bounds how many members it has.
+   * Each permission of the scope, by lowercase id, as Kernel and Slice's
+   * modules hold it, and `signerWeight`, the total weight WeightedSigner
+   * keeps for an installed one, which bounds how many members it has.
    */
   permissions: ReadonlyMap<
     string,
-    {
-      hook?: Address
-      installed: boolean
-      policies: readonly Address[]
-      signer: Address
-      signerWeight?: number
-    }
+    SliceKernelPermissionState & { signerWeight?: number }
   >
   /**
    * Kernel's root validation and WeightedValidator's configuration, as
