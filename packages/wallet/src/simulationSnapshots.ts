@@ -4,6 +4,7 @@ import {
   decodeFunctionResult,
   encodeFunctionData,
   erc20Abi,
+  erc721Abi,
   type Hex,
   multicall3Abi,
   padHex,
@@ -11,12 +12,16 @@ import {
 } from "viem"
 import {
   sliceWalletEntryPoint,
+  sliceWalletPermit2Address,
   sliceWalletSimulationCaller,
   sliceWalletSimulationMulticall,
   sliceWalletSimulationStaticCallProxy
 } from "./protocol/constants"
 import type { SliceWalletProtocolValue } from "./protocol/index"
-import { getSliceWalletSimulationSnapshotGas } from "./simulationExecution"
+import {
+  getSliceWalletSimulationSnapshotGas,
+  sliceWalletSimulationPermit2Abi
+} from "./simulationExecution"
 import { parseSliceWalletTokenSymbol } from "./tokenMetadata"
 import type { SliceWalletSimulationAsset } from "./types"
 
@@ -26,6 +31,8 @@ type SnapshotDescriptor =
   | { kind: "decimals"; token: Address }
   | { kind: "entry-point-deposit" }
   | { key: string; kind: "allowance" }
+  | { key: string; kind: "nft-token-approval" }
+  | { key: string; kind: "permit2-allowance" }
   | { kind: "native-balance" }
   | { kind: "symbol"; token: Address }
   | { kind: "token-balance"; token: Address }
@@ -41,6 +48,10 @@ export type SliceWalletSnapshotValues = {
   entryPointDeposit: bigint
   metadata: Map<string, SliceWalletSnapshotMetadata>
   nativeBalance: bigint
+  /** One ERC-721 token's approved address, the zero address for none. */
+  nftTokenApprovals: Map<string, Address>
+  /** Permit2's allowance: its amount and when it ends (Unix seconds). */
+  permit2Allowances: Map<string, { amount: bigint; expiration: number }>
   tokenBalances: Map<string, bigint>
 }
 
@@ -56,6 +67,8 @@ export const getSliceWalletSimulationSnapshotPlan = ({
   account,
   approvals,
   includeTokenMetadata = true,
+  nftTokenApprovals = new Map(),
+  permit2Approvals = new Map(),
   tokenAddresses
 }: {
   account: Address
@@ -63,6 +76,11 @@ export const getSliceWalletSimulationSnapshotPlan = ({
   // Metadata cannot change within one simulation, so the baseline block skips
   // those reads and reuses the after-block's values.
   includeTokenMetadata?: boolean
+  nftTokenApprovals?: ReadonlyMap<
+    string,
+    { collection: Address; tokenId: bigint }
+  >
+  permit2Approvals?: ReadonlyMap<string, { spender: Address; token: Address }>
   tokenAddresses: readonly Address[]
 }) => {
   const descriptors: SnapshotDescriptor[] = [
@@ -77,7 +95,15 @@ export const getSliceWalletSimulationSnapshotPlan = ({
           ]
         : [])
     ]),
-    ...[...approvals].map(([key]) => ({ key, kind: "allowance" as const }))
+    ...[...approvals].map(([key]) => ({ key, kind: "allowance" as const })),
+    ...[...permit2Approvals].map(([key]) => ({
+      key,
+      kind: "permit2-allowance" as const
+    })),
+    ...[...nftTokenApprovals].map(([key]) => ({
+      key,
+      kind: "nft-token-approval" as const
+    }))
   ]
   // Every read is routed through the injected static-call forwarder so a
   // hostile token cannot mutate state while it is being measured. The
@@ -127,6 +153,38 @@ export const getSliceWalletSimulationSnapshotPlan = ({
         })
       )
     }
+    if (descriptor.kind === "permit2-allowance") {
+      const approval = permit2Approvals.get(descriptor.key)
+      if (approval === undefined) {
+        throw new Error(
+          "Wallet simulation Permit2 allowance descriptor is unavailable."
+        )
+      }
+      return staticRead(
+        sliceWalletPermit2Address,
+        encodeFunctionData({
+          abi: sliceWalletSimulationPermit2Abi,
+          args: [account, approval.token, approval.spender],
+          functionName: "allowance"
+        })
+      )
+    }
+    if (descriptor.kind === "nft-token-approval") {
+      const approval = nftTokenApprovals.get(descriptor.key)
+      if (approval === undefined) {
+        throw new Error(
+          "Wallet simulation collectible approval descriptor is unavailable."
+        )
+      }
+      return staticRead(
+        approval.collection,
+        encodeFunctionData({
+          abi: erc721Abi,
+          args: [approval.tokenId],
+          functionName: "getApproved"
+        })
+      )
+    }
     return staticRead(
       descriptor.token,
       encodeFunctionData({
@@ -172,6 +230,8 @@ export const getSliceWalletSimulationSnapshotPlan = ({
           ])
         ),
         nativeBalance: 0n,
+        nftTokenApprovals: new Map(),
+        permit2Allowances: new Map(),
         tokenBalances: new Map()
       }
       for (const [index, descriptor] of descriptors.entries()) {
@@ -219,6 +279,22 @@ export const getSliceWalletSimulationSnapshotPlan = ({
                 abi: erc20Abi,
                 data: result.returnData,
                 functionName: "allowance"
+              })
+            )
+          } else if (descriptor.kind === "permit2-allowance") {
+            const [amount, expiration] = decodeFunctionResult({
+              abi: sliceWalletSimulationPermit2Abi,
+              data: result.returnData,
+              functionName: "allowance"
+            })
+            values.permit2Allowances.set(descriptor.key, { amount, expiration })
+          } else if (descriptor.kind === "nft-token-approval") {
+            values.nftTokenApprovals.set(
+              descriptor.key,
+              decodeFunctionResult({
+                abi: erc721Abi,
+                data: result.returnData,
+                functionName: "getApproved"
               })
             )
           } else if (entry !== undefined) {

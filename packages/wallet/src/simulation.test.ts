@@ -8,8 +8,10 @@ import {
   encodeFunctionData,
   encodeFunctionResult,
   erc20Abi,
+  erc721Abi,
   type Hex,
   keccak256,
+  maxUint160,
   multicall3Abi,
   padHex,
   size,
@@ -21,6 +23,7 @@ import {
 import {
   sliceWalletEntryPoint,
   sliceWalletKernelAddresses,
+  sliceWalletPermit2Address,
   sliceWalletSimulationCaller,
   sliceWalletSimulationMulticall,
   sliceWalletSimulationStaticCallCode,
@@ -35,6 +38,7 @@ import {
 } from "./protocol/kernel"
 import { SliceWalletPrefundError } from "./protocol/prefundError"
 import { getSliceWalletRootDummySignature } from "./rootValidator"
+import { parseJsonRpcPayload } from "./rpc/readPayload"
 import {
   getSliceWalletSimulationSignature,
   isSliceWalletSimulationSignature,
@@ -42,7 +46,8 @@ import {
 } from "./simulation"
 import {
   getSliceWalletSimulationOperationGas,
-  getSliceWalletSimulationSnapshotGas
+  getSliceWalletSimulationSnapshotGas,
+  sliceWalletSimulationPermit2Abi
 } from "./simulationExecution"
 
 const account = "0x1000000000000000000000000000000000000001"
@@ -613,6 +618,7 @@ describe("exact wallet call simulation", () => {
         walletBalanceBefore: "1000000"
       },
       nftApprovals: [{ approved: true, collection: nft, operator }],
+      nftTokenApprovals: [],
       nftTransfers: [
         {
           amount: "1",
@@ -795,6 +801,417 @@ describe("exact wallet call simulation", () => {
     expect(result.unresolvedAssetChanges).toContainEqual({
       address: token,
       kind: "allowance"
+    })
+  })
+
+  describe("permissions no token event shows, and wrapped ETH", () => {
+    const nftSpender = "0x8000000000000000000000000000000000000008"
+    const weth = "0x4200000000000000000000000000000000000006"
+    const permit2ApprovalTopic = keccak256(
+      stringToHex("Approval(address,address,address,uint160,uint48)")
+    )
+    const permit2LockdownTopic = keccak256(
+      stringToHex("Lockdown(address,address,address)")
+    )
+    const withdrawalTopic = keccak256(
+      stringToHex("Withdrawal(address,uint256)")
+    )
+    const permit2Log = (change: "approve" | "lockdown") =>
+      change === "approve"
+        ? {
+            address: sliceWalletPermit2Address,
+            data: encodeAbiParameters(
+              [{ type: "uint160" }, { type: "uint48" }],
+              [maxUint160, 1_900_000_000]
+            ),
+            topics: [
+              permit2ApprovalTopic,
+              indexedAddress(account),
+              indexedAddress(token),
+              indexedAddress(spender)
+            ]
+          }
+        : {
+            address: sliceWalletPermit2Address,
+            data: encodeAbiParameters(
+              [{ type: "address" }, { type: "address" }],
+              [token, spender]
+            ),
+            topics: [permit2LockdownTopic, indexedAddress(account)]
+          }
+    // Permit2's allowance, one collectible's approval (ERC-721 indexes its
+    // token ID) and an unwrap whose ETH may go on to someone else.
+    const authorityLogs = ({
+      permit2 = "approve",
+      send
+    }: {
+      permit2?: "approve" | "lockdown"
+      send: boolean
+    }) => [
+      permit2Log(permit2),
+      {
+        address: nft,
+        data: "0x",
+        topics: [
+          approvalTopic,
+          indexedAddress(account),
+          indexedAddress(nftSpender),
+          toHex(7n, { size: 32 })
+        ]
+      },
+      {
+        address: weth,
+        data: toHex(5n, { size: 32 }),
+        topics: [withdrawalTopic, indexedAddress(account)]
+      },
+      log(nativeEmitter, transferTopic, weth, account, 5n),
+      ...(send
+        ? [log(nativeEmitter, transferTopic, account, recipient, 5n)]
+        : [])
+    ]
+    type Side = {
+      approved: Address | null
+      native: bigint
+      permit2: readonly [bigint, number]
+      weth: bigint
+    }
+    // Snapshot order: native, deposit, the token's and WETH's balances (with
+    // metadata after), Permit2's allowance, the collectible's approval.
+    const authoritySnapshot = (side: Side, metadataReads: boolean) =>
+      aggregate3Result([
+        entry(
+          encodeFunctionResult({
+            abi: multicall3Abi,
+            functionName: "getEthBalance",
+            result: side.native
+          })
+        ),
+        entry(
+          encodeFunctionResult({
+            abi: sliceWalletEntryPoint.abi,
+            functionName: "balanceOf",
+            result: 0n
+          })
+        ),
+        entry(encodedErc20({ name: "balanceOf", value: 1_000n })),
+        ...(metadataReads
+          ? [
+              entry(encodedErc20({ name: "decimals", value: 6 })),
+              entry(encodedErc20({ name: "symbol", value: "TEST" }))
+            ]
+          : []),
+        entry(encodedErc20({ name: "balanceOf", value: side.weth })),
+        ...(metadataReads
+          ? [
+              entry(encodedErc20({ name: "decimals", value: 18 })),
+              entry(encodedErc20({ name: "symbol", value: "WETH" }))
+            ]
+          : []),
+        entry(
+          encodeFunctionResult({
+            abi: sliceWalletSimulationPermit2Abi,
+            functionName: "allowance",
+            result: [...side.permit2, 0]
+          })
+        ),
+        side.approved === null
+          ? failedEntry()
+          : entry(
+              encodeFunctionResult({
+                abi: erc721Abi,
+                functionName: "getApproved",
+                result: side.approved
+              })
+            )
+      ])
+    const simulateAuthority = async ({
+      after,
+      before,
+      logs
+    }: {
+      after: Side
+      before: Side
+      logs: readonly object[]
+    }) => {
+      const bodies: SimulationRequest[] = []
+      const fetchImpl = Object.assign(
+        mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body)) as SimulationRequest
+          bodies.push(body)
+          if (body.method === "eth_getBlockByNumber") {
+            return headBlockResponse(64n)
+          }
+          return respondToSimulation(body, logs, [
+            () => authoritySnapshot(before, false),
+            () => authoritySnapshot(after, true)
+          ])
+        }),
+        { preconnect: fetch.preconnect }
+      )
+      const result = await simulateSliceWalletRootUserOperation({
+        fetch: fetchImpl,
+        rpcUrl: "https://id.slice.so/v1/rpc/8453",
+        userOperation
+      })
+      return { bodies, result }
+    }
+    // What Slice's RPC route makes of the replay, with each snapshot's Permit2
+    // read changed and the gas its calldata then needs, so only the read
+    // decides.
+    const routeReplay = (
+      replay: SimulationRequest,
+      permit2Read?: { target: Address; user: Address }
+    ) => {
+      const [simulation, block] = replay.params
+      const [state] = simulation.blockStateCalls
+      const calls = state.calls.map((call) => {
+        const snapshot = (() => {
+          try {
+            return decodeFunctionData({
+              abi: multicall3Abi,
+              data: call.data ?? "0x"
+            })
+          } catch {
+            return null
+          }
+        })()
+        if (
+          permit2Read === undefined ||
+          snapshot?.functionName !== "aggregate3"
+        ) {
+          return call
+        }
+        const reads = snapshot.args[0].map((read) => {
+          const inner = `0x${read.callData.slice(66)}` as const
+          try {
+            const { args } = decodeFunctionData({
+              abi: sliceWalletSimulationPermit2Abi,
+              data: inner
+            })
+            return {
+              ...read,
+              callData: concat([
+                padHex(permit2Read.target, { size: 32 }),
+                encodeFunctionData({
+                  abi: sliceWalletSimulationPermit2Abi,
+                  args: [permit2Read.user, args[1], args[2]],
+                  functionName: "allowance"
+                })
+              ])
+            }
+          } catch {
+            return read
+          }
+        })
+        const data = encodeFunctionData({
+          abi: multicall3Abi,
+          args: [reads],
+          functionName: "aggregate3"
+        })
+        return {
+          ...call,
+          data,
+          gas: toHex(getSliceWalletSimulationSnapshotGas(data, reads.length))
+        }
+      })
+      return parseJsonRpcPayload(
+        JSON.parse(
+          JSON.stringify({
+            ...replay,
+            id: 1,
+            jsonrpc: "2.0",
+            params: [
+              { ...simulation, blockStateCalls: [{ ...state, calls }] },
+              block
+            ]
+          })
+        )
+      )
+    }
+    const testAsset = {
+      address: token,
+      decimals: 6,
+      symbol: "TEST",
+      type: "erc20"
+    } as const
+    const wethAsset = {
+      address: weth,
+      decimals: 18,
+      symbol: "WETH",
+      type: "erc20"
+    } as const
+    const unset = {
+      approved: zeroAddress,
+      native: 1_000_000n,
+      permit2: [0n, 0],
+      weth: 5n
+    } as const satisfies Side
+
+    it("shows Permit2's spender, the collectible's spender and the unwrapped WETH sent on", async () => {
+      const { bodies, result } = await simulateAuthority({
+        // The account unwraps 5 wei of WETH and sends the ETH on: its ETH
+        // moves only by the 3 wei of gas.
+        after: {
+          approved: nftSpender,
+          native: 999_997n,
+          permit2: [maxUint160, 1_900_000_000],
+          weth: 0n
+        },
+        before: unset,
+        logs: authorityLogs({ send: true })
+      })
+
+      expect(result.allowanceDeltas).toEqual([
+        {
+          amount: maxUint160.toString(),
+          asset: testAsset,
+          current: "0",
+          permit2: {
+            currentExpiration: "0",
+            simulatedExpiration: "1900000000"
+          },
+          simulated: maxUint160.toString(),
+          spender
+        }
+      ])
+      expect(result.nftTokenApprovals).toEqual([
+        { collection: nft, current: null, simulated: nftSpender, tokenId: "7" }
+      ])
+      expect(result.balanceDeltas).toEqual([{ amount: "-5", asset: wethAsset }])
+      expect(result.outgoingTransfers).toEqual([
+        { amount: "5", asset: { type: "native" }, recipient }
+      ])
+      expect(result.unresolvedAssetChanges).toEqual([])
+      // Slice's RPC route admits the replay's reads, and refuses a Permit2
+      // read of another account's allowances or from another contract.
+      const replay = bodies[2]
+      if (replay === undefined) throw new Error("Missing replay.")
+      expect(routeReplay(replay)).not.toBeNull()
+      expect(
+        routeReplay(replay, {
+          target: sliceWalletPermit2Address,
+          user: account
+        })
+      ).not.toBeNull()
+      expect(
+        routeReplay(replay, {
+          target: sliceWalletPermit2Address,
+          user: recipient
+        })
+      ).toBeNull()
+      expect(routeReplay(replay, { target: token, user: account })).toBeNull()
+    })
+
+    it("shows an unwrap alone as ETH in and WETH out", async () => {
+      const { result } = await simulateAuthority({
+        after: {
+          approved: nftSpender,
+          native: 1_000_002n,
+          permit2: [maxUint160, 1_900_000_000],
+          weth: 0n
+        },
+        before: unset,
+        logs: authorityLogs({ send: false })
+      })
+
+      expect(result.balanceDeltas).toEqual([
+        {
+          amount: "5",
+          asset: { decimals: 18, symbol: "ETH", type: "native" }
+        },
+        { amount: "-5", asset: wethAsset }
+      ])
+    })
+
+    it("shows a replaced and a revoked approval with the spender each ends", async () => {
+      const replaced = await simulateAuthority({
+        after: {
+          ...unset,
+          approved: nftSpender,
+          permit2: [maxUint160, 1_900_000_000]
+        },
+        before: {
+          ...unset,
+          approved: operator,
+          permit2: [maxUint160, 1_900_000_000]
+        },
+        logs: authorityLogs({ send: false })
+      })
+      // An unchanged Permit2 allowance is no change.
+      expect(replaced.result.allowanceDeltas).toEqual([])
+      expect(replaced.result.nftTokenApprovals).toEqual([
+        {
+          collection: nft,
+          current: operator,
+          simulated: nftSpender,
+          tokenId: "7"
+        }
+      ])
+
+      const revoked = await simulateAuthority({
+        after: {
+          ...unset,
+          approved: zeroAddress,
+          permit2: [0n, 1_900_000_000]
+        },
+        before: {
+          ...unset,
+          approved: nftSpender,
+          permit2: [maxUint160, 1_900_000_000]
+        },
+        logs: authorityLogs({ permit2: "lockdown", send: false })
+      })
+      expect(revoked.result.allowanceDeltas).toEqual([
+        {
+          amount: (-maxUint160).toString(),
+          asset: testAsset,
+          current: maxUint160.toString(),
+          permit2: {
+            currentExpiration: "1900000000",
+            simulatedExpiration: "1900000000"
+          },
+          simulated: "0",
+          spender
+        }
+      ])
+      expect(revoked.result.nftTokenApprovals).toEqual([
+        { collection: nft, current: nftSpender, simulated: null, tokenId: "7" }
+      ])
+    })
+
+    it("shows a Permit2 allowance given again for longer at the same amount", async () => {
+      const { result } = await simulateAuthority({
+        after: { ...unset, permit2: [maxUint160, 1_900_000_000] },
+        before: { ...unset, permit2: [maxUint160, 1_700_000_000] },
+        logs: authorityLogs({ send: false })
+      })
+
+      expect(result.allowanceDeltas).toEqual([
+        {
+          amount: "0",
+          asset: testAsset,
+          current: maxUint160.toString(),
+          permit2: {
+            currentExpiration: "1700000000",
+            simulatedExpiration: "1900000000"
+          },
+          simulated: maxUint160.toString(),
+          spender
+        }
+      ])
+    })
+
+    it("discloses a collectible approval it couldn't read after the calls", async () => {
+      const { result } = await simulateAuthority({
+        after: { ...unset, approved: null },
+        before: unset,
+        logs: authorityLogs({ send: false })
+      })
+
+      expect(result.nftTokenApprovals).toEqual([])
+      expect(result.unresolvedAssetChanges).toEqual([
+        { address: nft, kind: "allowance" }
+      ])
     })
   })
 

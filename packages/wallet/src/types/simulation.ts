@@ -36,6 +36,11 @@ export type SliceWalletAllowanceDelta = {
   spender: Address
   /** Exact base-unit allowance after the simulated calls. */
   simulated: string
+  /**
+   * Set for Permit2's allowance, through which the spender takes the token:
+   * when it ends (Unix seconds) before and after the calls.
+   */
+  permit2?: { currentExpiration: string; simulatedExpiration: string }
 }
 
 export type SliceWalletUnresolvedAssetChange = {
@@ -58,6 +63,16 @@ export type SliceWalletNftApprovalChange = {
   approved: boolean
   collection: Address
   operator: Address
+}
+
+/** The address one ERC-721 token's approval names, before and after. */
+export type SliceWalletNftTokenApprovalChange = {
+  collection: Address
+  /** Null when no address was approved. */
+  current: Address | null
+  /** Null when the calls leave no address approved. */
+  simulated: Address | null
+  tokenId: string
 }
 
 export type SliceWalletGasBudgetShortfall = {
@@ -87,6 +102,7 @@ export type SliceWalletExactCallSimulation = {
   /** Exact native accounting for a deployed account's EntryPoint operation. */
   nativeAccounting: SliceWalletNativeAccounting | null
   nftApprovals: readonly SliceWalletNftApprovalChange[]
+  nftTokenApprovals: readonly SliceWalletNftTokenApprovalChange[]
   nftTransfers: readonly SliceWalletNftTransfer[]
   /** Collectible transfers beyond the bounded display set. */
   nftTransfersOmitted: number

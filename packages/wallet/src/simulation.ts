@@ -4,9 +4,11 @@ import {
   getAddress,
   type Hex,
   isAddress,
+  isAddressEqual,
   isHex,
   keccak256,
-  toHex
+  toHex,
+  zeroAddress
 } from "viem"
 import { getSliceWalletUserOperationDeclaredGasCeiling } from "./executionSafety"
 import { decodeSliceWalletRootUserOperationCalls } from "./protocol/calls"
@@ -37,6 +39,7 @@ import type {
   SliceWalletAllowanceDelta,
   SliceWalletBalanceDelta,
   SliceWalletExactCallSimulation,
+  SliceWalletNftTokenApprovalChange,
   SliceWalletUnresolvedAssetChange,
   SliceWalletUnsignedUserOperation
 } from "./types"
@@ -460,10 +463,11 @@ const runSimulation = async ({
 /**
  * Replays the exact account calldata that the EntryPoint will execute and
  * discovers affected assets from the simulated logs, then derives exact
- * native/ERC-20 balance and ERC-20 allowance deltas from before/after state
- * snapshots taken inside one atomic pinned-height simulation, and decodes
- * standard ERC-721/ERC-1155 transfer and operator-approval logs. Raw amounts
- * remain base-unit decimal strings.
+ * native/ERC-20 balance, ERC-20 and Permit2 allowance and single ERC-721
+ * approval deltas from before/after state snapshots taken inside one atomic
+ * pinned-height simulation, and decodes standard ERC-721/ERC-1155 transfer
+ * and operator-approval logs. Wrapped ETH's deposits and withdrawals count
+ * as its balance changes. Raw amounts remain base-unit decimal strings.
  */
 export const simulateSliceWalletRootUserOperation = async ({
   fetch: fetchImpl = fetch,
@@ -516,23 +520,44 @@ export const simulateSliceWalletRootUserOperation = async ({
       kind
     })
   }
-  const allApprovals = [...hints.approvals].sort(([left], [right]) =>
-    left.localeCompare(right)
-  )
+  // Token allowances, Permit2's allowances and single collectibles'
+  // approvals share one bound; what doesn't fit is disclosed as unresolved.
+  const byKey = <T>(entries: ReadonlyMap<string, T>) =>
+    [...entries].sort(([left], [right]) => left.localeCompare(right))
+  const allApprovals = byKey(hints.approvals)
+  const allPermit2Approvals = byKey(hints.permit2Approvals)
+  const allNftTokenApprovals = byKey(hints.nftTokenApprovals)
   const approvals = new Map(
     allApprovals.slice(0, maximumAllowanceSnapshotReads)
   )
-  for (const [, approval] of allApprovals.slice(
-    maximumAllowanceSnapshotReads
-  )) {
+  const permit2Approvals = new Map(
+    allPermit2Approvals.slice(0, maximumAllowanceSnapshotReads - approvals.size)
+  )
+  const nftTokenApprovals = new Map(
+    allNftTokenApprovals.slice(
+      0,
+      maximumAllowanceSnapshotReads - approvals.size - permit2Approvals.size
+    )
+  )
+  for (const [, approval] of [
+    ...allApprovals.slice(approvals.size),
+    ...allPermit2Approvals.slice(permit2Approvals.size)
+  ]) {
     markUnresolved(approval.token, "allowance")
   }
+  for (const [, approval] of allNftTokenApprovals.slice(
+    nftTokenApprovals.size
+  )) {
+    markUnresolved(approval.collection, "allowance")
+  }
+  const authorityReads =
+    approvals.size + permit2Approvals.size + nftTokenApprovals.size
   const allTokenAddresses = [...hints.tokens.values()].sort((left, right) =>
     left.toLowerCase().localeCompare(right.toLowerCase())
   )
   const tokenAddresses = allTokenAddresses.slice(
     0,
-    maximumOptionalSnapshotReads - approvals.size
+    maximumOptionalSnapshotReads - authorityReads
   )
   const trackedTokens = new Set(
     tokenAddresses.map((address) => address.toLowerCase())
@@ -546,6 +571,8 @@ export const simulateSliceWalletRootUserOperation = async ({
   const snapshotPlanArgs = {
     account: userOperation.sender,
     approvals,
+    nftTokenApprovals,
+    permit2Approvals,
     tokenAddresses
   } as const
   const replay = await runSimulation({
@@ -587,6 +614,14 @@ export const simulateSliceWalletRootUserOperation = async ({
   for (const [key, approval] of replayHints.approvals) {
     if (!approvals.has(key)) markUnresolved(approval.token, "allowance")
   }
+  for (const [key, approval] of replayHints.permit2Approvals) {
+    if (!permit2Approvals.has(key)) markUnresolved(approval.token, "allowance")
+  }
+  for (const [key, approval] of replayHints.nftTokenApprovals) {
+    if (!nftTokenApprovals.has(key)) {
+      markUnresolved(approval.collection, "allowance")
+    }
+  }
   for (const [key, token] of replayHints.tokens) {
     if (!trackedTokens.has(key)) markUnresolved(token, "balance")
   }
@@ -622,6 +657,57 @@ export const simulateSliceWalletRootUserOperation = async ({
       asset: getSliceWalletSimulationErc20Asset(token, metadata)
     })
   }
+  const permit2AllowanceDeltas = [
+    ...permit2Approvals
+  ].flatMap<SliceWalletAllowanceDelta>(([key, approval]) => {
+    const current = before.permit2Allowances.get(key)
+    const simulated = after.permit2Allowances.get(key)
+    if (current === undefined || simulated === undefined) {
+      markUnresolved(approval.token, "allowance")
+      return []
+    }
+    // A new end is a change too: the same amount for longer, or again once
+    // the old one expired.
+    return current.amount === simulated.amount &&
+      current.expiration === simulated.expiration
+      ? []
+      : [
+          {
+            amount: (simulated.amount - current.amount).toString(),
+            asset: getSliceWalletSimulationErc20Asset(approval.token, metadata),
+            current: current.amount.toString(),
+            permit2: {
+              currentExpiration: current.expiration.toString(),
+              simulatedExpiration: simulated.expiration.toString()
+            },
+            simulated: simulated.amount.toString(),
+            spender: approval.spender
+          }
+        ]
+  })
+  const nftTokenApprovalChanges = [
+    ...nftTokenApprovals
+  ].flatMap<SliceWalletNftTokenApprovalChange>(([key, approval]) => {
+    const simulated = after.nftTokenApprovals.get(key)
+    if (simulated === undefined) {
+      markUnresolved(approval.collection, "allowance")
+      return []
+    }
+    // A token the calls mint has no approval to read before them.
+    const current = before.nftTokenApprovals.get(key) ?? zeroAddress
+    return isAddressEqual(current, simulated)
+      ? []
+      : [
+          {
+            collection: approval.collection,
+            current: isAddressEqual(current, zeroAddress) ? null : current,
+            simulated: isAddressEqual(simulated, zeroAddress)
+              ? null
+              : simulated,
+            tokenId: approval.tokenId.toString()
+          }
+        ]
+  })
   const allowanceDeltas: SliceWalletAllowanceDelta[] = [...approvals]
     .sort(([left], [right]) => left.localeCompare(right))
     .flatMap(([key, approval]) => {
@@ -647,6 +733,7 @@ export const simulateSliceWalletRootUserOperation = async ({
             }
           ]
     })
+    .concat(permit2AllowanceDeltas)
   // actualGasUsed spans the whole operation lifecycle, so the comparison must
   // include the paymaster phases for sponsored operations.
   const declaredGasCeiling =
@@ -681,6 +768,7 @@ export const simulateSliceWalletRootUserOperation = async ({
           .localeCompare(right.collection.toLowerCase()) ||
         left.operator.toLowerCase().localeCompare(right.operator.toLowerCase())
     ),
+    nftTokenApprovals: nftTokenApprovalChanges,
     nftTransfers: replayHints.nftTransfers,
     nftTransfersOmitted: replayHints.nftTransfersOmitted,
     outgoingTransfers: replayHints.outgoingTransfers

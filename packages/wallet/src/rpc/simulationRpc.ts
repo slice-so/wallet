@@ -2,6 +2,7 @@ import {
   type Address,
   decodeFunctionData,
   erc20Abi,
+  erc721Abi,
   type Hex,
   hexToBigInt,
   isAddress,
@@ -19,6 +20,7 @@ import {
 } from "../protocol/kernel"
 import {
   sliceWalletEntryPoint,
+  sliceWalletPermit2Address,
   sliceWalletSimulationCaller,
   sliceWalletSimulationMulticall,
   sliceWalletSimulationStaticCallCode,
@@ -31,7 +33,8 @@ import {
   getSliceWalletSimulationSnapshotGas,
   getSliceWalletSimulationValidatorAddresses,
   isSliceWalletSimulationOperationGasSupported,
-  isSliceWalletSimulationSignature
+  isSliceWalletSimulationSignature,
+  sliceWalletSimulationPermit2Abi
 } from "../simulationExecution"
 import type { SliceWalletRpcValue as JsonRpcValue } from "../types/rpc"
 
@@ -228,8 +231,8 @@ const getExecTransactionAccount = (
 }
 
 // The wallet package's snapshot plan reads at most 2 fixed values plus three
-// reads per tracked token (balance, decimals, symbol) plus one per allowance,
-// bounded by 64 tokens and 32 allowances.
+// reads per tracked token (balance, decimals, symbol) plus one per allowance
+// or collectible approval, bounded by 64 tokens and 32 approvals.
 const maximumSnapshotSubCalls = 240
 
 // Snapshot reads are wrapped for the injected static-call forwarder:
@@ -269,8 +272,25 @@ const isWrappedStaticRead = (call: MulticallCall3, account: Address) => {
     if (decoded.functionName === "symbol") return true
     return false
   } catch {
-    // Non-ERC-20 reads are only the two fixed required reads.
+    // Non-ERC-20 reads are Permit2's allowance, a collectible's approval and
+    // the two fixed required reads.
   }
+  try {
+    const permit2Read = decodeFunctionData({
+      abi: sliceWalletSimulationPermit2Abi,
+      data: read.callData
+    })
+    return (
+      isAddressEqual(permit2Read.args[0], account) &&
+      isAddressEqual(innerTarget, sliceWalletPermit2Address)
+    )
+  } catch {}
+  try {
+    return (
+      decodeFunctionData({ abi: erc721Abi, data: read.callData })
+        .functionName === "getApproved"
+    )
+  } catch {}
   try {
     const multicallRead = decodeFunctionData({
       abi: multicall3Abi,

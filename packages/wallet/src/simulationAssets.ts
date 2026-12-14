@@ -7,13 +7,29 @@ import {
   keccak256,
   stringToHex
 } from "viem"
+import { sliceWalletPermit2Address } from "./protocol/constants"
 import type { SliceWalletNftTransfer } from "./types"
 
 const transferTopic = keccak256(
   stringToHex("Transfer(address,address,uint256)")
 )
+// ERC-20's with three topics; ERC-721's indexes the token ID as a fourth.
 const approvalTopic = keccak256(
   stringToHex("Approval(address,address,uint256)")
+)
+// Wrapped ETH's events for wrapping and unwrapping, which move its balance
+// without a Transfer.
+const depositTopic = keccak256(stringToHex("Deposit(address,uint256)"))
+const withdrawalTopic = keccak256(stringToHex("Withdrawal(address,uint256)"))
+// Permit2's allowance changes: an approval, a signed permit and a lockdown.
+const permit2ApprovalTopic = keccak256(
+  stringToHex("Approval(address,address,address,uint160,uint48)")
+)
+const permit2PermitTopic = keccak256(
+  stringToHex("Permit(address,address,address,uint160,uint48,uint48)")
+)
+const permit2LockdownTopic = keccak256(
+  stringToHex("Lockdown(address,address,address)")
 )
 const approvalForAllTopic = keccak256(
   stringToHex("ApprovalForAll(address,address,bool)")
@@ -25,6 +41,7 @@ const transferBatchTopic = keccak256(
   stringToHex("TransferBatch(address,address,address,uint256[],uint256[])")
 )
 const nativeTransferEmitter = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+const permit2 = sliceWalletPermit2Address.toLowerCase()
 
 /** Display bound so log-heavy transactions cannot flood the confirmation frame. */
 const maximumNftTransfers = 64
@@ -98,8 +115,18 @@ export const collectSliceWalletSimulationAssetChanges = (
     string,
     { approved: boolean; collection: Address; operator: Address }
   >()
+  // One ERC-721 token's approved address, by collection and token ID.
+  const nftTokenApprovals = new Map<
+    string,
+    { collection: Address; tokenId: bigint }
+  >()
   const nftTransfers: SliceWalletNftTransfer[] = []
   let nftTransfersOmitted = 0
+  // Permit2's allowances of the account, by token and spender.
+  const permit2Approvals = new Map<
+    string,
+    { spender: Address; token: Address }
+  >()
   const outgoingTransfers = new Map<
     string,
     { amount: bigint; currency: Address | null; recipient: Address }
@@ -258,6 +285,66 @@ export const collectSliceWalletSimulationAssetChanges = (
       )
       continue
     }
+    if (topic === approvalTopic && log.topics.length === 4) {
+      const owner = topicAddress(log.topics[1] as Hex)
+      const tokenId = word(log.topics[3] as Hex)
+      if (
+        owner === null ||
+        tokenId === null ||
+        owner.toLowerCase() !== normalizedAccount
+      ) {
+        continue
+      }
+      nftTokenApprovals.set(`${log.address.toLowerCase()}:${tokenId}`, {
+        collection: log.address,
+        tokenId
+      })
+      continue
+    }
+    if (
+      (topic === depositTopic || topic === withdrawalTopic) &&
+      log.topics.length === 2
+    ) {
+      if (
+        topicAddress(log.topics[1] as Hex)?.toLowerCase() === normalizedAccount
+      ) {
+        tokens.set(log.address.toLowerCase(), log.address)
+      }
+      continue
+    }
+    if (log.address.toLowerCase() === permit2) {
+      const owner = topicAddress((log.topics[1] ?? "0x") as Hex)
+      let pair: readonly [Address, Address] | null = null
+      if (
+        (topic === permit2ApprovalTopic || topic === permit2PermitTopic) &&
+        log.topics.length === 4
+      ) {
+        const token = topicAddress(log.topics[2] as Hex)
+        const spender = topicAddress(log.topics[3] as Hex)
+        pair = token === null || spender === null ? null : [token, spender]
+      } else if (topic === permit2LockdownTopic && log.topics.length === 2) {
+        try {
+          pair = decodeAbiParameters(
+            [{ type: "address" }, { type: "address" }],
+            log.data
+          )
+        } catch {}
+      }
+      if (
+        owner === null ||
+        pair === null ||
+        owner.toLowerCase() !== normalizedAccount
+      ) {
+        continue
+      }
+      const [token, spender] = pair
+      permit2Approvals.set(`${token.toLowerCase()}:${spender.toLowerCase()}`, {
+        spender: getAddress(spender),
+        token: getAddress(token)
+      })
+      tokens.set(token.toLowerCase(), getAddress(token))
+      continue
+    }
     if (topic !== approvalTopic || log.topics.length !== 3) continue
     const owner = topicAddress(log.topics[1] as Hex)
     const spender = topicAddress(log.topics[2] as Hex)
@@ -277,8 +364,10 @@ export const collectSliceWalletSimulationAssetChanges = (
   return {
     approvals,
     nftApprovals,
+    nftTokenApprovals,
     nftTransfers,
     nftTransfersOmitted,
+    permit2Approvals,
     outgoingTransfers: [...outgoingTransfers.values()].sort((left, right) => {
       const leftCurrency = left.currency?.toLowerCase() ?? "native"
       const rightCurrency = right.currency?.toLowerCase() ?? "native"

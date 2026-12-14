@@ -348,6 +348,128 @@ describe("simulation asset discovery", () => {
     expect(changes.nftTransfersOmitted).toBe(itemCount - 64)
   })
 
+  test("finds Permit2 allowances, single collectible approvals and wrapped ETH of the account", () => {
+    const permit2: Address = "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+    const weth: Address = "0x4200000000000000000000000000000000000006"
+    const otherToken: Address = "0x7000000000000000000000000000000000000007"
+    const permit2Allowance = (
+      signature: string,
+      owner: Address,
+      token: Address
+    ) => ({
+      address: permit2,
+      data: encodeAbiParameters(
+        [{ type: "uint160" }, { type: "uint48" }],
+        [1n, 1]
+      ),
+      topics: [
+        topic(signature),
+        addressTopic(owner),
+        addressTopic(token),
+        addressTopic(operator)
+      ]
+    })
+    const changes = collectSliceWalletSimulationAssetChanges(
+      [
+        permit2Allowance(
+          "Approval(address,address,address,uint160,uint48)",
+          account,
+          erc20
+        ),
+        // A signed permit for another token, and the same allowance again.
+        permit2Allowance(
+          "Permit(address,address,address,uint160,uint48,uint48)",
+          account,
+          otherToken
+        ),
+        permit2Allowance(
+          "Approval(address,address,address,uint160,uint48)",
+          account,
+          erc20
+        ),
+        // Another owner's allowance, and the same event from another contract.
+        permit2Allowance(
+          "Approval(address,address,address,uint160,uint48)",
+          counterparty,
+          erc721
+        ),
+        {
+          ...permit2Allowance(
+            "Approval(address,address,address,uint160,uint48)",
+            account,
+            erc1155
+          ),
+          address: counterparty
+        },
+        {
+          address: permit2,
+          data: encodeAbiParameters(
+            [{ type: "address" }, { type: "address" }],
+            [erc1155, counterparty]
+          ),
+          topics: [
+            topic("Lockdown(address,address,address)"),
+            addressTopic(account)
+          ]
+        },
+        // ERC-721 indexes the token ID; ERC-20's three-topic event stays an
+        // allowance.
+        {
+          address: erc721,
+          data: "0x",
+          topics: [
+            topic("Approval(address,address,uint256)"),
+            addressTopic(account),
+            addressTopic(operator),
+            toHex(42n, { size: 32 })
+          ]
+        },
+        {
+          address: erc721,
+          data: "0x",
+          topics: [
+            topic("Approval(address,address,uint256)"),
+            addressTopic(counterparty),
+            addressTopic(operator),
+            toHex(43n, { size: 32 })
+          ]
+        },
+        {
+          address: weth,
+          data: toHex(5n, { size: 32 }),
+          topics: [topic("Withdrawal(address,uint256)"), addressTopic(account)]
+        },
+        {
+          address: otherToken,
+          data: toHex(5n, { size: 32 }),
+          topics: [
+            topic("Deposit(address,uint256)"),
+            addressTopic(counterparty)
+          ]
+        }
+      ],
+      account
+    )
+
+    expect([...changes.permit2Approvals.values()]).toEqual([
+      { spender: operator, token: erc20 },
+      { spender: operator, token: otherToken },
+      { spender: counterparty, token: erc1155 }
+    ])
+    expect([...changes.nftTokenApprovals.values()]).toEqual([
+      { collection: erc721, tokenId: 42n }
+    ])
+    expect(changes.approvals.size).toBe(0)
+    // Permit2's tokens and the unwrapped WETH are read for balances; other
+    // owners' and other contracts' events add nothing.
+    expect([...changes.tokens.values()]).toEqual([
+      erc20,
+      otherToken,
+      erc1155,
+      weth
+    ])
+  })
+
   test("ignores unrelated batches entirely, including their size", () => {
     const batchIds = Array.from({ length: 5000 }, (_, index) => BigInt(index))
     const changes = collectSliceWalletSimulationAssetChanges(

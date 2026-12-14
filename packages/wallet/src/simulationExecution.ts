@@ -7,6 +7,7 @@ import {
   type Hex,
   isAddressEqual,
   pad,
+  parseAbi,
   size,
   toHex
 } from "viem"
@@ -111,6 +112,11 @@ const snapshotBaseGas = 100_000n
  * needs more fails, and what it reads shows as unresolved.
  */
 const snapshotReadGas = 50_000n
+
+/** Permit2's allowance read, the one function of it a snapshot calls. */
+export const sliceWalletSimulationPermit2Abi = parseAbi([
+  "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)"
+])
 
 /** The gas a snapshot multicall of `readCount` reads runs with. */
 export const getSliceWalletSimulationSnapshotGas = (

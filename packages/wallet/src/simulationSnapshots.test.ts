@@ -4,16 +4,22 @@ import {
   decodeFunctionData,
   encodeFunctionResult,
   erc20Abi,
+  erc721Abi,
+  maxUint160,
   multicall3Abi,
   padHex,
   toHex
 } from "viem"
 import {
   sliceWalletEntryPoint,
+  sliceWalletPermit2Address,
   sliceWalletSimulationMulticall,
   sliceWalletSimulationStaticCallProxy
 } from "./protocol/constants"
-import { getSliceWalletSimulationSnapshotGas } from "./simulationExecution"
+import {
+  getSliceWalletSimulationSnapshotGas,
+  sliceWalletSimulationPermit2Abi
+} from "./simulationExecution"
 import {
   getSliceWalletSimulationErc20Asset,
   getSliceWalletSimulationSnapshotPlan,
@@ -191,6 +197,102 @@ describe("wallet simulation snapshot plan", () => {
       decimals: null,
       symbol: null
     })
+  })
+
+  test("reads Permit2's allowance from Permit2 and a collectible's approval from its collection", () => {
+    const collection = "0x6000000000000000000000000000000000000006"
+    const approved = "0x7000000000000000000000000000000000000007"
+    const authorityPlan = getSliceWalletSimulationSnapshotPlan({
+      account,
+      approvals: new Map(),
+      includeTokenMetadata: false,
+      nftTokenApprovals: new Map([
+        [`${collection}:9`, { collection, tokenId: 9n }]
+      ]),
+      permit2Approvals: new Map([
+        [`${tokenA}:${spender}`, { spender, token: tokenA }]
+      ]),
+      tokenAddresses: [tokenA]
+    })
+    const decoded = decodeFunctionData({
+      abi: multicall3Abi,
+      data: authorityPlan.call.data
+    })
+    if (decoded.functionName !== "aggregate3") {
+      throw new Error("Expected an aggregate3 call.")
+    }
+    // 2 fixed + 1 balance, then Permit2's allowance, then the approval.
+    const [permit2Read, approvalRead] = decoded.args[0].slice(3)
+    if (permit2Read === undefined || approvalRead === undefined) {
+      throw new Error("Missing authority reads.")
+    }
+    expect(decoded.args[0]).toHaveLength(5)
+    expect(permit2Read.callData.slice(0, 66)).toBe(
+      padHex(sliceWalletPermit2Address, { size: 32 }).toLowerCase()
+    )
+    expect(
+      decodeFunctionData({
+        abi: sliceWalletSimulationPermit2Abi,
+        data: `0x${permit2Read.callData.slice(66)}`
+      }).args
+    ).toEqual([account, tokenA, spender])
+    expect(approvalRead.callData.slice(0, 66)).toBe(
+      padHex(collection, { size: 32 })
+    )
+    const approvalCall = decodeFunctionData({
+      abi: erc721Abi,
+      data: `0x${approvalRead.callData.slice(66)}`
+    })
+    expect(approvalCall).toEqual({ args: [9n], functionName: "getApproved" })
+
+    const parsed = authorityPlan.parse(
+      encodeFunctionResult({
+        abi: multicall3Abi,
+        functionName: "aggregate3",
+        result: [
+          ok(
+            encodeFunctionResult({
+              abi: multicall3Abi,
+              functionName: "getEthBalance",
+              result: 1n
+            })
+          ),
+          ok(
+            encodeFunctionResult({
+              abi: erc20Abi,
+              functionName: "balanceOf",
+              result: 0n
+            })
+          ),
+          ok(
+            encodeFunctionResult({
+              abi: erc20Abi,
+              functionName: "balanceOf",
+              result: 3n
+            })
+          ),
+          ok(
+            encodeFunctionResult({
+              abi: sliceWalletSimulationPermit2Abi,
+              functionName: "allowance",
+              result: [maxUint160, 1_900_000_000, 4]
+            })
+          ),
+          ok(
+            encodeFunctionResult({
+              abi: erc721Abi,
+              functionName: "getApproved",
+              result: approved
+            })
+          )
+        ]
+      })
+    )
+    expect(parsed.permit2Allowances.get(`${tokenA}:${spender}`)).toEqual({
+      amount: maxUint160,
+      expiration: 1_900_000_000
+    })
+    expect(parsed.nftTokenApprovals.get(`${collection}:9`)).toBe(approved)
   })
 
   test("fails hard when required wallet-owned reads fail", () => {
