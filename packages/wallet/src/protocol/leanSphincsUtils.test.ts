@@ -2,6 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { bytesToHex, keccak256 } from "viem"
 import { verifySliceWalletLeanSphincs } from "./leanSphincsLoader"
 import { leanSphincs } from "./leanSphincsUtils"
+import { useRealLeanSphincsSigner } from "./test/fastLeanSphincs"
+
+// The real signer's own tests: they run on it, not the fast stand-in.
+await useRealLeanSphincsSigner()
 
 const { privateKey, publicKey } = await leanSphincs.generateKey()
 const signature = await leanSphincs.sign(privateKey, "hello quantum")

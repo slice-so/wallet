@@ -39,7 +39,7 @@ Server and infrastructure consumers should import the narrow subpath they need (
 | `@slicekit/wallet/ceremony-routes` | Shared | Canonical embedded-dialog and broker-required ceremony route sets |
 | `@slicekit/wallet/service-origins` | Shared | `getSliceServiceOrigin` — fixed origins of the Slice services the package calls |
 | `@slicekit/wallet/assets` | Shared | Static asset data (`ethereumLogo`) |
-| `@slicekit/wallet/testing` | Tests only | `createAccountChain`, `checkoutCeremonyFixture`, `createTestOwner`, `testOwnerSigner`, `signTestOwnerApproval`, `testOwnerKey`, and `useTestLeanSphincsSigner` (non-Bun runtimes hand over a leanSPHINCS signer first) |
+| `@slicekit/wallet/testing` | Tests only | `createAccountChain`, `checkoutCeremonyFixture`, `createTestOwner`, `testOwnerSigner`, `signTestOwnerApproval`, `testOwnerKey`, `useTestLeanSphincsSigner` (non-Bun runtimes hand over a leanSPHINCS signer first), and `createFastTestLeanSphincsSigner` (a fast stand-in leanSPHINCS signer whose keys and signatures only it verifies) |
 
 Contract ABIs for Slice's modules, vendored ZeroDev modules, Kernel Staker, and EntryPoint v0.9 are generated from source and exported by `@slicekit/abi/wallet`.
 

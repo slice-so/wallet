@@ -18,7 +18,6 @@ import {
 } from "./recovery"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import { deriveTestAccountAddress } from "./test/kernelAddress"
-import { testOwnerKey } from "./test/testOwnerKey"
 import type {
   SliceKernelInstall,
   SliceWalletFrameSession,
@@ -199,8 +198,8 @@ describe("Kernel v4 protocol primitive vectors", () => {
   it("pins counterfactual addresses across indexes and init configs", async () => {
     const credential = {
       credentialIdHash: `0x${"66".repeat(32)}`,
-      // The owner's key: its passkey's, then its leanSPHINCS key.
-      publicKey: testOwnerKey(`0x04${"55".repeat(64)}`)
+      // The owner's key: its passkey's, then its pinned leanSPHINCS key.
+      publicKey: `0x04${"55".repeat(64)}d6f4d1dc37be89704002ae78c58c6cb0a65f078c12827cbb7ff50141393401fa27e99805`
     } satisfies SliceWalletRegisteredRootCredential
     const recovery = await buildRecoveryPermissionInitConfig({
       recoveryGuardians: createSliceWalletRecoveryGuardians({

@@ -5,6 +5,7 @@ export {
   generateSliceWalletP256KeyPair,
   signSliceWalletP256
 } from "./p256"
+export { createFastTestLeanSphincsSigner } from "./protocol/test/fastLeanSphincsSigner"
 export {
   testOwnerKey,
   useTestLeanSphincsSigner

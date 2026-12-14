@@ -34,7 +34,11 @@ import {
   verifySliceWalletSessionKeyProof,
   verifySliceWalletSessionSignature
 } from "./sessionKey"
+import { useRealLeanSphincsSigner } from "./test/fastLeanSphincs"
 import type { SliceWalletLeanSphincsRunner } from "./types/leanSphincs"
+
+// Its runners sign with the real signer: so do its keys.
+await useRealLeanSphincsSigner()
 
 const key = await generateSliceWalletSessionKey()
 const proposal = {

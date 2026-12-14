@@ -26,11 +26,15 @@ import {
 } from "./protocol/kernel"
 import { decompressKernelErc6492BootstrapCalldata } from "./protocol/kernel/calldataCompression"
 import { deriveTestAccountAddress } from "./protocol/test/kernelAddress"
-import { testOwnerKey } from "./protocol/test/testOwnerKey"
 import {
   createSliceWalletRegisteredKernelAccount,
   createSliceWalletRootValidator
 } from "./rootValidator"
+
+// Pinned real leanSPHINCS public key for the default test-owner seed, matching
+// the counterfactual address vectors below.
+const pinnedLeanSphincsPublicKey =
+  "d6f4d1dc37be89704002ae78c58c6cb0a65f078c12827cbb7ff50141393401fa27e99805"
 
 const parameters = {
   chainId: 8453,
@@ -38,9 +42,8 @@ const parameters = {
     credentialIdHash:
       "0x0102030400000000000000000000000000000000000000000000000000000000",
     // The owner's key: its passkey's, then its leanSPHINCS key.
-    publicKey: testOwnerKey(
-      "0x04000000000000000000000000000000000000000000000000000000000000007b00000000000000000000000000000000000000000000000000000000000001c8"
-    )
+    publicKey:
+      `0x04000000000000000000000000000000000000000000000000000000000000007b00000000000000000000000000000000000000000000000000000000000001c8${pinnedLeanSphincsPublicKey}` as const
   } as const,
   recoveryGuardians: createSliceWalletRecoveryGuardians({
     keys: [

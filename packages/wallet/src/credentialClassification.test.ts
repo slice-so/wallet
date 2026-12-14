@@ -279,28 +279,31 @@ describe("passkey classification follows the owners a chain holds", () => {
     const chain = (answer: "each view" | "the batch" | "none") =>
       createPublicClient({
         chain: base,
-        transport: custom({
-          request: async ({ method, params }) => {
-            if (method === "eth_chainId") return `0x${base.id.toString(16)}`
-            if (method !== "eth_call" || answer === "none")
-              throw new Error("RPC unavailable")
-            // The node answers the Multicall3 call itself with nothing,
-            // which tells nothing of the accounts.
-            if (answer === "the batch") return "0x"
-            const [{ data }] = params as [{ data: Hex }]
-            const { args } = decodeFunctionData({ abi: multicall3Abi, data })
-            const [calls] = args as readonly [readonly { callData: Hex }[]]
-            // Nothing holds code there: every view answers nothing.
-            return encodeFunctionResult({
-              abi: multicall3Abi,
-              functionName: "aggregate3",
-              result: calls.map(() => ({
-                returnData: "0x" as const,
-                success: true
-              }))
-            })
-          }
-        })
+        transport: custom(
+          {
+            request: async ({ method, params }) => {
+              if (method === "eth_chainId") return `0x${base.id.toString(16)}`
+              if (method !== "eth_call" || answer === "none")
+                throw new Error("RPC unavailable")
+              // The node answers the Multicall3 call itself with nothing,
+              // which tells nothing of the accounts.
+              if (answer === "the batch") return "0x"
+              const [{ data }] = params as [{ data: Hex }]
+              const { args } = decodeFunctionData({ abi: multicall3Abi, data })
+              const [calls] = args as readonly [readonly { callData: Hex }[]]
+              // Nothing holds code there: every view answers nothing.
+              return encodeFunctionResult({
+                abi: multicall3Abi,
+                functionName: "aggregate3",
+                result: calls.map(() => ({
+                  returnData: "0x" as const,
+                  success: true
+                }))
+              })
+            }
+          },
+          { retryCount: 0 }
+        )
       })
     for (const [answer, statuses] of [
       ["each view", ["active", "inactive"]],
