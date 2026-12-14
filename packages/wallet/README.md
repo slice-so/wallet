@@ -8,22 +8,22 @@ Low-level TypeScript runtime for Slice Wallet: Kernel v4 smart accounts owned by
 ## Installation
 
 ```bash
-npm install @slicekit/wallet
+npm install @slicekit/wallet viem
 ```
 
 ## Quick start
 
 ```ts
+import { createSliceWalletProvider } from "@slicekit/wallet/provider"
 import type { Address } from "viem"
 import { createWalletClient, custom } from "viem"
 import { base } from "viem/chains"
-import { createSliceWalletProvider } from "@slicekit/wallet/provider"
 
 const provider = createSliceWalletProvider({ chainIds: [base.id] })
 const [account] = (await provider.request({
   method: "eth_requestAccounts"
 })) as [Address]
-const client = createWalletClient({
+const _client = createWalletClient({
   account,
   chain: base,
   transport: custom(provider)
