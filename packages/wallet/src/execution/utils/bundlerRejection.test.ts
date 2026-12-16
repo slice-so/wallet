@@ -7,6 +7,7 @@ import {
 import {
   getSliceBundlerAdmissionRejectionReason,
   getSliceBundlerRetryReason,
+  isPaymasterAdmissionError,
   isSliceBundlerAdmissionRejection,
   isSliceBundlerNonceUsedRejection
 } from "./bundlerRejection"
@@ -121,4 +122,55 @@ describe("Slice bundler rejection classification", () => {
     ).toBe(false)
     expect(isSliceBundlerNonceUsedRejection(new Error(nonceUsed))).toBe(false)
   })
+})
+
+it("attributes only paymaster admissions to the paymaster", () => {
+  for (const [code, message] of [
+    [-32500, "AA30 paymaster not deployed"],
+    [-32500, "validation reverted: AA31 paymaster deposit too low"],
+    [-32503, "AA32 paymaster expired or not due"],
+    [-32501, "rejected"],
+    [-32500, "AA33 reverted"],
+    [-32507, "AA34 signature error"],
+    [-32507, "Invalid paymaster signature"],
+    [-32507, "Invalid UserOp paymasterData"],
+    [
+      -32504,
+      "Paymaster 0x1111111111111111111111111111111111111111 throttled or banned"
+    ],
+    [
+      -32000,
+      "precheck failed: paymaster deposit is 12 but must be at least 42 to pay for this operation"
+    ]
+  ] as const)
+    expect(isPaymasterAdmissionError(rpcError(code, undefined, message))).toBe(
+      true
+    )
+  for (const [code, message] of [
+    [-32500, "AA23 reverted: AA31 paymaster deposit too low"],
+    [-32507, "Invalid UserOp signature or paymaster signature"],
+    [-32500, "AA24 signature error"],
+    [-32500, "AA13 initCode failed"],
+    [-32500, "AA25 invalid account nonce"],
+    [-32504, "precheck failed: reservoir search timed out"],
+    [
+      -32504,
+      "Factory 0x1111111111111111111111111111111111111111 throttled or banned"
+    ],
+    [-32602, "maxFeePerGas must be at least 42"],
+    [-32603, "AA31 paymaster deposit too low"]
+  ] as const)
+    expect(isPaymasterAdmissionError(rpcError(code, undefined, message))).toBe(
+      false
+    )
+  expect(
+    isPaymasterAdmissionError(
+      new RpcRequestError({
+        body: {},
+        url: "https://bundler.example",
+        error: { code: -32508, message: "AA31 paymaster deposit too low" },
+        status: 503
+      })
+    )
+  ).toBe(false)
 })

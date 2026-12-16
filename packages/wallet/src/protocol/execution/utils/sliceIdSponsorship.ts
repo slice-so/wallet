@@ -1,3 +1,6 @@
+import type { Address } from "viem"
+import { isPaymasterAdmissionError } from "./paymasterRejection"
+
 const sameUrl = (candidate: string, target: string) => {
   try {
     return new URL(candidate).href === target
@@ -39,15 +42,48 @@ const maximumPauseMs = 60 * 60_000
 /** Until when each Slice ID paymaster said it sponsors nothing on its chain. */
 const pausedUntil = new Map<string, number>()
 
+type Scope = { account: Address; chainId: number }
+const refusalKey = (url: string, scope: Scope) =>
+  JSON.stringify([
+    new URL(url).href,
+    scope.chainId,
+    scope.account.toLowerCase()
+  ])
+
+// A bundler refuses one sender's operation. Workers share this map across requests.
+const refusedUntil = new Map<string, number>()
+export const notePaymasterRejection = <Failure>(
+  error: Failure,
+  url: string,
+  scope: Scope,
+  now = Date.now()
+) => {
+  if (!isPaymasterAdmissionError(error)) return false
+  const key = refusalKey(url, scope)
+  refusedUntil.delete(key)
+  const oldest = refusedUntil.keys().next()
+  if (refusedUntil.size >= 1024 && !oldest.done)
+    refusedUntil.delete(oldest.value)
+  refusedUntil.set(key, now + 60_000)
+  return true
+}
+
 /**
- * Whether Slice ID's paymaster at `paymasterUrl` said it sponsors no
- * operation on its chain for now. The wallet then sends unsponsored without
- * asking it, until the time it named.
+ * Checks a paymaster's own pause and, with a scope, that sender's refusals.
  */
 export const isSliceIdSponsorshipPaused = (
   paymasterUrl: string,
-  now = Date.now()
+  now = Date.now(),
+  scope?: Scope
 ) => {
+  if (scope) {
+    const key = refusalKey(paymasterUrl, scope)
+    const until = refusedUntil.get(key)
+    if (until !== undefined) {
+      if (until > now) return true
+      refusedUntil.delete(key)
+    }
+  }
   const key = new URL(paymasterUrl).href
   const until = pausedUntil.get(key)
   if (until === undefined) return false
@@ -85,9 +121,8 @@ export const keepSliceIdSponsorshipPause = (
 }
 
 /**
- * Slice ID's paymaster refused an operation a page showed as sponsored
- * before preparing it: nothing was signed or sent. The page shows the fee
- * the account pays, and asks again before it sends unsponsored.
+ * An operation shown as sponsored was refused before admission.
+ * The page shows the account’s fee and asks again before sending.
  */
 export class SliceIdSponsorshipRefusedError extends Error {
   constructor(options?: ErrorOptions) {
@@ -97,29 +132,20 @@ export class SliceIdSponsorshipRefusedError extends Error {
 }
 
 /**
- * Runs `run` with Slice ID's paymaster at `paymasterUrl`, and again without
- * one where that paymaster sponsors nothing (an operation its policy
- * refuses, a provider's limit for the account reached, or no provider serving the
- * chain yet): the account then pays its own gas. A paymaster answers while
- * the operation is prepared, before it is signed, so `run` prepares from
- * scratch and may sign and send. While a pause the paymaster named lasts,
- * `run` goes unsponsored at once. Without a paymaster URL, `run` goes
- * unsponsored. Slice ID's paymaster is meant here, and an app's own only for
- * a grant whose account pays the fees its app doesn't: otherwise an app's
- * paymaster is never dropped.
- *
- * A page that showed the operation as sponsored before preparing it passes
- * `unsponsored: "review"`: a refusal, or a pause that lasts, then throws
- * `SliceIdSponsorshipRefusedError` instead of running unsponsored, so the
- * person sees the fee before any passkey prompt for it.
+ * A paymaster refusal happens before signing. Only a preparation callback
+ * may also run again on a bundler refusal. A flow that already showed a
+ * sponsored operation stops for review instead, even after signing.
  */
 export const withSliceIdSponsorship = async <Result>(
   paymasterUrl: string | undefined,
   run: (paymasterUrl: string | undefined) => Promise<Result>,
-  { unsponsored = "send" }: { unsponsored?: "review" | "send" } = {}
+  {
+    unsponsored = "send",
+    preparation
+  }: { unsponsored?: "review" | "send"; preparation?: Scope } = {}
 ): Promise<Result> => {
   if (paymasterUrl === undefined) return run(undefined)
-  if (isSliceIdSponsorshipPaused(paymasterUrl)) {
+  if (isSliceIdSponsorshipPaused(paymasterUrl, Date.now(), preparation)) {
     // A page that showed the operation as sponsored shows the fee first.
     if (unsponsored === "review") throw new SliceIdSponsorshipRefusedError()
     return run(undefined)
@@ -127,8 +153,12 @@ export const withSliceIdSponsorship = async <Result>(
   try {
     return await run(paymasterUrl)
   } catch (error) {
-    if (!isSliceWalletPaymasterFailure(error, paymasterUrl)) throw error
-    keepSliceIdSponsorshipPause(error, paymasterUrl)
+    if (isSliceWalletPaymasterFailure(error, paymasterUrl))
+      keepSliceIdSponsorshipPause(error, paymasterUrl)
+    else if (preparation) {
+      if (!notePaymasterRejection(error, paymasterUrl, preparation)) throw error
+    } else if (unsponsored !== "review" || !isPaymasterAdmissionError(error))
+      throw error
     if (unsponsored === "review")
       throw new SliceIdSponsorshipRefusedError({ cause: error })
     return run(undefined)

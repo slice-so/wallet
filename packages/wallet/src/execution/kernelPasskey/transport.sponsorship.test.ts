@@ -302,6 +302,67 @@ describe("Slice account sponsorship", () => {
     })
   })
 
+  it("reports a refused signed payment as not broadcast and prepares the next one without sponsorship", async () => {
+    const sender = "0x0000000000000000000000000000000000000009"
+    const signUserOperation = mock(async () => "0x1234" as Hex)
+    const prepareUserOperation = mock(
+      async (input: {
+        paymaster?: SliceKernelPasskeyPaymasterClient
+      }): Promise<UserOperation<"0.9">> => ({
+        callData: "0x1234",
+        callGasLimit: 1n,
+        maxFeePerGas: 2n,
+        maxPriorityFeePerGas: 1n,
+        nonce: 17n,
+        preVerificationGas: 1n,
+        sender,
+        signature: "0x",
+        verificationGasLimit: 1n,
+        ...(input.paymaster ? { paymaster: accountAddress } : {})
+      })
+    )
+    const sendPreparedUserOperation = mock(
+      async (operation: UserOperation<"0.9">) => {
+        if (operation.paymaster)
+          throw new RpcRequestError({
+            body: {},
+            error: { code: -32508, message: "Paymaster balance too low" },
+            url: "https://bundler.example"
+          })
+        return userOperationHash
+      }
+    )
+    const transport = createSliceKernelPasskeyTransport({
+      account: {
+        address: sender,
+        signUserOperation
+      } as never as SliceWalletKernelAccount,
+      bundlerUrl: "https://bundler.example",
+      client,
+      createBundlerClient: () => ({
+        prepareUserOperation,
+        sendPreparedUserOperation,
+        sendUserOperation: async () => userOperationHash,
+        waitForUserOperationReceipt: receipt
+      }),
+      createPaymasterClient: () => paymaster
+    })
+    const payment = {
+      ...request(sliceIdPaymasterUrl),
+      account: sender as Address
+    }
+    await expect(transport.submitCalls(payment)).rejects.toMatchObject({
+      wasBroadcast: false,
+      fallbackReason: "bundler-rejected"
+    })
+    expect(signUserOperation).toHaveBeenCalledTimes(1)
+    expect(sendPreparedUserOperation).toHaveBeenCalledTimes(1)
+    expect(await transport.submitCalls(payment)).toEqual({
+      executionId: userOperationHash
+    })
+    expect(prepareUserOperation.mock.calls[1]?.[0].paymaster).toBeUndefined()
+  })
+
   it("prepares again without Slice ID's paymaster before signing", async () => {
     const signUserOperation = mock(async () => "0x1234" as Hex)
     const prepareUserOperation = mock(

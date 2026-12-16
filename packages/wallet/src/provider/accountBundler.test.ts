@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test"
+import { describe, expect, it, mock } from "bun:test"
 import { createPublicClient, custom, type Hex, http, zeroAddress } from "viem"
 import {
   entryPoint09Abi,
   entryPoint09Address,
+  formatUserOperationRequest,
   toSmartAccount
 } from "viem/account-abstraction"
 import { base } from "viem/chains"
@@ -113,9 +114,11 @@ describe("account bundler sponsorship", () => {
   const operationHash = `0x${"11".repeat(32)}` as Hex
   const setup = async ({
     bundlerError,
+    refuseAt,
     paused = false,
     sliceIdPaymaster: paymasterUrl = sliceIdPaymaster
   }: {
+    refuseAt?: "estimate" | "send" | "lost"
     bundlerError?: { code: number; message: string }
     paused?: boolean
     sliceIdPaymaster?: string
@@ -130,8 +133,23 @@ describe("account bundler sponsorship", () => {
           method: string
           params: Record<string, unknown>[]
         }
-        if (request.url === paymasterUrl || request.url === appPaymaster) {
+        if (
+          request.url === paymasterUrl ||
+          request.url === appPaymaster ||
+          request.url === `${appPaymaster}?estimate`
+        ) {
           paymasterCalls.push(request.url)
+          if (refuseAt)
+            return Response.json({
+              id: body.id,
+              jsonrpc: "2.0",
+              result: {
+                paymaster: "0x0000000000000000000000000000000000000001",
+                paymasterData: "0x1234",
+                paymasterVerificationGasLimit: "0x1",
+                paymasterPostOpGasLimit: "0x1"
+              }
+            })
           return Response.json(
             {
               error: {
@@ -149,9 +167,40 @@ describe("account bundler sponsorship", () => {
               : { status: 403 }
           )
         }
+        if (body.method === "eth_estimateUserOperationGas")
+          return Response.json({
+            id: body.id,
+            jsonrpc: "2.0",
+            ...(body.params[0]?.paymaster
+              ? {
+                  error: {
+                    code: -32500,
+                    message:
+                      "UserOperation reverted during simulation with reason: AA31 paymaster deposit too low"
+                  }
+                }
+              : bundlerError
+                ? { error: bundlerError }
+                : {
+                    result: {
+                      callGasLimit: "0x1",
+                      preVerificationGas: "0x1",
+                      verificationGasLimit: "0x1"
+                    }
+                  })
+          })
         if (body.method !== "eth_sendUserOperation")
           throw new Error(`Unexpected bundler RPC: ${body.method}`)
         sent.push(body.params[0] ?? {})
+        if (body.params[0]?.paymaster && refuseAt)
+          return Response.json({
+            id: body.id,
+            jsonrpc: "2.0",
+            error: {
+              code: refuseAt === "lost" ? -32603 : -32508,
+              message: "AA31 paymaster deposit too low"
+            }
+          })
         return Response.json({
           id: body.id,
           jsonrpc: "2.0",
@@ -171,6 +220,7 @@ describe("account bundler sponsorship", () => {
         }
       })
     })
+    const sign = mock(async () => "0x1234" as Hex)
     const account = await toSmartAccount({
       client: publicClient,
       encodeCalls: async () => "0x",
@@ -185,7 +235,7 @@ describe("account bundler sponsorship", () => {
       getStubSignature: async () => "0x",
       signMessage: async () => "0x",
       signTypedData: async () => "0x",
-      signUserOperation: async () => "0x1234"
+      signUserOperation: sign
     })
     const bundlerFor = (
       paymasterService?: Parameters<
@@ -203,7 +253,7 @@ describe("account bundler sponsorship", () => {
         ...(paymasterService === undefined ? {} : { paymasterService }),
         transportForUrl: (url) => http(url, { fetchFn })
       })
-    return { bundlerFor, paymasterCalls, sent }
+    return { bundlerFor, paymasterCalls, sent, sign }
   }
   const gas = {
     callGasLimit: 1n,
@@ -212,6 +262,98 @@ describe("account bundler sponsorship", () => {
     preVerificationGas: 1n,
     verificationGasLimit: 1n
   }
+
+  const calls = [{ to: zeroAddress, value: 0n }]
+  it("estimates again at the pinned nonce before one signature", async () => {
+    const { bundlerFor, sent, sign } = await setup({
+      refuseAt: "estimate",
+      sliceIdPaymaster: `${sliceIdPaymaster}?estimate`
+    })
+    await bundlerFor().sendUserOperation({
+      calls,
+      nonce: 17n,
+      maxFeePerGas: 2n,
+      maxPriorityFeePerGas: 1n
+    })
+    expect(sign).toHaveBeenCalledTimes(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.nonce).toBe("0x11")
+    expect(sent[0]?.paymaster).toBeUndefined()
+  })
+  it("reports the account's shortfall after a refused sponsored estimate", async () => {
+    const { bundlerFor, sign } = await setup({
+      refuseAt: "estimate",
+      sliceIdPaymaster: `${sliceIdPaymaster}?empty`,
+      bundlerError: { code: -32500, message: "AA21 didn't pay prefund" }
+    })
+    await expect(
+      bundlerFor().sendUserOperation({
+        calls,
+        maxFeePerGas: 2n,
+        maxPriorityFeePerGas: 1n
+      })
+    ).rejects.toThrow("needs more ETH on Base")
+    expect(sign).not.toHaveBeenCalled()
+  })
+  for (const refuseAt of ["send", "lost"] as const)
+    it(
+      "signs once and skips sponsorship only after a definite refusal: " +
+        refuseAt,
+      async () => {
+        const { bundlerFor, sent, sign } = await setup({
+          refuseAt,
+          sliceIdPaymaster: `${sliceIdPaymaster}?${refuseAt}`
+        })
+        await expect(
+          bundlerFor().sendUserOperation({ calls, ...gas })
+        ).rejects.toThrow()
+        expect(sent).toHaveLength(1)
+        expect(sign).toHaveBeenCalledTimes(1)
+        const next = await bundlerFor().prepareUserOperation({ calls, ...gas })
+        expect(next.paymaster !== undefined).toBe(refuseAt === "lost")
+      }
+    )
+  it("remembers a refusal through the separate signed RPC without resubmitting", async () => {
+    const { bundlerFor, sent } = await setup({
+      refuseAt: "send",
+      sliceIdPaymaster: `${sliceIdPaymaster}?raw`
+    })
+    const bundler = bundlerFor()
+    const prepared = await bundler.prepareUserOperation({ calls, ...gas })
+    const signature = await bundler.account.signUserOperation(prepared)
+    await expect(
+      bundler.request({
+        method: "eth_sendUserOperation",
+        params: [
+          formatUserOperationRequest({ ...prepared, signature }),
+          entryPoint09Address
+        ]
+      })
+    ).rejects.toThrow("Slice ID doesn't cover this network fee now.")
+    expect(sent).toHaveLength(1)
+    expect(
+      (await bundlerFor().prepareUserOperation({ calls, ...gas })).paymaster
+    ).toBeUndefined()
+  })
+
+  it("keeps the app's paymaster on an estimate refusal unless the grant pays", async () => {
+    const { bundlerFor, sign } = await setup({ refuseAt: "estimate" })
+    const input = { calls, maxFeePerGas: 2n, maxPriorityFeePerGas: 1n }
+    await expect(
+      bundlerFor({ url: `${appPaymaster}?estimate` }).prepareUserOperation(
+        input
+      )
+    ).rejects.toThrow()
+    expect(
+      (
+        await bundlerFor(
+          { url: `${appPaymaster}?estimate` },
+          true
+        ).prepareUserOperation(input)
+      ).paymaster
+    ).toBeUndefined()
+    expect(sign).not.toHaveBeenCalled()
+  })
 
   it("sends unsponsored where Slice ID's paymaster sponsors nothing", async () => {
     const { bundlerFor, paymasterCalls, sent } = await setup()

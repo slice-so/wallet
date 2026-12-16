@@ -49,6 +49,7 @@ export * from "./protocol/accountTarget"
 export * from "./protocol/accountTargetMarkers"
 export {
   isSliceIdSponsorshipPaused,
+  notePaymasterRejection,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "./protocol/execution/utils/sliceIdSponsorship"

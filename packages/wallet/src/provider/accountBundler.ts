@@ -2,6 +2,8 @@ import {
   type BundlerRpcSchema,
   type Chain,
   type Client,
+  type EIP1193Parameters,
+  type EIP1193RequestOptions,
   type Hash,
   http,
   type JsonRpcAccount,
@@ -13,13 +15,21 @@ import {
   type BundlerClient,
   createBundlerClient,
   type SmartAccount,
+  sendUserOperation,
   type UserOperation
 } from "viem/account-abstraction"
 import { createDefaultSliceKernelPasskeyPaymasterClient } from "../execution/kernelPasskey/clients"
-import { getSliceBundlerAdmissionRejectionReason } from "../execution/utils/bundlerRejection"
+import {
+  getSliceBundlerAdmissionRejectionReason,
+  isPaymasterAdmissionError
+} from "../execution/utils/bundlerRejection"
 import { withSliceWalletSessionKeyGas } from "../execution/utils/sessionKeyGas"
 import { normalizeSliceWalletUserOperation } from "../protocol/execution/utils/normalizeUserOperation"
-import { withSliceIdSponsorship } from "../protocol/execution/utils/sliceIdSponsorship"
+import {
+  notePaymasterRejection,
+  SliceIdSponsorshipRefusedError,
+  withSliceIdSponsorship
+} from "../protocol/execution/utils/sliceIdSponsorship"
 import { createSliceWalletUserOperationFees } from "../protocol/execution/utils/userOperationFees"
 import { SliceWalletPrefundError } from "../protocol/prefundError"
 import type { SliceWalletRequestPaymasterService } from "../types/bundler"
@@ -117,38 +127,67 @@ export const createSliceWalletAccountBundler = ({
           transport: withSliceWalletSessionKeyGas(transportForUrl(bundlerUrl)),
           userOperation
         })
-  // Slice ID sponsors what it can and the account pays the rest
-  // (`withSliceIdSponsorship`); an app's own paymaster is used as named,
-  // unless the account pays what it doesn't.
-  const sponsoredWherePossible = <Result>(
-    run: (client: SliceWalletBundlerClient) => Promise<Result>
-  ) =>
-    paymasterService?.url !== undefined && !accountPaysFees
-      ? run(bundler)
-      : withSliceIdSponsorship(paymasterUrl, async (url) => {
-          if (url !== undefined) return run(bundler)
-          try {
-            return await run(unsponsored)
-          } catch (error) {
-            if (getSliceBundlerAdmissionRejectionReason(error) !== "unfunded")
-              throw error
-            throw new SliceWalletPrefundError(chain, { cause: error })
-          }
-        })
-  return bundler.extend(() => ({
-    prepareUserOperation: async (
-      parameters: Parameters<
-        SliceWalletBundlerClient["prepareUserOperation"]
-      >[0]
+  const mayDrop = paymasterService?.url === undefined || accountPaysFees
+  const scope = (address: SmartAccount["address"]) => ({
+    account: address,
+    chainId: chain.id
+  })
+  const rethrow = (error: Error): never => {
+    if (sliceIdPaymasterUrl !== undefined && isPaymasterAdmissionError(error))
+      throw new SliceIdSponsorshipRefusedError({ cause: error })
+    if (getSliceBundlerAdmissionRejectionReason(error) === "unfunded")
+      throw new SliceWalletPrefundError(chain, { cause: error })
+    throw error
+  }
+  // Both separately signed operations and viem's combined action submit here.
+  // A signed refusal changes only the next preparation.
+  const request = (async (
+    args: EIP1193Parameters<BundlerRpcSchema>,
+    options?: EIP1193RequestOptions
+  ) => {
+    if (args.method !== "eth_sendUserOperation" || !mayDrop)
+      return bundler.request(args, options)
+    try {
+      return await bundler.request(args, { ...options, retryCount: 0 })
+    } catch (error) {
+      const [operation] = args.params
+      if (operation.paymaster !== undefined && paymasterUrl !== undefined)
+        notePaymasterRejection(error, paymasterUrl, scope(operation.sender))
+      throw error
+    }
+  }) as typeof bundler.request
+  const prepareUserOperation = async (
+    parameters: Parameters<SliceWalletBundlerClient["prepareUserOperation"]>[0]
+  ) => {
+    const prepare = (target: SliceWalletBundlerClient) =>
+      target.prepareUserOperation(parameters)
+    const operation = mayDrop
+      ? await withSliceIdSponsorship(
+          paymasterUrl,
+          (url) =>
+            url === undefined
+              ? prepare(unsponsored).catch(rethrow)
+              : prepare(bundler),
+          { preparation: scope(parameters.account?.address ?? account.address) }
+        )
+      : await prepare(bundler)
+    return normalizeSliceWalletUserOperation(operation as UserOperation<"0.9">)
+  }
+  const prepared = bundler.extend(() => ({ prepareUserOperation }))
+  // viem decodes RPC failures before they become wallet errors.
+  const clientWithFallback = { ...prepared, request }
+  return {
+    ...prepared.extend(() => ({
+      sendUserOperation: (
+        parameters: Parameters<SliceWalletBundlerClient["sendUserOperation"]>[0]
+      ) => sendUserOperation(clientWithFallback, parameters).catch(rethrow)
+    })),
+    request: ((
+      args: EIP1193Parameters<BundlerRpcSchema>,
+      options?: EIP1193RequestOptions
     ) =>
-      normalizeSliceWalletUserOperation(
-        (await sponsoredWherePossible((target) =>
-          target.prepareUserOperation(parameters)
-        )) as UserOperation<"0.9">
-      ),
-    sendUserOperation: (
-      parameters: Parameters<SliceWalletBundlerClient["sendUserOperation"]>[0]
-    ) =>
-      sponsoredWherePossible((target) => target.sendUserOperation(parameters))
-  }))
+      args.method === "eth_sendUserOperation" && mayDrop
+        ? request(args, options).catch(rethrow)
+        : request(args, options)) as typeof bundler.request
+  }
 }

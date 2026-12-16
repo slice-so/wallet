@@ -78,7 +78,11 @@ export const parseSliceWalletCheckoutRequest = (
     throw new Error("Checkout request is invalid.")
   if (input.surface !== undefined && input.surface !== "checkout_frame")
     throw new Error("Checkout surface is invalid.")
-  if (input.sponsorship !== undefined && input.sponsorship !== "host")
+  if (
+    input.sponsorship !== undefined &&
+    input.sponsorship !== "host" &&
+    input.sponsorship !== "account"
+  )
     throw new Error("Checkout sponsorship is invalid.")
   const account = addressValue(input.account, "Checkout account")
   const chainId = integerValue(input.chainId, "Checkout chain")

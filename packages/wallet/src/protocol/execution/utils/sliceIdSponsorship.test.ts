@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { RpcRequestError } from "viem"
 import {
   isSliceIdSponsorshipPaused,
+  notePaymasterRejection,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "./sliceIdSponsorship"
@@ -102,4 +103,42 @@ describe("withSliceIdSponsorship", () => {
     expect(await withSliceIdSponsorship(undefined, run)).toBe("sent")
     expect(run.mock.calls).toEqual([[undefined]])
   })
+})
+
+it("limits a bundler refusal to the sender, chain and paymaster for one minute", async () => {
+  const url = "https://paymaster.example/isolated"
+  const scope = {
+    account: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    chainId: 8453
+  } as const
+  const error = new RpcRequestError({
+    body: {},
+    url: "https://bundler.example",
+    error: { code: -32508, message: "Paymaster balance too low" }
+  })
+  expect(notePaymasterRejection(error, url, scope, 100)).toBe(true)
+  expect(
+    isSliceIdSponsorshipPaused(url, 101, {
+      ...scope,
+      account: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    })
+  ).toBe(true)
+  expect(
+    isSliceIdSponsorshipPaused(url, 101, {
+      ...scope,
+      account: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    })
+  ).toBe(false)
+  expect(isSliceIdSponsorshipPaused(url, 101, { ...scope, chainId: 1 })).toBe(
+    false
+  )
+  expect(isSliceIdSponsorshipPaused(`${url}2`, 101, scope)).toBe(false)
+  expect(isSliceIdSponsorshipPaused(url, 60100, scope)).toBe(false)
+  const run = mock(async () => {
+    throw error
+  })
+  await expect(
+    withSliceIdSponsorship(url, run, { unsponsored: "review" })
+  ).rejects.toBeInstanceOf(SliceIdSponsorshipRefusedError)
+  expect(run).toHaveBeenCalledTimes(1)
 })

@@ -33,8 +33,9 @@ export type SliceWalletCheckoutRequest = {
   /**
    * The site asks Slice ID's paymaster for this payment's paymaster data
    * through its own session (`slice-wallet:paymaster-request`).
+   * "account" requests fee review after a bundler refusal.
    */
-  sponsorship?: "host"
+  sponsorship?: "host" | "account"
   surface?: "checkout_frame"
   type: "slice-wallet:checkout-request"
   version: 1

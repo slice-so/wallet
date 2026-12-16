@@ -1,3 +1,5 @@
+import { getSliceWalletPaymasterUrl } from "../protocol/chains"
+import { isSliceIdSponsorshipPaused } from "../protocol/execution/utils/sliceIdSponsorship"
 import type {
   CreateSliceWalletCheckoutSignerParameters,
   SliceWalletCheckoutPrepared,
@@ -52,6 +54,11 @@ export const signSliceWalletCheckout = async ({
     // hidden until Slice ID reveals it: a trusted checkout it approves without
     // review then shows nothing behind the passkey prompt.
     const checkoutFrame = mode === "iframe" && inlineMount !== undefined
+    // The host submits after the signing frame closes. Carry its pause into the next review.
+    const url = getSliceWalletPaymasterUrl(chainId)
+    const accountPays =
+      url !== undefined &&
+      isSliceIdSponsorshipPaused(url, Date.now(), { account, chainId })
     const request = parseSliceWalletCheckoutRequest({
       account,
       calls: calls.map((call) => ({
@@ -64,7 +71,11 @@ export const signSliceWalletCheckout = async ({
       ...(offer == null ? {} : { instantCheckout: offer }),
       nonce,
       ...(replaces === undefined ? {} : { replaces }),
-      ...(fetchSponsorshipRequest === undefined ? {} : { sponsorship: "host" }),
+      ...(accountPays
+        ? { sponsorship: "account" }
+        : fetchSponsorshipRequest === undefined
+          ? {}
+          : { sponsorship: "host" }),
       ...(checkoutFrame ? { surface: "checkout_frame" } : {}),
       type: "slice-wallet:checkout-request",
       version: 1

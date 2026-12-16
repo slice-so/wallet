@@ -22,7 +22,8 @@ import {
 import {
   isSliceIdSponsorshipPaused,
   isSliceWalletPaymasterFailure,
-  keepSliceIdSponsorshipPause
+  keepSliceIdSponsorshipPause,
+  notePaymasterRejection
 } from "../../protocol/execution/utils/sliceIdSponsorship"
 import type {
   CreateSliceKernelPasskeyTransportParameters,
@@ -257,19 +258,17 @@ export const createSliceKernelPasskeyTransport = ({
       receiptCandidatesByHash.set(candidate.hash, candidates)
   }
 
-  const prepareAndSign = async (
+  const prepare = async (
     parameters: SliceKernelPasskeyPrepareUserOperationParameters
   ) => {
     if (!bundlerClient.prepareUserOperation) {
       throw new Error("Bundler client cannot prepare user operations.")
     }
-    const operation = {
+    return {
       ...normalizeSliceWalletUserOperation(
         await bundlerClient.prepareUserOperation(parameters)
       )
     }
-    operation.signature = await account.signUserOperation(operation)
-    return operation
   }
 
   return {
@@ -296,10 +295,11 @@ export const createSliceKernelPasskeyTransport = ({
       const requestedPaymasterUrl = request.paymasterUrl ?? sliceIdPaymasterUrl
       // While Slice ID's paymaster says it sponsors nothing on this chain,
       // the operation goes unsponsored at once.
+      const scope = { account: account.address, chainId: chain.id }
       const sliceIdSponsorshipPaused =
         requestedPaymasterUrl !== undefined &&
         requestedPaymasterUrl === sliceIdPaymasterUrl &&
-        isSliceIdSponsorshipPaused(requestedPaymasterUrl)
+        isSliceIdSponsorshipPaused(requestedPaymasterUrl, Date.now(), scope)
       let paymasterUrl = sliceIdSponsorshipPaused
         ? undefined
         : requestedPaymasterUrl
@@ -317,20 +317,16 @@ export const createSliceKernelPasskeyTransport = ({
         sliceIdSponsorshipPaused || request.paymasterContext === undefined
           ? undefined
           : canonicalizePaymasterContext(request.paymasterContext)
-      // Slice ID sponsors what it can. Where its own paymaster doesn't (an
-      // operation its policy refuses, or no provider serving it yet), the
-      // account pays its own gas: the paymaster answers before anything is
-      // signed, so the operation is prepared again without it, and a pause
-      // the answer names spares the next operations the request. Another
-      // paymaster the caller names is never dropped this way.
-      const dropsSliceIdSponsorship = (error: unknown) => {
-        if (
-          paymasterUrl === undefined ||
-          paymasterUrl !== sliceIdPaymasterUrl ||
-          !isSliceWalletPaymasterFailure(error, paymasterUrl)
-        )
+      const refused = <Failure>(error: Failure) =>
+        paymasterUrl !== undefined &&
+        paymasterUrl === sliceIdPaymasterUrl &&
+        notePaymasterRejection(error, paymasterUrl, scope)
+      const dropsSliceIdSponsorship = <Failure>(error: Failure) => {
+        if (paymasterUrl === undefined || paymasterUrl !== sliceIdPaymasterUrl)
           return false
-        keepSliceIdSponsorshipPause(error, paymasterUrl)
+        if (isSliceWalletPaymasterFailure(error, paymasterUrl))
+          keepSliceIdSponsorshipPause(error, paymasterUrl)
+        else if (!refused(error)) return false
         paymasterUrl = undefined
         paymaster = undefined
         paymasterContext = undefined
@@ -342,8 +338,8 @@ export const createSliceKernelPasskeyTransport = ({
         bundlerClient.sendPreparedUserOperation
       ) {
         let userOperation: UserOperation<"0.9">
-        const prepareAndSignCalls = () =>
-          prepareAndSign({
+        const prepareCalls = () =>
+          prepare({
             account,
             calls: request.calls,
             ...(paymaster !== undefined ? { paymaster } : {}),
@@ -352,10 +348,12 @@ export const createSliceKernelPasskeyTransport = ({
               : { paymasterContext: paymasterContext.value })
           })
         try {
-          userOperation = await prepareAndSignCalls().catch((error) => {
+          userOperation = await prepareCalls().catch((error) => {
             if (!dropsSliceIdSponsorship(error)) throw error
-            return prepareAndSignCalls()
+            return prepareCalls()
           })
+          userOperation.signature =
+            await account.signUserOperation(userOperation)
         } catch (error) {
           const preparationError =
             error instanceof Error
@@ -377,20 +375,28 @@ export const createSliceKernelPasskeyTransport = ({
           paymasterUrl,
           userOperation
         })
+        const submit =
+          bundlerClient.sendPreparedUserOperation.bind(bundlerClient)
+        const send = async (operation: UserOperation<"0.9">) => {
+          try {
+            return await submit(operation)
+          } catch (error) {
+            if (operation.paymaster !== undefined) refused(error)
+            throw error
+          }
+        }
         if (beforeSubmitUserOperation) {
           userOperationHash = await submitObservedUserOperation({
             account,
             beforeSubmitUserOperation,
             chainId: chain.id,
-            sendPreparedUserOperation:
-              bundlerClient.sendPreparedUserOperation.bind(bundlerClient),
+            sendPreparedUserOperation: send,
             userOperation
           })
           trackAccepted(proposalKey, userOperationHash, userOperation)
         } else {
           try {
-            userOperationHash =
-              await bundlerClient.sendPreparedUserOperation(userOperation)
+            userOperationHash = await send(userOperation)
             trackAccepted(proposalKey, userOperationHash, userOperation)
           } catch (error) {
             if (!(error instanceof Error)) throw error
@@ -407,7 +413,7 @@ export const createSliceKernelPasskeyTransport = ({
 
             let retriedUserOperation: UserOperation<"0.9">
             try {
-              retriedUserOperation = await prepareAndSign({
+              retriedUserOperation = await prepare({
                 account,
                 callData: userOperation.callData,
                 ...(userOperation.factory === undefined
@@ -422,7 +428,12 @@ export const createSliceKernelPasskeyTransport = ({
                 ...(paymasterContext === undefined
                   ? {}
                   : { paymasterContext: paymasterContext.value })
+              }).catch((error) => {
+                refused(error)
+                throw error
               })
+              retriedUserOperation.signature =
+                await account.signUserOperation(retriedUserOperation)
               assertRetryPreservesProposal({
                 original: userOperation,
                 retried: retriedUserOperation
@@ -437,10 +448,7 @@ export const createSliceKernelPasskeyTransport = ({
             }
 
             try {
-              userOperationHash =
-                await bundlerClient.sendPreparedUserOperation(
-                  retriedUserOperation
-                )
+              userOperationHash = await send(retriedUserOperation)
             } catch (retryError) {
               if (retryError instanceof Error && tracked.length === 0)
                 throw submissionError(retryError, retriedUserOperation)
@@ -465,6 +473,9 @@ export const createSliceKernelPasskeyTransport = ({
               : { paymasterContext: paymasterContext.value })
           })
         userOperationHash = await sendCalls().catch((error) => {
+          // A combined client cannot prove it was still preparing.
+          if (refused(error))
+            throw toPreBroadcastExecutionError(error, "bundler-rejected")
           if (!dropsSliceIdSponsorship(error)) throw error
           return sendCalls()
         })
