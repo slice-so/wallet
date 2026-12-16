@@ -26,6 +26,7 @@ import type {
   SliceWalletRecoveryChain,
   SliceWalletRecoveryFunding
 } from "../types/recoveryRuntime"
+import { getSliceWalletRecoveryStepFunding } from "./progress"
 
 /**
  * The gas limit of every `handleOps` the payer sends: a recovery
@@ -187,7 +188,8 @@ export const connectSliceWalletRecoveryChain = ({
         verificationGasLimit:
           sliceWalletRecoveryOperationGas.verificationGasLimit
       },
-      requiredEoaBalance: handleOpsGas * maxFeePerGas * 2n
+      // The transaction limit already includes room for EntryPoint overhead.
+      requiredEoaBalance: handleOpsGas * maxFeePerGas
     }
   }
 
@@ -196,12 +198,13 @@ export const connectSliceWalletRecoveryChain = ({
       getFunding(),
       publicClient.getBalance({ address: payer.address })
     ])
-    const required = funding.requiredEoaBalance * BigInt(transactions)
-    if (balance < required) {
+    const { shortfall } = getSliceWalletRecoveryStepFunding({
+      chain: { balance, funding },
+      operations: transactions
+    })
+    if (shortfall > 0n) {
       throw new Error(
-        `Fund ${payer.address} with at least ${formatEther(
-          required - balance
-        )} ETH on ${network.chain.name}.`
+        `Fund ${payer.address} with at least ${formatEther(shortfall)} ETH on ${network.chain.name}.`
       )
     }
     return funding

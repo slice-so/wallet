@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import {
   type Address,
   concat,
@@ -52,6 +52,29 @@ const chainOf = (deployed: boolean) => {
   })
   return { chain, held }
 }
+
+test("recovery requires the full transaction gas limit once per send, down to the last wei", async () => {
+  const { chain } = chainOf(true)
+  spyOn(chain.publicClient, "estimateFeesPerGas").mockResolvedValue({
+    maxFeePerGas: 1_000_000_298n,
+    maxPriorityFeePerGas: 1_000_000_000n
+  })
+  const required = 5_000_001_490_000_000n
+  const balance = spyOn(chain.publicClient, "getBalance").mockResolvedValue(
+    required
+  )
+  expect((await chain.getFunding()).requiredEoaBalance).toBe(required)
+  expect((await chain.assertFunded()).requiredEoaBalance).toBe(required)
+  await expect(chain.assertFunded(2)).rejects.toThrow(
+    `Fund ${payer.address} with at least 0.00500000149 ETH on Base.`
+  )
+  balance.mockResolvedValue(2n * required - 1n)
+  await expect(chain.assertFunded(2)).rejects.toThrow(
+    `Fund ${payer.address} with at least 0.000000000000000001 ETH on Base.`
+  )
+  balance.mockResolvedValue(2n * required)
+  expect((await chain.assertFunded(2)).requiredEoaBalance).toBe(required)
+})
 
 describe("a recovery's read of a chain's root", () => {
   test("is one request, deployed or not", async () => {

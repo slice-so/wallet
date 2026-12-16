@@ -218,7 +218,7 @@ export type SliceWalletRecoveryOperationGas = {
 export type SliceWalletRecoveryFunding = {
   maxFeePerGas: bigint
   operationGas: SliceWalletRecoveryOperationGas
-  /** The balance one transaction needs, with a margin for price changes. */
+  /** One full handleOps transaction's gas limit at the current maximum gas price. */
   requiredEoaBalance: bigint
 }
 
