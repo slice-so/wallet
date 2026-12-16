@@ -393,6 +393,51 @@ const assertAccountParam = (
   }
 }
 
+/** Validate an EIP-5792 query against a connection without starting a signing runtime. */
+export const getSliceWalletCapabilities = (
+  account: Address,
+  params: SliceWalletProviderRequestArguments["params"],
+  runtime: Pick<ProviderRuntime, "supportedChainIds" | "paymasterAvailable">
+) => {
+  const values = paramsArray(params, "wallet_getCapabilities")
+  if (values.length < 1 || values.length > 2) {
+    throw invalidProviderRequest(
+      "wallet_getCapabilities expects an account and optional chain ids."
+    )
+  }
+  assertAccountParam(values[0], account)
+  const requestedChainIds = parseCapabilityChainIds(values[1])
+  const chainIds = (requestedChainIds ?? runtime.supportedChainIds).filter(
+    (chainId) => runtime.supportedChainIds.includes(chainId)
+  )
+  return Object.fromEntries(
+    chainIds.map((chainId) => [
+      numberToHex(chainId),
+      {
+        atomic: { status: "supported" },
+        paymasterService: { supported: true },
+        // Slice ID sponsors here through its own paymaster: ask for
+        // sponsorship without a paymaster URL.
+        ...(runtime.paymasterAvailable(chainId)
+          ? { sliceSponsorship: { supported: true } }
+          : {}),
+        ...(hasGenericAuthorityDeployment(chainId)
+          ? {
+              slicePermissions: {
+                supportedTemplates: [
+                  "native-transfer",
+                  "erc20-transfer",
+                  "permit2-allowance"
+                ],
+                version: "1"
+              }
+            }
+          : {})
+      }
+    ])
+  )
+}
+
 /**
  * The store-management key an app offers with its calls, read as the
  * connected account's on the calls' chain, or refused.
@@ -717,43 +762,7 @@ export const createSliceWalletProviderInternal = (
     }
     if (method === "wallet_getCapabilities") {
       const account = await getConnectedAccount(runtime)
-      const values = paramsArray(params, "wallet_getCapabilities")
-      if (values.length < 1 || values.length > 2) {
-        throw invalidProviderRequest(
-          "wallet_getCapabilities expects an account and optional chain ids."
-        )
-      }
-      assertAccountParam(values[0], account)
-      const requestedChainIds = parseCapabilityChainIds(values[1])
-      const chainIds = (requestedChainIds ?? runtime.supportedChainIds).filter(
-        (chainId) => runtime.supportedChainIds.includes(chainId)
-      )
-      return Object.fromEntries(
-        chainIds.map((chainId) => [
-          numberToHex(chainId),
-          {
-            atomic: { status: "supported" },
-            paymasterService: { supported: true },
-            // Slice ID sponsors here through its own paymaster: ask for
-            // sponsorship without a paymaster URL.
-            ...(runtime.paymasterAvailable(chainId)
-              ? { sliceSponsorship: { supported: true } }
-              : {}),
-            ...(hasGenericAuthorityDeployment(chainId)
-              ? {
-                  slicePermissions: {
-                    supportedTemplates: [
-                      "native-transfer",
-                      "erc20-transfer",
-                      "permit2-allowance"
-                    ],
-                    version: "1"
-                  }
-                }
-              : {})
-          }
-        ])
-      )
+      return getSliceWalletCapabilities(account, params, runtime)
     }
     if (method === "wallet_sendCalls") {
       const account = await getConnectedAccount(runtime)

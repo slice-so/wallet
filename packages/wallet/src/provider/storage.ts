@@ -50,7 +50,7 @@ const grantStorageKey = (chainId: number, account: Address) =>
 const grantRotationStorageKey = (chainId: number, account: Address) =>
   `slice.wallet.provider.v4.generic-rotation:${chainId}:${account.toLowerCase()}`
 const callStoragePrefix = "slice.wallet.provider.v4.call:"
-const callRetentionMs = 24 * 60 * 60 * 1000
+export const sliceWalletCallRetentionMs = 24 * 60 * 60 * 1000
 
 type StoredAccount = Pick<
   SliceWalletRegistryCredential,
@@ -496,7 +496,7 @@ export const readStoredSliceWalletCall = (
     !Number.isSafeInteger(value.chainId) ||
     typeof value.createdAt !== "number" ||
     !Number.isSafeInteger(value.createdAt) ||
-    now - value.createdAt > callRetentionMs ||
+    now - value.createdAt > sliceWalletCallRetentionMs ||
     typeof value.userOperationHash !== "string" ||
     !isHex(value.userOperationHash, { strict: true }) ||
     hexToBytes(value.userOperationHash).length !== 32

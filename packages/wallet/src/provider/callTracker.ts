@@ -23,6 +23,61 @@ type UserOperationReceipt = {
   success: boolean
 }
 
+/** Resolve a call already scoped to the requesting site, including a pending receipt. */
+export const readSliceWalletCallsStatus = async (
+  id: string,
+  call: Pick<StoredWalletCall, "chainId" | "userOperationHash"> | null,
+  getUserOperationReceipt: (
+    hash: Hex,
+    chainId: number
+  ) => Promise<UserOperationReceipt>
+) => {
+  if (!call) {
+    throw new SliceWalletProviderRpcError(5730, "Unknown wallet call id.")
+  }
+  try {
+    const operation = await getUserOperationReceipt(
+      call.userOperationHash,
+      call.chainId
+    )
+    return {
+      atomic: true,
+      chainId: numberToHex(call.chainId),
+      id,
+      receipts: [
+        {
+          blockHash: operation.receipt.blockHash,
+          blockNumber: numberToHex(operation.receipt.blockNumber),
+          gasUsed: numberToHex(operation.actualGasUsed),
+          logs: operation.logs.map((log) => ({
+            address: log.address,
+            data: log.data,
+            topics: [...log.topics]
+          })),
+          status: operation.success ? "0x1" : "0x0",
+          transactionHash: operation.receipt.transactionHash
+        }
+      ],
+      status: operation.success ? 200 : 500,
+      version: "2.0.0"
+    }
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.name === "UserOperationReceiptNotFoundError"
+    ) {
+      return {
+        atomic: true,
+        chainId: numberToHex(call.chainId),
+        id,
+        status: 100,
+        version: "2.0.0"
+      }
+    }
+    throw error
+  }
+}
+
 export const createSliceWalletCallTracker = ({
   chainId,
   crypto,
@@ -73,47 +128,7 @@ export const createSliceWalletCallTracker = ({
     hasCall: (id: string) => memoryCalls.has(id),
     getCallsStatus: async (id: string) => {
       const call = memoryCalls.get(id) ?? readStoredSliceWalletCall(storage, id)
-      if (call === null || call === undefined) {
-        throw new SliceWalletProviderRpcError(5730, "Unknown wallet call id.")
-      }
-      try {
-        const operation = await getUserOperationReceipt(call.userOperationHash)
-        return {
-          atomic: true,
-          chainId: numberToHex(call.chainId),
-          id,
-          receipts: [
-            {
-              blockHash: operation.receipt.blockHash,
-              blockNumber: numberToHex(operation.receipt.blockNumber),
-              gasUsed: numberToHex(operation.actualGasUsed),
-              logs: operation.logs.map((log) => ({
-                address: log.address,
-                data: log.data,
-                topics: [...log.topics]
-              })),
-              status: operation.success ? "0x1" : "0x0",
-              transactionHash: operation.receipt.transactionHash
-            }
-          ],
-          status: operation.success ? 200 : 500,
-          version: "2.0.0"
-        }
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          error.name === "UserOperationReceiptNotFoundError"
-        ) {
-          return {
-            atomic: true,
-            chainId: numberToHex(call.chainId),
-            id,
-            status: 100,
-            version: "2.0.0"
-          }
-        }
-        throw error
-      }
+      return readSliceWalletCallsStatus(id, call, getUserOperationReceipt)
     },
     sendCalls: async (
       calls: readonly WalletCall[],
