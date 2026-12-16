@@ -1,6 +1,8 @@
 import type { Address, Hex } from "viem"
 
 export type SliceWalletRegisteredRootCredential = {
+  /** Additional independent owner at genesis only. Never inferred from the current target. */
+  creationLocalSigner?: Hex
   credentialIdHash: Hex
   publicKey: Hex
 }

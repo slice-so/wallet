@@ -21,7 +21,7 @@ import type { SliceWalletRegistryCredential } from "../types/registry"
 import type { SliceWalletAccountCreation } from "../types/rotation"
 
 /**
- * The KernelFactory call that creates the account with its first passkey
+ * The KernelFactory call that creates the account with its initial owners
  * and the recovery it was created with. It derives the account's address
  * on every chain, so it is checked against it.
  */
@@ -35,7 +35,7 @@ export const getSliceWalletAccountCreation = ({
 }: {
   account?: Address
   chainId: number
-  /** The passkey the account was created with. */
+  /** The initial passkey and optional extension owner. */
   credential: SliceWalletRegisteredRootCredential
   factoryVersion?: string
   index: bigint
@@ -195,6 +195,7 @@ export const getSliceWalletRegistryAccountCreation = async ({
     | "credentialIdHash"
     | "factoryVersion"
     | "publicKey"
+    | "creationLocalSigner"
     | "recoveryGuardians"
   >[]
 }): Promise<SliceWalletAccountCreation | null> => {
@@ -211,10 +212,7 @@ export const getSliceWalletRegistryAccountCreation = async ({
       const creation = getSliceWalletAccountCreation({
         account,
         chainId,
-        credential: {
-          credentialIdHash: credential.credentialIdHash,
-          publicKey: credential.publicKey
-        },
+        credential,
         factoryVersion: credential.factoryVersion,
         index: BigInt(credential.accountIndex),
         ...(recovery === undefined ? {} : { initConfig: recovery.initConfig })

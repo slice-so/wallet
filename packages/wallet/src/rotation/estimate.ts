@@ -179,8 +179,12 @@ const callGasOf = (
  * of the root, and of the recovery method it is created with, by its
  * `guardians` (0 for none).
  */
-export const getSliceWalletAccountCreationGas = (guardians: number) =>
+export const getSliceWalletAccountCreationGas = (
+  guardians: number,
+  owners = 1
+) =>
   sliceWalletAccountChangeGas.verificationGasLimit.deployment +
+  budget.ownerAddition * BigInt(Math.max(0, owners - 1)) +
   (guardians === 0
     ? 0n
     : budget.recoveryInstall +
@@ -194,19 +198,22 @@ export const getSliceWalletAccountCreationGas = (guardians: number) =>
  */
 export const getSliceWalletRootVerificationGas = ({
   chainId,
-  creation
+  creation,
+  owners = 1
 }: {
+  owners?: number
   chainId: number
   creation: readonly { module: Hex; moduleData: Hex }[] | null
 }) => {
-  const { deployment, leanSphincs, precompile, solidity } =
+  const { leanSphincs, precompile, solidity } =
     sliceWalletAccountChangeGas.verificationGasLimit
   return (
     leanSphincs +
     (isSliceWalletRip7212Available(chainId) ? precompile : solidity) +
     (creation === null
       ? 0n
-      : deployment + (recoveryInstallGasOf(creation) ?? 0n))
+      : getSliceWalletAccountCreationGas(0, owners) +
+        (recoveryInstallGasOf(creation) ?? 0n))
   )
 }
 
@@ -234,7 +241,7 @@ export const getSliceWalletAccountChangeGas = ({
 }: {
   calls: readonly Pick<SliceKernelCall, "data" | "to">[]
   chainId: number | null
-  deploys?: { guardians: number }
+  deploys?: { guardians: number; owners?: number }
   owners: number
   proofLevels?: number
 }) => {
@@ -262,7 +269,7 @@ export const getSliceWalletAccountChangeGas = ({
   const creation =
     deploys === undefined
       ? 0n
-      : getSliceWalletAccountCreationGas(deploys.guardians)
+      : getSliceWalletAccountCreationGas(deploys.guardians, deploys.owners)
   const verificationGasLimit =
     (chainId !== null && isSliceWalletRip7212Available(chainId)
       ? precompile

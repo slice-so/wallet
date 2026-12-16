@@ -244,7 +244,11 @@ export const createSliceWalletRootValidator = ({
   return {
     address: deployment.rootValidator,
     getVerificationGas: (creation) =>
-      getSliceWalletRootVerificationGas({ chainId, creation }),
+      getSliceWalletRootVerificationGas({
+        chainId,
+        creation,
+        owners: credential.creationLocalSigner ? 2 : 1
+      }),
     getEnableData: async () => encodeSliceWalletRootValidatorData(credential),
     getStubSignature: async () => getSliceWalletRootDummySignature(chainId),
     signHash: async (hash, context) => {

@@ -12,6 +12,7 @@ import {
 import { registerRecoveredSliceWalletCredential } from "../ceremony/recoveryClient"
 import { createSliceWalletCeremonyKernelAccount } from "../ceremony/rootAccountClient"
 import { encodeKernelCalls } from "../kernel/execution"
+import { getSliceWalletRecoveryCredentialAt } from "../protocol/accountPrediction"
 import { sliceWalletDevelopmentChainIds } from "../protocol/chains"
 import {
   assertSliceWalletAccountIndex,
@@ -429,6 +430,9 @@ export const createSliceWalletRecoveryRuntime = async ({
       origin = {
         credential: {
           credentialIdHash: source.creation.credentialIdHash,
+          ...(source.creation.creationLocalSigner
+            ? { creationLocalSigner: source.creation.creationLocalSigner }
+            : {}),
           publicKey: source.creation.credentialPublicKey
         },
         initConfig: source.creation.initConfig
@@ -459,6 +463,9 @@ export const createSliceWalletRecoveryRuntime = async ({
       signer.approve(typedData as Parameters<typeof signer.approve>[0])
     const credential = {
       credentialIdHash: code.credentialIdHash,
+      ...(code.creationLocalSigner
+        ? { creationLocalSigner: code.creationLocalSigner }
+        : {}),
       publicKey: code.credentialPublicKey
     }
     // The code carries its account's whole guardian set, itself among them,
@@ -476,7 +483,14 @@ export const createSliceWalletRecoveryRuntime = async ({
     account = resolved.account
     creationProfile = resolved.factoryVersion
     recoveryGuardians = code.recoveryGuardians
-    origin = { credential, initConfig: resolved.initConfig }
+    origin = {
+      credential: getSliceWalletRecoveryCredentialAt(
+        credential,
+        code.accountIndex,
+        BigInt(accountIndex)
+      ),
+      initConfig: resolved.initConfig
+    }
   }
   const guardians = normalizeSliceWalletRecoveryGuardians(recoveryGuardians)
   const ownWeight =

@@ -14,6 +14,7 @@ export * from "./grantScope"
 export * from "./indexFreshness"
 export * from "./leanSphincs"
 export {
+  loadLeanSphincsSigner,
   SliceWalletLeanSphincsLoadError,
   verifySliceWalletLeanSphincs
 } from "./leanSphincsLoader"

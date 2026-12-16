@@ -21,6 +21,7 @@ import {
 } from "./protocol/leanSphincs"
 import {
   encodeSliceWalletOwnerKey,
+  isSliceWalletLocalSigner,
   readSliceWalletOwnerKey,
   sliceWalletOwnerKeyPattern
 } from "./protocol/ownerKey"
@@ -66,12 +67,17 @@ const recoveryCodeChecksumBytes = 4
 /** Enough characters to read any version's version byte. */
 const recoveryCodeEncodedCharacters = 256
 const recoveryCodeVersion = 5
+// A second independent genesis signer follows the passkey's salt in v6.
+// Keep producing byte-identical v5 backups for single-owner creations.
+const localOwnerVersion = 6
+const localSignerBytes = 56
 /** The verifiers after the version: the seed key's, then the owner's three. */
 const verifiersBytes = 80
 const saltBytes = 32
 /** The most bytes the body takes before the guardians. */
 const recoveryCodeMaximumFixedBytes =
   recoveryCodeVersionedBytes +
+  localSignerBytes +
   verifiersBytes +
   Math.max(
     ...sliceWalletLeanSphincsVerifiers.map(
@@ -386,7 +392,15 @@ export const encodeSliceWalletRecoveryCode = (
   versioned.set(credentialIdHash, 57)
   versioned.set(hexToBytes(passkey), 89)
   versioned[154] = payload.initConfig === undefined ? 0 : 1
-  versioned[155] = recoveryCodeVersion
+  if (
+    payload.creationLocalSigner !== undefined &&
+    !isSliceWalletLocalSigner(payload.creationLocalSigner)
+  )
+    throw new Error("Invalid creation signer.")
+  versioned[155] =
+    payload.creationLocalSigner === undefined
+      ? recoveryCodeVersion
+      : localOwnerVersion
   const content = concatBytes([
     versioned,
     ...[
@@ -398,6 +412,7 @@ export const encodeSliceWalletRecoveryCode = (
     ].map((hex) => hexToBytes(hex)),
     new Uint8Array([size(salt)]),
     hexToBytes(salt),
+    hexToBytes(payload.creationLocalSigner ?? "0x"),
     encodeGuardians(payload.recoveryGuardians),
     payload.initConfig === undefined
       ? new Uint8Array()
@@ -428,7 +443,7 @@ export const parseSliceWalletRecoveryCode = (
   ) {
     throw new Error("Recovery code checksum does not match. Check for a typo.")
   }
-  if (body[155] !== recoveryCodeVersion)
+  if (body[155] !== recoveryCodeVersion && body[155] !== localOwnerVersion)
     throw new Error("This recovery code is from an earlier version.")
   const chainId = new DataView(body.buffer, body.byteOffset, 4).getUint32(
     0,
@@ -453,7 +468,13 @@ export const parseSliceWalletRecoveryCode = (
     body.slice(recoveryCodeVersionedBytes),
     passkey
   )
-  const fixedBytes = recoveryCodeVersionedBytes + length
+  const offset = recoveryCodeVersionedBytes + length
+  const fixedBytes =
+    offset + (body[155] === localOwnerVersion ? localSignerBytes : 0)
+  const creationLocalSigner =
+    body[155] === localOwnerVersion
+      ? bytesToHex(body.slice(offset, fixedBytes))
+      : undefined
   if (body.length < fixedBytes + guardiansHeaderBytes)
     throw new Error("Recovery code has an invalid length.")
   const guardians = decodeGuardians(body.slice(fixedBytes))
@@ -473,6 +494,7 @@ export const parseSliceWalletRecoveryCode = (
     chainId,
     credentialIdHash,
     credentialPublicKey,
+    ...(creationLocalSigner === undefined ? {} : { creationLocalSigner }),
     leanSphincsVerifier,
     recoveryGuardians: guardians.recoveryGuardians,
     recoverySeed,

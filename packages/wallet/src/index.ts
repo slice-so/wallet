@@ -84,6 +84,10 @@ export * from "./rotation/errors"
 export * from "./rotation/estimate"
 export * from "./rotation/operation"
 export * from "./rotation/payers"
+export {
+  canDeferSliceWalletDeployment,
+  planSliceWalletRelayPropagation
+} from "./rotation/propagation"
 export * from "./rotation/serialization"
 export * from "./rotation/state"
 export * from "./simulation"

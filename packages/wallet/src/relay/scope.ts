@@ -9,7 +9,10 @@ import type {
   SliceWalletAccountTargetRow,
   SliceWalletRegisteredRootCredential
 } from "../protocol/index"
-import { getSliceWalletOwnerId } from "../protocol/ownerKey"
+import {
+  getSliceWalletCreationOwners,
+  getSliceWalletOwnerId
+} from "../protocol/ownerKey"
 import { buildRecoveryPermissionInitConfig } from "../protocol/recovery"
 import {
   sliceWalletChainRotationNonceKey,
@@ -57,6 +60,7 @@ export const getSliceWalletRelayCreation = async ({
     | "credentialIdHash"
     | "factoryVersion"
     | "publicKey"
+    | "creationLocalSigner"
     | "recoveryGuardians"
   >[]
 }): Promise<SliceWalletRelayCreation | null> => {
@@ -70,13 +74,7 @@ export const getSliceWalletRelayCreation = async ({
     const { recoveryGuardians } = credential
     return {
       call,
-      // The passkey whose row derives the account is its one owner there.
-      owners: [
-        {
-          credentialIdHash: credential.credentialIdHash,
-          publicKey: credential.publicKey
-        }
-      ],
+      owners: getSliceWalletCreationOwners(credential),
       recovery:
         recoveryGuardians === null
           ? null

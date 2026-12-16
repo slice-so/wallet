@@ -45,6 +45,7 @@
 import { weightedValidatorAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
+  bytesToHex,
   createPublicClient,
   createTestClient,
   createWalletClient,
@@ -93,6 +94,7 @@ import {
   splitKernelNonce
 } from "../src/protocol/kernel"
 import { getSliceWalletOwnerId } from "../src/protocol/ownerKey"
+import { encodeSliceWalletSessionSigner } from "../src/protocol/sessionKey"
 import { getTestLeanSphincsSigner } from "../src/protocol/test/testOwnerKey"
 import {
   createSliceWalletRootSalt,
@@ -929,7 +931,15 @@ let keyRecovery: {
     chainId: 10,
     recoveryGuardians: guardians
   })
-  const credential = credentialOf(rootKey, 21)
+  // An independent extension key and a passkey own the account from creation.
+  const creationLocalSigner = encodeSliceWalletSessionSigner(
+    bytesToHex(
+      getTestLeanSphincsSigner().publicKey(
+        crypto.getRandomValues(new Uint8Array(32))
+      )
+    )
+  )
+  const credential = { ...credentialOf(rootKey, 21), creationLocalSigner }
   const creation = getSliceWalletAccountCreation({
     chainId: 10,
     credential,
@@ -1052,6 +1062,7 @@ let keyRecovery: {
     }),
     creation: {
       accountIndex: 0,
+      creationLocalSigner,
       credentialIdHash: credential.credentialIdHash,
       credentialPublicKey: credential.publicKey,
       factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
@@ -1077,6 +1088,19 @@ let keyRecovery: {
     fail("one of two wallets opened the recovery alone.")
   const runtime = await (unlocked as NonNullable<typeof unlocked>).activate()
   await runtime.propose()
+  const initialKeys = [credential.publicKey, creationLocalSigner]
+  for (const chain of chains) {
+    const { signers, installHash } = await rootOn(chain, account, initialKeys)
+    if (
+      signers.length !== 2 ||
+      installHash !==
+        getSliceWalletRootInstallHash({
+          owners: initialKeys.map((publicKey) => ({ publicKey })),
+          salt: sliceWalletRootCreationSalt
+        })
+    )
+      fail("The passkey and local key must each control the initial account.")
+  }
   if (deployedWhenAsked !== "yes,yes")
     fail(`the guardians were asked with deployments ${deployedWhenAsked}.`)
   if ((await requestStates(runtime)) !== "proposed,proposed")
@@ -1089,6 +1113,12 @@ let keyRecovery: {
   const recovered = replacements.at(-1)
   if (recovered === undefined) fail("no replacement passkey.")
   await expectRootEverywhere(account, (recovered as Passkey).publicKey)
+  for (const chain of chains)
+    if ((await rootOn(chain, account, initialKeys)).owners.length)
+      fail("Recovery left an initial owner on the account.")
+  console.log(
+    "✓ both initial owners held weight independently and recovery removed both on both chains"
+  )
   if (walletMethods.some((method) => method !== "eth_signTypedData_v4"))
     fail(`the wallet was asked for ${walletMethods.join(", ")}.`)
   const paid = await Promise.all(

@@ -1,5 +1,6 @@
 import type { Hex } from "viem"
 import { loadSliceWalletAccountActivity } from "../accountActivity"
+import { getSliceWalletRecoveryCredentialAt } from "../protocol/accountPrediction"
 import {
   predictSliceWalletKernelAccountAddressFromInitConfig,
   resolveSliceWalletRecoveryAccount,
@@ -37,6 +38,7 @@ const enumerate = async ({
   chainId,
   credentialIdHash,
   credentialPublicKey,
+  creationLocalSigner,
   factoryVersion,
   initConfig,
   sourceIndex,
@@ -46,6 +48,7 @@ const enumerate = async ({
   chainId: number
   credentialIdHash: Hex
   credentialPublicKey: Hex
+  creationLocalSigner?: Hex
   factoryVersion: string
   initConfig: readonly SliceKernelInstall[]
   sourceIndex: number
@@ -55,10 +58,15 @@ const enumerate = async ({
     (_, accountIndex) => ({
       account: predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId,
-        credential: {
-          credentialIdHash,
-          publicKey: credentialPublicKey
-        },
+        credential: getSliceWalletRecoveryCredentialAt(
+          {
+            credentialIdHash,
+            creationLocalSigner,
+            publicKey: credentialPublicKey
+          },
+          sourceIndex,
+          BigInt(accountIndex)
+        ),
         factoryVersion,
         index: BigInt(accountIndex),
         initConfig
@@ -103,6 +111,9 @@ export const enumerateSliceWalletRecoveryCodeAccounts = async ({
       chainId: payload.chainId,
       credential: {
         credentialIdHash: payload.credentialIdHash,
+        ...(payload.creationLocalSigner
+          ? { creationLocalSigner: payload.creationLocalSigner }
+          : {}),
         publicKey: payload.credentialPublicKey
       },
       index: BigInt(payload.accountIndex),
@@ -115,6 +126,9 @@ export const enumerateSliceWalletRecoveryCodeAccounts = async ({
     ...enumeration,
     chainId: payload.chainId,
     credentialIdHash: payload.credentialIdHash,
+    ...(payload.creationLocalSigner
+      ? { creationLocalSigner: payload.creationLocalSigner }
+      : {}),
     credentialPublicKey: payload.credentialPublicKey,
     factoryVersion,
     initConfig,

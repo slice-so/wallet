@@ -28,7 +28,12 @@ import { decodeKernelNonce } from "./kernel/nonce"
 import { getKernelChainAgnosticUserOperationHash } from "./kernel/userOperationHash"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
-import { getSliceWalletOwnerId, sliceWalletOwnerKeyPattern } from "./ownerKey"
+import {
+  getSliceWalletLocalOwner,
+  getSliceWalletOwnerId,
+  isSliceWalletLocalSigner,
+  sliceWalletOwnerKeyPattern
+} from "./ownerKey"
 import {
   getSliceWalletRecoveryPermissionGeneration,
   parseSliceWalletRecoveryGuardians
@@ -114,9 +119,16 @@ const readAddress = (value: unknown, name: string): Address => {
 const readPasskey = (
   credentialIdHash: unknown,
   publicKey: unknown,
-  name: string
+  name: string,
+  allowLocal = false
 ): SliceWalletRegisteredRootCredential => {
   const key = readHex(publicKey, null, `${name}'s key`)
+  if (allowLocal && isSliceWalletLocalSigner(key)) {
+    const owner = getSliceWalletLocalOwner(key)
+    if (owner.credentialIdHash !== readHex(credentialIdHash, 32, name))
+      throw new Error("A local owner must name its signer hash.")
+    return owner
+  }
   if (!sliceWalletOwnerKeyPattern.test(key))
     throw new Error(
       key.startsWith("0x04")
@@ -226,7 +238,8 @@ export const parseSliceWalletAccountTarget = (
       return readPasskey(
         owner.credentialIdHash,
         owner.publicKey,
-        "A target's owner"
+        "A target's owner",
+        true
       )
     })
     .sort((left, right) => compare(ownerIdOf(left), ownerIdOf(right)))
@@ -254,7 +267,8 @@ export const parseSliceWalletAccountTarget = (
         ...readPasskey(
           removal.credentialIdHash,
           removal.publicKey,
-          "A removed passkey"
+          "A removed passkey",
+          true
         ),
         version: removedAt
       }

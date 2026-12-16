@@ -50,7 +50,7 @@ export const getSliceWalletRelayCatchUpCost = ({
 }: {
   copies: number
   copy: { callGasLimit: bigint; size: number; verificationGasLimit: bigint }
-  deployment?: { factoryData: Hex; guardians: number } | null
+  deployment?: { factoryData: Hex; guardians: number; owners?: number } | null
   quote: Pick<SliceWalletRelayQuote, "maxFeePerGas" | "preVerificationGas">
 }) => {
   const each = getSliceWalletRelayTransactionCost({
@@ -61,7 +61,8 @@ export const getSliceWalletRelayCatchUpCost = ({
   if (deployment === null) return BigInt(copies) * each
   const { denominator, numerator } = sliceWalletRelayLimits.gasHeadroom
   const creation = ceilDiv(
-    getSliceWalletAccountCreationGas(deployment.guardians) * numerator,
+    getSliceWalletAccountCreationGas(deployment.guardians, deployment.owners) *
+      numerator,
     denominator
   )
   const deploymentGas =

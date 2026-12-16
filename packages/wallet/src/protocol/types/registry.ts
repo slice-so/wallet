@@ -25,6 +25,7 @@ export type RegisterSliceWalletCredentialInput = {
   credentialId: string
   credentialProof: SliceWalletCredentialProof
   factoryVersion?: string
+  creationLocalSigner?: Hex
   publicKey: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
   /**

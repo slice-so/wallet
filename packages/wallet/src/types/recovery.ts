@@ -61,6 +61,7 @@ export type SliceWalletRecoveryCodePayload = {
   credentialIdHash: Hex
   /** The key of the owner the account was created with, in any form. */
   credentialPublicKey: Hex
+  creationLocalSigner?: Hex
   /**
    * The leanSPHINCS verifier the recovery seed's key is under: the current
    * deployment's when a code is made, and what it was when the code was read.

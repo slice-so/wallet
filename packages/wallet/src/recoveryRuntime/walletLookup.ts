@@ -56,6 +56,7 @@ type RegistryRecoveryRow = {
   accountIndex: number
   credentialIdHash: Hex
   factoryVersion: string
+  creationLocalSigner?: Hex
   publicKey: Hex
   recoveryGuardians: SliceWalletRecoveryGuardians
 }
@@ -74,6 +75,9 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
     !isHex(row.credentialIdHash, { strict: true }) ||
     hexToBytes(row.credentialIdHash).length !== 32 ||
     typeof row.factoryVersion !== "string" ||
+    (row.creationLocalSigner !== undefined &&
+      (typeof row.creationLocalSigner !== "string" ||
+        !isHex(row.creationLocalSigner, { strict: true }))) ||
     typeof row.publicKey !== "string" ||
     !sliceWalletOwnerKeyPattern.test(row.publicKey)
   )
@@ -84,6 +88,9 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
       accountIndex: row.accountIndex as number,
       credentialIdHash: row.credentialIdHash,
       factoryVersion: row.factoryVersion,
+      ...(row.creationLocalSigner
+        ? { creationLocalSigner: row.creationLocalSigner }
+        : {}),
       publicKey: row.publicKey as Hex,
       recoveryGuardians: parseSliceWalletRecoveryGuardians(
         row.recoveryGuardians
@@ -165,6 +172,9 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
       }).profile.id
       const credential = {
         credentialIdHash: row.credentialIdHash,
+        ...(row.creationLocalSigner
+          ? { creationLocalSigner: row.creationLocalSigner }
+          : {}),
         publicKey: row.publicKey
       }
       const { initConfig } = await buildRecoveryPermissionInitConfig({
@@ -186,6 +196,9 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
         creation: {
           accountIndex: row.accountIndex,
           credentialIdHash: credential.credentialIdHash,
+          ...(credential.creationLocalSigner
+            ? { creationLocalSigner: credential.creationLocalSigner }
+            : {}),
           credentialPublicKey: credential.publicKey,
           factoryVersion,
           initConfig

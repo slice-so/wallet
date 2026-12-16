@@ -552,15 +552,28 @@ export const applySliceWalletAccountTargetChange = ({
   const kept = removed ?? base.removed
   const next = (() => {
     switch (change.kind) {
+      case "enroll":
       case "add": {
-        if (base.owners.some((owner) => samePasskey(owner, change.passkey)))
-          throw new Error("The passkey is an owner already.")
-        if (base.removed.some((entry) => samePasskey(entry, change.passkey)))
-          throw new Error("A removed passkey is never added back.")
+        const additions =
+          change.kind === "add" ? [change.passkey] : change.owners
+        if (!additions.length)
+          throw new Error("Enrollment requires at least one owner.")
+        const owners = [...base.owners]
+        for (const owner of additions) {
+          if (owners.some((held) => samePasskey(held, owner)))
+            throw new Error("The passkey is an owner already.")
+          if (base.removed.some((entry) => samePasskey(entry, owner)))
+            throw new Error("A removed passkey is never added back.")
+          owners.push(owner)
+        }
         return {
           ...base,
-          owners: [...base.owners, change.passkey],
-          removed: kept
+          owners,
+          removed: kept,
+          recovery:
+            change.kind === "enroll"
+              ? (change.recovery ?? base.recovery)
+              : base.recovery
         }
       }
       case "remove": {

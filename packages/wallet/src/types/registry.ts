@@ -17,6 +17,7 @@ export type SliceWalletRegistryCredential = {
    */
   ownerKey?: Hex
   /** The key the passkey was registered with, which the account's creation derives from. */
+  creationLocalSigner?: Hex
   publicKey: Hex
   recoveryGuardians: SliceWalletRecoveryGuardians | null
   recoveryPermissionId: Hex | null

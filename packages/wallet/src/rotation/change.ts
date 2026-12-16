@@ -271,6 +271,7 @@ export const prepareSliceWalletAccountChange = ({
           ? {}
           : {
               deploys: {
+                owners: creation.owners.length,
                 guardians:
                   creation.recovery?.recoveryGuardians.guardians.length ?? 0
               }
@@ -392,6 +393,7 @@ export const prepareSliceWalletAccountChange = ({
               ? null
               : {
                   factoryData: creation.call.factoryData,
+                  owners: creation.owners.length,
                   guardians:
                     creation.recovery?.recoveryGuardians.guardians.length ?? 0
                 },

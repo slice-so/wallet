@@ -11,6 +11,7 @@ import {
   getKernelProxyInitCodeHash,
   predictKernelAddress
 } from "./kernel/factory"
+import { getSliceWalletCreationOwners } from "./ownerKey"
 import { buildRecoveryPermissionInitConfig } from "./recovery"
 import type { SliceWalletRegisteredRootCredential } from "./types/account"
 import type { SliceKernelInstall } from "./types/kernel"
@@ -25,13 +26,13 @@ import {
 
 /**
  * The root's install data an account is created with: the passkey that
- * creates it, its one owner, under the creation salt.
+ * creates it and its optional extension owner, under the creation salt.
  */
 export const encodeSliceWalletRootValidatorData = (
   credential: SliceWalletRegisteredRootCredential
 ) =>
   encodeSliceWalletRootInstallData({
-    owners: [credential],
+    owners: getSliceWalletCreationOwners(credential),
     salt: sliceWalletRootCreationSalt
   })
 
@@ -115,6 +116,20 @@ export const predictSliceWalletKernelAccountAddress = async (
         })
       ).account
 
+/** An extension owner belongs to the account that enrolled it. Sibling
+ * registrations use only the passkey, even if they share its guardians. */
+export const getSliceWalletRecoveryCredentialAt = (
+  credential: SliceWalletRegisteredRootCredential,
+  sourceIndex: number,
+  index: bigint
+): SliceWalletRegisteredRootCredential =>
+  index === BigInt(sourceIndex)
+    ? credential
+    : {
+        credentialIdHash: credential.credentialIdHash,
+        publicKey: credential.publicKey
+      }
+
 // Recovery may be installed at creation or later, or replaced with another key.
 // Explicit genesis installs preserve that original lineage; otherwise infer
 // recovery-at-creation or root-only creation from the code's original passkey.
@@ -153,6 +168,11 @@ const resolveUnderProfile = async ({
   return {
     account: predictSliceWalletKernelAccountAddressFromInitConfig({
       ...parameters,
+      credential: getSliceWalletRecoveryCredentialAt(
+        parameters.credential,
+        accountIndex,
+        parameters.index ?? 0n
+      ),
       initConfig
     }),
     initConfig

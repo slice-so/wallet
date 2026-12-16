@@ -210,6 +210,9 @@ export const unlockSliceWalletRecoveryWallet = async ({
         chainId: runtime.authorizations.chainId,
         credential: {
           credentialIdHash: creation.credentialIdHash,
+          ...(creation.creationLocalSigner
+            ? { creationLocalSigner: creation.creationLocalSigner }
+            : {}),
           publicKey: creation.credentialPublicKey
         },
         factoryVersion,

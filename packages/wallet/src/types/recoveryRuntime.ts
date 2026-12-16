@@ -663,6 +663,7 @@ export type SliceWalletRecoveryWalletSigner = {
  * derives from. Never trusted: used only when it derives the account.
  */
 export type SliceWalletRecoveryAccountCreation = {
+  creationLocalSigner?: Hex
   accountIndex: number
   credentialIdHash: Hex
   credentialPublicKey: Hex

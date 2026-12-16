@@ -20,14 +20,19 @@ import {
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletKernelV4Ep09R1DeploymentProfileId
 } from "./kernel/deploymentProfiles"
-import { requireSliceWalletLeanSphincsProfile } from "./leanSphincs"
+import {
+  getSliceWalletLeanSphincsProfile,
+  requireSliceWalletLeanSphincsProfile
+} from "./leanSphincs"
+import type { SliceWalletRegisteredRootCredential } from "./types/account"
 import type {
   SliceWalletOwnerKeyParts,
   SliceWalletOwnerVerifiers
 } from "./types/compositeKey"
 
 /*
- * An owner of an account's root is one device: a passkey (its uncompressed
+ * A local extension owner is a standalone ERC-7913 leanSPHINCS signer.
+ * A passkey owner represents one device: a passkey (its uncompressed
  * P-256 key, 65 bytes) and the leanSPHINCS key derived from it. On chain it
  * is one owner of WeightedValidator, an ERC-7913 signer: CompositeKeyVerifier
  * then a composite key (`compositeKey.ts`) whose two members must both sign,
@@ -335,4 +340,39 @@ export const readSliceWalletOwnerSigner = (signer: Hex): Hex => {
 
 /** An owner's id, as WeightedValidator holds it: its signer's. */
 export const getSliceWalletOwnerId = (publicKey: Hex): Address =>
-  getSliceWalletSignerId(getSliceWalletOwnerSigner(publicKey))
+  getSliceWalletSignerId(
+    isSliceWalletLocalSigner(publicKey)
+      ? publicKey
+      : getSliceWalletOwnerSigner(publicKey)
+  )
+
+/** A standalone ERC-7913 leanSPHINCS signer. This is never a WebAuthn key. */
+export const isSliceWalletLocalSigner = (key: Hex) => {
+  if (!/^0x[0-9a-f]{112}$/i.test(key)) return false
+  const profile = getSliceWalletLeanSphincsProfile(slice(key, 0, verifierBytes))
+  const raw = slice(key, verifierBytes)
+  return profile?.keyBytes === size(raw) && hexToBigInt(raw) !== 0n
+}
+
+/** Targets index a local owner by the full signer hash. No credential row is created. */
+export const getSliceWalletLocalOwner = (signer: Hex) => {
+  if (!isSliceWalletLocalSigner(signer))
+    throw new Error("Invalid local leanSPHINCS owner.")
+  return {
+    credentialIdHash: keccak256(signer),
+    publicKey: signer.toLowerCase() as Hex
+  }
+}
+
+/** Expand immutable creation data. Never copy creation metadata into a target or proof. */
+export const getSliceWalletCreationOwners = ({
+  credentialIdHash,
+  publicKey,
+  creationLocalSigner
+}: SliceWalletRegisteredRootCredential) => {
+  readSliceWalletOwnerKey(publicKey)
+  const passkey = { credentialIdHash, publicKey }
+  return creationLocalSigner === undefined
+    ? [passkey]
+    : [passkey, getSliceWalletLocalOwner(creationLocalSigner)]
+}
