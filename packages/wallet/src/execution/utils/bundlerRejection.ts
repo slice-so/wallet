@@ -6,12 +6,7 @@ import {
 } from "../../protocol/execution"
 import {
   findBundlerRefusal,
-  isSliceBundlerAdmissionRejectionCode,
-  isSliceBundlerPaymasterRejection
-} from "../../protocol/execution/utils/paymasterRejection"
-
-export {
-  isPaymasterAdmissionError,
+  findBundlerRpcError,
   isSliceBundlerAdmissionRejectionCode,
   isSliceBundlerPaymasterRejection
 } from "../../protocol/execution/utils/paymasterRejection"
@@ -31,7 +26,7 @@ export const isSliceBundlerPrefundRejection = (code: number, message: string) =>
 export const getSliceBundlerRetryReason = (
   error: unknown
 ): SliceBundlerRetryReason | null => {
-  const rpcError = findBundlerRefusal(error)
+  const rpcError = findBundlerRpcError(error)
   if (rpcError === null || rpcError.code !== sliceBundlerRetryRpcCode) {
     return null
   }
@@ -78,7 +73,7 @@ export const isSliceBundlerAdmissionRejection = (error: unknown) =>
  * still holds unmined at that nonce; that nonce isn't used yet.
  */
 export const isSliceBundlerNonceUsedRejection = (error: unknown) => {
-  const rpcError = findBundlerRefusal(error)
+  const rpcError = findBundlerRpcError(error)
   return (
     rpcError !== null &&
     isSliceBundlerAdmissionRejectionCode(rpcError.code) &&

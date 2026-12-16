@@ -23,7 +23,7 @@ import {
   isSliceIdSponsorshipPaused,
   isSliceWalletPaymasterFailure,
   keepSliceIdSponsorshipPause,
-  notePaymasterRejection
+  noteSliceIdPaymasterRejection
 } from "../../protocol/execution/utils/sliceIdSponsorship"
 import type {
   CreateSliceKernelPasskeyTransportParameters,
@@ -320,7 +320,9 @@ export const createSliceKernelPasskeyTransport = ({
       const refused = <Failure>(error: Failure) =>
         paymasterUrl !== undefined &&
         paymasterUrl === sliceIdPaymasterUrl &&
-        notePaymasterRejection(error, paymasterUrl, scope)
+        noteSliceIdPaymasterRejection(error, paymasterUrl, scope)
+      // Only Slice ID's own paymaster is dropped, and only before signing:
+      // the account then pays. One the caller names is never dropped.
       const dropsSliceIdSponsorship = <Failure>(error: Failure) => {
         if (paymasterUrl === undefined || paymasterUrl !== sliceIdPaymasterUrl)
           return false

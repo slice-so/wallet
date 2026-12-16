@@ -52,7 +52,13 @@ const refusalKey = (url: string, scope: Scope) =>
 
 // A bundler refuses one sender's operation. Workers share this map across requests.
 const refusedUntil = new Map<string, number>()
-export const notePaymasterRejection = <Failure>(
+
+/**
+ * Where a bundler refused an operation because of the paymaster at `url`,
+ * leaves that paymaster out of the account's operations on the chain for a
+ * minute. Answers whether that was the refusal.
+ */
+export const noteSliceIdPaymasterRejection = <Failure>(
   error: Failure,
   url: string,
   scope: Scope,
@@ -156,7 +162,8 @@ export const withSliceIdSponsorship = async <Result>(
     if (isSliceWalletPaymasterFailure(error, paymasterUrl))
       keepSliceIdSponsorshipPause(error, paymasterUrl)
     else if (preparation) {
-      if (!notePaymasterRejection(error, paymasterUrl, preparation)) throw error
+      if (!noteSliceIdPaymasterRejection(error, paymasterUrl, preparation))
+        throw error
     } else if (unsponsored !== "review" || !isPaymasterAdmissionError(error))
       throw error
     if (unsponsored === "review")

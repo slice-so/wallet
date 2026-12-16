@@ -19,14 +19,12 @@ import {
   type UserOperation
 } from "viem/account-abstraction"
 import { createDefaultSliceKernelPasskeyPaymasterClient } from "../execution/kernelPasskey/clients"
-import {
-  getSliceBundlerAdmissionRejectionReason,
-  isPaymasterAdmissionError
-} from "../execution/utils/bundlerRejection"
+import { getSliceBundlerAdmissionRejectionReason } from "../execution/utils/bundlerRejection"
 import { withSliceWalletSessionKeyGas } from "../execution/utils/sessionKeyGas"
 import { normalizeSliceWalletUserOperation } from "../protocol/execution/utils/normalizeUserOperation"
+import { isPaymasterAdmissionError } from "../protocol/execution/utils/paymasterRejection"
 import {
-  notePaymasterRejection,
+  noteSliceIdPaymasterRejection,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "../protocol/execution/utils/sliceIdSponsorship"
@@ -152,7 +150,11 @@ export const createSliceWalletAccountBundler = ({
     } catch (error) {
       const [operation] = args.params
       if (operation.paymaster !== undefined && paymasterUrl !== undefined)
-        notePaymasterRejection(error, paymasterUrl, scope(operation.sender))
+        noteSliceIdPaymasterRejection(
+          error,
+          paymasterUrl,
+          scope(operation.sender)
+        )
       throw error
     }
   }) as typeof bundler.request

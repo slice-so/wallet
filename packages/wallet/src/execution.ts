@@ -7,6 +7,10 @@ export * from "./execution/utils/slicePaymaster"
 export * from "./execution/utils/slicePermissionErrors"
 export * from "./execution/utils/userOperationSettlement"
 export * from "./protocol/execution"
+export {
+  isSliceBundlerAdmissionRejectionCode,
+  isSliceBundlerPaymasterRejection
+} from "./protocol/execution/utils/paymasterRejection"
 export type {
   CreateSliceKernelPasskeyAccountParameters,
   CreateSliceKernelPasskeyBundlerClient,

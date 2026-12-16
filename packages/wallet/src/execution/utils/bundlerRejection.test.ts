@@ -4,10 +4,10 @@ import {
   sliceBundlerRetryDataCode,
   sliceBundlerRetryRpcCode
 } from "../../protocol/execution"
+import { isPaymasterAdmissionError } from "../../protocol/execution/utils/paymasterRejection"
 import {
   getSliceBundlerAdmissionRejectionReason,
   getSliceBundlerRetryReason,
-  isPaymasterAdmissionError,
   isSliceBundlerAdmissionRejection,
   isSliceBundlerNonceUsedRejection
 } from "./bundlerRejection"
@@ -122,6 +122,31 @@ describe("Slice bundler rejection classification", () => {
     ).toBe(false)
     expect(isSliceBundlerNonceUsedRejection(new Error(nonceUsed))).toBe(false)
   })
+})
+
+it("reads a fee marker and a used nonce from a server error too", () => {
+  const serverError = (code: number, message: string, data?: object) =>
+    new RpcRequestError({
+      body: {},
+      url: "https://bundler.example",
+      error: { code, data, message },
+      status: 500
+    })
+  expect(
+    getSliceBundlerRetryReason(
+      serverError(-32031, "Fee refused", {
+        code: "SLICE_BUNDLER_RETRY",
+        provider: "alto-v2",
+        reason: "fee_floor",
+        version: "1"
+      })
+    )
+  ).toBe("fee_floor")
+  expect(
+    isSliceBundlerNonceUsedRejection(
+      serverError(-32500, "AA25 invalid account nonce")
+    )
+  ).toBe(true)
 })
 
 it("attributes only paymaster admissions to the paymaster", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from "bun:test"
 import { RpcRequestError } from "viem"
 import {
   isSliceIdSponsorshipPaused,
-  notePaymasterRejection,
+  noteSliceIdPaymasterRejection,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "./sliceIdSponsorship"
@@ -116,7 +116,7 @@ it("limits a bundler refusal to the sender, chain and paymaster for one minute",
     url: "https://bundler.example",
     error: { code: -32508, message: "Paymaster balance too low" }
   })
-  expect(notePaymasterRejection(error, url, scope, 100)).toBe(true)
+  expect(noteSliceIdPaymasterRejection(error, url, scope, 100)).toBe(true)
   expect(
     isSliceIdSponsorshipPaused(url, 101, {
       ...scope,

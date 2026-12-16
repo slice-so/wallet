@@ -38,19 +38,26 @@ export const isSliceBundlerPaymasterRejection = (
   return code === -32508 || code === -32501
 }
 
-export const findBundlerRefusal = <Failure>(error: Failure) => {
+/** The JSON-RPC error a bundler answered, along an error's causes. */
+export const findBundlerRpcError = <Failure>(error: Failure) => {
   let current: Error | null = error instanceof Error ? error : null
   for (let depth = 0; depth < 16; depth++) {
-    if (current instanceof RpcRequestError)
-      return current.status !== undefined && current.status >= 500
-        ? null
-        : current
+    if (current instanceof RpcRequestError) return current
     if (!(current?.cause instanceof Error)) return null
     current = current.cause
   }
   return null
 }
 
+/** A server error leaves open whether the bundler took the operation. */
+export const findBundlerRefusal = <Failure>(error: Failure) => {
+  const rpcError = findBundlerRpcError(error)
+  return rpcError?.status !== undefined && rpcError.status >= 500
+    ? null
+    : rpcError
+}
+
+/** Whether a bundler refused an operation because of its paymaster. */
 export const isPaymasterAdmissionError = <Failure>(error: Failure) => {
   const rpc = findBundlerRefusal(error)
   return rpc !== null && isSliceBundlerPaymasterRejection(rpc.code, rpc.details)
