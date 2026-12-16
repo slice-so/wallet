@@ -951,7 +951,7 @@ describe("resolveSliceWalletCeremonyMode", () => {
       expect(resolve(browser({ announces: true, userAgent: iPhone }))).toBe(
         "iframe"
       )
-      // A browser that can prove the frame visible keeps the frame, gated.
+      // A browser with visibility tracking keeps the same frame.
       expect(
         resolve(
           browser({ ethereum: true, userAgent: iPhone, visibilityProof: true })
@@ -964,23 +964,49 @@ describe("resolveSliceWalletCeremonyMode", () => {
       ).toBe("popup")
     })
 
-    it("opens its own window without a wallet where the frame can't be proven visible", () => {
-      expect(resolve(browser({ userAgent: iPhone }))).toBe("popup")
-      expect(resolve(browser({ userAgent: iPhone }), "iframe")).toBe("popup")
-      expect(resolve(browser({ userAgent: firefox }))).toBe("popup")
-      // A desktop browser with a wallet extension has a wallet on the page.
-      expect(resolve(browser({ ethereum: true, userAgent: firefox }))).toBe(
-        "iframe"
-      )
+    it("keeps an external sign-in in the page with or without a wallet extension or visibility tracking", () => {
+      for (const userAgent of [iPhone, firefox, chrome]) {
+        expect(resolve(browser({ userAgent }))).toBe("iframe")
+        expect(resolve(browser({ userAgent }), "iframe")).toBe("iframe")
+        expect(resolve(browser({ userAgent, ethereum: true }))).toBe("iframe")
+        expect(resolve(browser({ userAgent, visibilityProof: true }))).toBe(
+          "iframe"
+        )
+      }
     })
 
-    it("follows the usual rules where the frame can be proven visible", () => {
-      expect(
-        resolve(browser({ userAgent: chrome, visibilityProof: true }))
-      ).toBe("iframe")
-      expect(
-        resolve(browser({ userAgent: iPhone, visibilityProof: true }))
-      ).toBe("popup")
+    it.each([
+      iPhone,
+      "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/604.1",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.5 Safari/605.1.15"
+    ])("embeds only the external wallet's sheets on %s", (userAgent) => {
+      const account = `0x${"12".repeat(20)}`
+      const open = (path: string) =>
+        resolveSliceWalletCeremonyMode({
+          brokerAvailable: true,
+          document: Object.create(null) as Document,
+          mode: "auto",
+          path,
+          window: browser({ userAgent })
+        })
+      expect(open(path)).toBe("iframe")
+      expect(open(`/ceremony/connect?externalAccount=${account}`)).toBe(
+        "iframe"
+      )
+      for (const view of ["account", "funding", "settings"]) {
+        expect(
+          open(
+            `/ceremony/account?wallet=external&account=${account}&view=${view}`
+          )
+        ).toBe("iframe")
+        expect(open(`/ceremony/account?view=${view}`)).toBe("popup")
+      }
+      expect(open(`${path}&consentOnly=1&account=${account}`)).toBe("popup")
+      expect(open(`${path}#externalOnly=0`)).toBe("popup")
+      expect(open("/ceremony/connect?allowWalletSelection=1")).toBe("popup")
+      expect(open("/ceremony/root?externalOnly=1")).toBe("popup")
+      for (const route of sliceWalletDialogCeremonyRoutes)
+        expect(open(`/ceremony/${route}`)).toBe("popup")
     })
 
     it("leaves Slice ID's own sign-in to the usual rules", () => {

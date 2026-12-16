@@ -14,7 +14,6 @@ import type {
   SliceWalletCeremonySurface
 } from "../types"
 import { SliceWalletUserRejectedRequestError } from "../userRejectedRequest"
-import { hasInjectedWallet } from "../walletBrowser"
 import { SliceWalletUserGestureRequiredError } from "./broker"
 import { parseSliceWalletCeremonyReadyMessage } from "./protocol"
 
@@ -74,29 +73,25 @@ const brokerRequiredDialogRoutes = new Set<string>(
   sliceWalletBrokerRequiredDialogRoutes
 )
 
-const getCeremonyRoute = (path: string) => {
-  const match = /^\/ceremony\/([^/]+)$/.exec(
-    new URL(path, "https://slice.invalid").pathname
+const getCeremonyRoute = (url: URL) =>
+  /^\/ceremony\/([^/]+)$/.exec(url.pathname)?.[1]
+
+/**
+ * An external wallet confirms the sign-in itself. Its account sheet uses
+ * the connected wallet's address, so neither sheet needs Slice ID's
+ * first-party account store or an embedded approval. Offering a wallet
+ * alongside a Slice ID account is still a guarded sign-in.
+ */
+const isExternalWalletSheet = (route: string, url: URL) => {
+  // SDK paths use the query alone. A fragment could override its fields.
+  if (url.hash) return false
+  const params = url.searchParams
+  if (route === "account") return params.get("wallet") === "external"
+  return (
+    route === "connect" &&
+    params.get("consentOnly") !== "1" &&
+    (params.get("externalOnly") === "1" || params.has("externalAccount"))
   )
-  return match?.[1]
-}
-
-/**
- * The sheet Slice ID shows before an external wallet signs in. It holds no
- * passkey and approves nothing: the wallet shows and signs the request.
- */
-const isExternalWalletSheet = (path: string) =>
-  getCeremonyRoute(path) === "connect" &&
-  new URL(path, "https://slice.invalid").searchParams.get("externalOnly") ===
-    "1"
-
-/**
- * Whether the browser can prove a frame visible (IntersectionObserver v2),
- * which Slice ID's frame needs before a guarded control acts.
- */
-const supportsVisibilityTracking = (window: Window) => {
-  const entry = Reflect.get(window, "IntersectionObserverEntry")
-  return typeof entry === "function" && "isVisible" in entry.prototype
 }
 
 export const resolveSliceWalletCeremonyMode = ({
@@ -112,37 +107,22 @@ export const resolveSliceWalletCeremonyMode = ({
   path?: string
   window: Window
 }): Exclude<SliceWalletCeremonyMode, "auto"> => {
-  let route: string | undefined
-  if (path !== undefined) {
-    route = getCeremonyRoute(path)
-    if (route === undefined || !dialogRoutes.has(route)) return "popup"
-  }
-  if (mode === "popup") return mode
+  if (mode === "popup" || document === undefined) return "popup"
   if (!isIframeCapableOrigin(window.location)) return "popup"
-  // A wallet's own browser opens no second window: there the external wallet
-  // sheet shows in Slice ID's frame, which lets that sheet act without proof
-  // of visibility where the browser can't give it. Elsewhere, without that
-  // proof, the sheet opens in its own window.
-  if (path !== undefined && isExternalWalletSheet(path)) {
-    if (document !== undefined && hasInjectedWallet(window)) return "iframe"
-    if (!supportsVisibilityTracking(window)) return "popup"
+  if (mode === "auto" && window.isSecureContext === false) return "popup"
+
+  if (path !== undefined) {
+    const url = new URL(path, "https://slice.invalid")
+    const route = getCeremonyRoute(url)
+    if (!route || !dialogRoutes.has(route)) return "popup"
+    if (brokerRequiredDialogRoutes.has(route) && !brokerAvailable)
+      return "popup"
+    if (isExternalWalletSheet(route, url)) return "iframe"
   }
-  if (
-    route !== undefined &&
-    brokerRequiredDialogRoutes.has(route) &&
-    !brokerAvailable
-  ) {
-    return "popup"
-  }
-  if (mode === "iframe") return document === undefined ? "popup" : mode
-  if (
-    document === undefined ||
-    window.isSecureContext === false ||
-    isSafariWebKit(window)
-  ) {
-    return "popup"
-  }
-  return "iframe"
+
+  // WebKit partitions Slice ID's account data and lacks the frame visibility
+  // check needed for approvals. External wallet sheets need neither.
+  return mode === "auto" && isSafariWebKit(window) ? "popup" : "iframe"
 }
 
 const popupFeatures = (window: Window) => {
@@ -545,7 +525,7 @@ export const openSliceWalletCeremonyChannel = ({
   if (url.origin !== origin) {
     throw new Error("Slice Wallet ceremony paths must stay on Slice ID.")
   }
-  if (resolvedMode === "iframe" && getCeremonyRoute(url.href) !== undefined) {
+  if (resolvedMode === "iframe" && getCeremonyRoute(url) !== undefined) {
     url.pathname = url.pathname.replace(/^\/ceremony\//, "/dialog/")
   }
   url.searchParams.delete("nonce")
