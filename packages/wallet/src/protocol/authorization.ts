@@ -1,5 +1,6 @@
 import { weightedValidatorAbi } from "@slicekit/abi/wallet"
-import { PublicKey, WebAuthnP256 } from "ox"
+import { PublicKey } from "ox"
+import { Authentication } from "ox/webauthn"
 import {
   type Address,
   bytesToHex,
@@ -363,7 +364,7 @@ export const verifySliceWalletWebAuthnAssertion = ({
     return false
   }
   const origin = new URL(idOrigin).origin
-  return WebAuthnP256.verify({
+  return Authentication.verify({
     challenge,
     metadata: {
       authenticatorData: decoded.authenticatorData,

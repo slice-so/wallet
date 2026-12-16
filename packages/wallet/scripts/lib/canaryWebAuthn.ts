@@ -1,11 +1,5 @@
-import {
-  Base64,
-  Hex as OxHex,
-  P256,
-  PublicKey,
-  Signature,
-  WebAuthnP256
-} from "ox"
+import { Base64, Hex as OxHex, P256, PublicKey, Signature } from "ox"
+import { Authentication } from "ox/webauthn"
 import type { BufferSource } from "ox/webauthn/Types"
 import {
   createSliceWalletLeanSphincsSigner,
@@ -84,7 +78,7 @@ export const canaryGetFn: NonNullable<
   }
 
   const challenge = OxHex.fromBytes(toUint8Array(request.challenge))
-  const { metadata, payload } = WebAuthnP256.getSignPayload({
+  const { metadata, payload } = Authentication.getSignPayload({
     challenge,
     origin,
     rpId: request.rpId ?? rpId,

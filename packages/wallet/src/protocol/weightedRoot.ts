@@ -1,4 +1,5 @@
-import { PublicKey, WebAuthnP256 } from "ox"
+import { PublicKey } from "ox"
+import { Authentication } from "ox/webauthn"
 import {
   type Address,
   bytesToHex,
@@ -431,7 +432,7 @@ export const verifySliceWalletP256KeyApproval = ({
       return false
     const clientDataJSON = `${sliceWalletPasskeyClientDataStart}${toBase64Url(hexToBytes(challenge))}${parts.clientDataTail}`
     const origin = new URL(idOrigin).origin
-    return WebAuthnP256.verify({
+    return Authentication.verify({
       challenge,
       metadata: {
         authenticatorData: parts.authenticatorData,

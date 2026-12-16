@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { weightedValidatorAbi } from "@slicekit/abi/wallet"
-import { Base64, P256, PublicKey, WebAuthnP256 } from "ox"
+import { Base64, P256, PublicKey } from "ox"
+import { Authentication } from "ox/webauthn"
 import {
   type Address,
   createPublicClient,
@@ -207,7 +208,7 @@ const createChainClient = (chainId: number, state: ChainState) => {
 }
 
 /**
- * A software passkey that signs exactly like ox `WebAuthnP256.sign` in a
+ * A software passkey that signs exactly like ox `Authentication.sign` in a
  * browser, and the leanSPHINCS key the same prompt gives. `publicKey` is the
  * owner's key: the passkey's, then the leanSPHINCS key.
  */
@@ -232,7 +233,7 @@ const createSoftwarePasskey = async () => {
     approve: ({ hash, origin }: { hash: Hex; origin: string }) => {
       // Both keys sign the owner's challenge of the root's hash.
       const challenge = getSliceWalletCompositeKeyDigest({ hash })
-      const { metadata, payload } = WebAuthnP256.getSignPayload({
+      const { metadata, payload } = Authentication.getSignPayload({
         challenge,
         origin,
         // getSliceIdRpId() is `location.hostname` of the Slice ID page.
