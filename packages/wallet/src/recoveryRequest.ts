@@ -5,7 +5,6 @@ import {
   bytesToString,
   type Chain,
   concat,
-  encodeFunctionData,
   getAddress,
   type Hex,
   hexToBytes,
@@ -15,11 +14,7 @@ import {
   type Transport,
   type WalletClient
 } from "viem"
-import {
-  entryPoint09Abi,
-  entryPoint09Address,
-  toPackedUserOperation
-} from "viem/account-abstraction"
+import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import { call, readContract } from "viem/actions"
 import { getAction } from "viem/utils"
 import { encodeKernelCalls } from "./kernel/execution"
@@ -66,8 +61,9 @@ import {
   assertSliceWalletRecoveryFinish as assertFinish,
   readSliceWalletRecoveryFinish
 } from "./recoveryFinishEncoding"
+import { readRecoveryTransaction, recoveryCallBytes } from "./recoveryFunding"
 import { getSliceWalletCredentialIdHash } from "./registry"
-import { toSliceWalletReplayableViemUserOperation } from "./rotation/operation"
+import { encodeSliceWalletHandleOps } from "./relay/batch"
 import { createSliceWalletEoaRotationPayer } from "./rotation/payers"
 import { serializeSliceWalletReplayableUserOperation } from "./rotation/serialization"
 import type { SliceWalletPublicClient } from "./types/account"
@@ -786,12 +782,36 @@ export const sliceWalletRecoveryFinishGas =
   120_000n +
   finishApprovals * (60_000n + sliceWalletLeanSphincsProfile.verificationGas) +
   (sliceWalletRecoveryOperationGas.callGasLimit * 64n + 62n) / 63n +
-  16n *
-    (1_800n +
-      finishApprovals *
-        (330n + BigInt(sliceWalletLeanSphincsProfile.signatureBytes))) +
+  16n * BigInt(recoveryCallBytes(sliceWalletRecoveryApprovalLimit)) +
   21_000n +
   100_000n
+
+/** Price the exact signed finish, including the fee for its calldata. */
+export const readSliceWalletRecoveryFinishFunding = async ({
+  chainId,
+  client,
+  operation,
+  payer,
+  budget
+}: {
+  chainId: number
+  client: SliceWalletPublicClient
+  operation: SliceWalletReplayableUserOperation
+  payer: Address
+  budget?: bigint
+}) =>
+  (
+    await readRecoveryTransaction({
+      chainId,
+      client,
+      data: encodeSliceWalletHandleOps({
+        beneficiary: payer,
+        userOperations: [operation]
+      }),
+      gasLimit: sliceWalletRecoveryFinishGas,
+      budget
+    })
+  ).requiredEoaBalance
 
 /**
  * Sends a finish on one of its chains from `walletClient`'s account, through
@@ -801,11 +821,14 @@ export const sliceWalletRecoveryFinishGas =
  * it is simulated first: one EntryPoint would refuse costs nothing.
  */
 export const submitSliceWalletRecoveryFinish = async ({
+  budget,
   chainId,
   client,
   finish,
   walletClient
 }: {
+  /** The balance quoted for this transaction before approval. */
+  budget?: bigint
   chainId: number
   client: SliceWalletPublicClient
   finish: SliceWalletRecoveryFinish
@@ -819,6 +842,15 @@ export const submitSliceWalletRecoveryFinish = async ({
     chainId,
     client,
     gas: sliceWalletRecoveryFinishGas,
+    priceTransaction: (data) =>
+      readRecoveryTransaction({
+        chainId,
+        client,
+        data,
+        gasLimit: sliceWalletRecoveryFinishGas,
+        budget,
+        sending: true
+      }),
     walletClient
   })
   const sender = walletClient.account.address
@@ -829,17 +861,9 @@ export const submitSliceWalletRecoveryFinish = async ({
       "call"
     )({
       account: sender,
-      data: encodeFunctionData({
-        abi: entryPoint09Abi,
-        args: [
-          [
-            toPackedUserOperation(
-              toSliceWalletReplayableViemUserOperation(userOperation)
-            )
-          ],
-          sender
-        ],
-        functionName: "handleOps"
+      data: encodeSliceWalletHandleOps({
+        beneficiary: sender,
+        userOperations: [userOperation]
       }),
       gas: sliceWalletRecoveryFinishGas,
       to: entryPoint09Address

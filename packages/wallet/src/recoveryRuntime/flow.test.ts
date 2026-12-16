@@ -135,6 +135,27 @@ const fixture = (value = initial()) => {
 }
 
 describe("guided recovery flow", () => {
+  test("requires a fresh review when the pre-send read exceeds the displayed budget", async () => {
+    const { flow, runtime, setStatus } = fixture()
+    const higher = chain(8453)
+    higher.funding.requiredEoaBalance = 201n
+    await flow.refresh()
+    setStatus({ ...initial(), chains: [chain(1), higher] })
+    await flow.start()
+    expect(runtime.propose).not.toHaveBeenCalled()
+    expect(flow.getState().error?.message).toContain("fees rose above")
+    await flow.refresh()
+    await flow.start()
+    expect(runtime.propose).toHaveBeenCalledTimes(1)
+
+    setStatus(ready())
+    await flow.reviewFinish()
+    setStatus({ ...ready(), chains: [chain(1), higher] })
+    await flow.finish()
+    expect(runtime.execute).not.toHaveBeenCalled()
+    expect(flow.getState().error?.message).toContain("fees rose above")
+  })
+
   test("starts only an installed inactive recovery and resumes the actual pending wait", async () => {
     const { changes, flow, runtime } = fixture()
     await flow.refresh()

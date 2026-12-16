@@ -32,7 +32,8 @@ import {
   type SliceKernelInstall,
   type SliceWalletRecoveryGuardians,
   sliceRecoveryTimelockDelaySec,
-  sliceRecoveryTimelockExpirationSec
+  sliceRecoveryTimelockExpirationSec,
+  sliceWalletRecoveryApprovalLimit
 } from "../protocol/index"
 import {
   getKernelEntryPointNonce,
@@ -598,6 +599,12 @@ export const createSliceWalletRecoveryRuntime = async ({
   const chains = chainIds.map((chainId) =>
     connectSliceWalletRecoveryChain({
       account,
+      approvals: alone
+        ? 1
+        : Math.min(
+            guardians.guardians.length,
+            sliceWalletRecoveryApprovalLimit
+          ),
       chainId,
       connect,
       factoryVersion,

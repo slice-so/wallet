@@ -214,6 +214,36 @@ const repaidBy = (operations: readonly SliceWalletReplayableUserOperation[]) =>
   operations.map((userOperation) => ({ repaid: true, userOperation }))
 
 describe("a batch's dry run", () => {
+  test("caps a profitable batch where a higher base fee would cost more than the signed repayment", async () => {
+    const operations = [operationOf(1, { maxFeePerGas: 1_600n })]
+    const { client, runs } = nodeOf(operations, () => ({
+      ran: ran(),
+      transactionGas: 300_000n
+    }))
+    const run = await dryRunSliceWalletRelayBatch({
+      beneficiary,
+      chainId,
+      client,
+      operations: repaidBy(operations).map((operation) => ({
+        ...operation,
+        owesWei: 12_000_000n
+      })),
+      price: {
+        baseFeePerGas: 1_000n,
+        maxFeePerGas: 2_100n,
+        maxPriorityFeePerGas: 100n
+      },
+      readDataFee: async () => ({ feeWei: 18_000_000n, l1Gas: 0n })
+    })
+    // At 1,500 per gas the capped 480M repayment just covers 450M + 18M + 12M.
+    expect(run.fees).toEqual({
+      maxFeePerGas: 1_500n,
+      maxPriorityFeePerGas: 100n
+    })
+    expect(run.worth?.marginWei).toBe(102_000_000n)
+    expect(runs).toHaveLength(1)
+  })
+
   test("is one handleOps from the relayer at latest, with the gas it executes with, and is sent with it", async () => {
     const operations = [operationOf(1), operationOf(2)]
     const { client, runs } = nodeOf(operations, () => ({

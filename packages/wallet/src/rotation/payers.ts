@@ -14,6 +14,7 @@ import {
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import {
   estimateFeesPerGas,
+  estimateGas,
   getBalance,
   readContract,
   waitForTransactionReceipt
@@ -21,6 +22,7 @@ import {
 import { getAction } from "viem/utils"
 import { assertSliceWalletExecutionSafety } from "../executionSafety"
 import { resolveSliceWalletDeployment } from "../protocol/kernel"
+import type { readRecoveryTransaction } from "../recoveryFunding"
 import {
   encodeSliceWalletHandleOps,
   readSliceWalletHandleOpsFailure,
@@ -145,6 +147,7 @@ export const createSliceWalletEoaRotationPayer = ({
   client,
   gas = 7_000_000n,
   prepareTransaction = async () => {},
+  priceTransaction,
   walletClient
 }: {
   /** The account it pays for. */
@@ -155,6 +158,8 @@ export const createSliceWalletEoaRotationPayer = ({
   gas?: bigint
   /** Readies the wallet before each transaction (e.g. switches network). */
   prepareTransaction?: () => Promise<void>
+  /** Recovery alone pays the whole transaction from the external key. */
+  priceTransaction?: (data: Hex) => ReturnType<typeof readRecoveryTransaction>
   walletClient: WalletClient<Transport, Chain, Account>
 }): SliceWalletRotationPayer => {
   assertCanonicalEntryPoint(chainId)
@@ -178,28 +183,49 @@ export const createSliceWalletEoaRotationPayer = ({
           error instanceof Error ? error.message : String(error)
         )
       }
+      const quote = await priceTransaction?.(creation.factoryData)
       await prepareTransaction()
-      await confirm(
-        await walletClient.sendTransaction({
-          account: payer,
-          chain: walletClient.chain,
-          data: creation.factoryData,
-          to: creation.factory
-        })
-      )
+      const request = {
+        account: payer,
+        chain: walletClient.chain,
+        data: creation.factoryData,
+        to: creation.factory,
+        ...quote?.transaction
+      }
+      // Supplying a gas limit skips the wallet client's usual deployment check.
+      if (quote) {
+        const estimate = await getAction(
+          client,
+          estimateGas,
+          "estimateGas"
+        )(request)
+        if (estimate > quote.transaction.gas)
+          throw new SliceWalletRotationPayerRefusalError(
+            "Deployment exceeds the recovery gas limit."
+          )
+        request.gas = estimate
+      }
+      await confirm(await walletClient.sendTransaction(request))
     },
     submit: async (userOperation) => {
       assertPayableOperation({ account, chainId, userOperation })
-      const fees = await getAction(
-        client,
-        estimateFeesPerGas,
-        "estimateFeesPerGas"
-      )({ chain: client.chain }).catch(() => null)
+      const data = encodeSliceWalletHandleOps({
+        beneficiary: payer.address,
+        userOperations: [userOperation]
+      })
+      const quote = await priceTransaction?.(data)
+      const fees =
+        quote?.transaction ??
+        (await getAction(
+          client,
+          estimateFeesPerGas,
+          "estimateFeesPerGas"
+        )({ chain: client.chain }).catch(() => null))
       const gasPrice = fees?.maxFeePerGas ?? userOperation.maxFeePerGas
       const deposit = await readDeposit(client, account)
       const prefund = getSliceWalletReplayablePrefund(userOperation)
       const shortfall = prefund > deposit ? prefund - deposit : 0n
-      const required = shortfall + gas * gasPrice
+      const required = shortfall + (quote?.requiredEoaBalance ?? gas * gasPrice)
       const balance = await getAction(
         client,
         getBalance,
@@ -226,10 +252,6 @@ export const createSliceWalletEoaRotationPayer = ({
           })
         )
       }
-      const data = encodeSliceWalletHandleOps({
-        beneficiary: payer.address,
-        userOperations: [userOperation]
-      })
       // The dry run: what a node would run, before anything is signed.
       try {
         await client.request({
@@ -238,7 +260,7 @@ export const createSliceWalletEoaRotationPayer = ({
             {
               data,
               from: payer.address,
-              gas: toHex(gas),
+              gas: toHex(quote?.transaction.gas ?? gas),
               to: entryPoint09Address
             },
             "latest"
@@ -263,6 +285,7 @@ export const createSliceWalletEoaRotationPayer = ({
           chain: walletClient.chain,
           data,
           gas,
+          ...quote?.transaction,
           to: entryPoint09Address
         })
       )

@@ -3,10 +3,12 @@ import {
   createPublicClient,
   createWalletClient,
   formatEther,
+  type Hex,
   isAddressEqual,
   type LocalAccount,
-  parseGwei
+  size
 } from "viem"
+import { entryPoint09Address } from "viem/account-abstraction"
 import { readSliceWalletKernelRootOwners } from "../credentialClassification"
 import { readSliceWalletRoot } from "../protocol/authorization"
 import {
@@ -15,11 +17,16 @@ import {
   resolveSliceWalletRootProfile,
   sliceWalletRootValidators
 } from "../protocol/kernel"
+import { sliceWalletRecoveryOperationGas } from "../recovery"
 import {
-  sliceWalletRecoveryOperationGas,
-  submitRecoveryHandleOps
-} from "../recovery"
-import { readSliceWalletUserOperationEvents } from "../relay/batch"
+  assertRecoveryBudget,
+  readRecoveryTransaction,
+  recoveryCallBytes
+} from "../recoveryFunding"
+import {
+  encodeSliceWalletHandleOps,
+  readSliceWalletUserOperationEvents
+} from "../relay/batch"
 import { createSliceWalletEoaRotationPayer } from "../rotation/payers"
 import type {
   CreateSliceWalletRecoveryRuntimeParameters,
@@ -114,12 +121,14 @@ export const pickSliceWalletRecoveryRootProfile = (
  */
 export const connectSliceWalletRecoveryChain = ({
   account,
+  approvals = 1,
   chainId,
   connect,
   factoryVersion,
   payer
 }: {
   account: Address
+  approvals?: number
   chainId: number
   connect: CreateSliceWalletRecoveryRuntimeParameters["connect"]
   factoryVersion: string
@@ -177,9 +186,25 @@ export const connectSliceWalletRecoveryChain = ({
       : { installHash: root.installHash, owners: root.owners }
   }
 
-  const getFunding = async (): Promise<SliceWalletRecoveryFunding> => {
-    const fees = await publicClient.estimateFeesPerGas()
-    const maxFeePerGas = fees.maxFeePerGas ?? parseGwei("1")
+  let budget: bigint | undefined
+  let bytes = recoveryCallBytes(approvals)
+  const price = (data: Hex | number) => {
+    // A refreshed quote must cover any larger call we already tried to send.
+    if (typeof data !== "number") bytes = Math.max(bytes, size(data))
+    return readRecoveryTransaction({
+      chainId,
+      client: publicClient,
+      gasLimit: handleOpsGas,
+      data,
+      budget,
+      sending: typeof data !== "number"
+    })
+  }
+  const quoteFunding = async (): Promise<SliceWalletRecoveryFunding> => {
+    const {
+      transaction: { maxFeePerGas },
+      requiredEoaBalance
+    } = await price(bytes)
     return {
       maxFeePerGas,
       operationGas: {
@@ -188,14 +213,19 @@ export const connectSliceWalletRecoveryChain = ({
         verificationGasLimit:
           sliceWalletRecoveryOperationGas.verificationGasLimit
       },
-      // The transaction limit already includes room for EntryPoint overhead.
-      requiredEoaBalance: handleOpsGas * maxFeePerGas
+      requiredEoaBalance
     }
+  }
+
+  const getFunding = async () => {
+    const funding = await quoteFunding()
+    budget = funding.requiredEoaBalance
+    return funding
   }
 
   const assertFunded = async (transactions = 1) => {
     const [funding, balance] = await Promise.all([
-      getFunding(),
+      quoteFunding(),
       publicClient.getBalance({ address: payer.address })
     ])
     const { shortfall } = getSliceWalletRecoveryStepFunding({
@@ -207,16 +237,22 @@ export const connectSliceWalletRecoveryChain = ({
         `Fund ${payer.address} with at least ${formatEther(shortfall)} ETH on ${network.chain.name}.`
       )
     }
+    assertRecoveryBudget(funding.requiredEoaBalance, budget)
+    budget ??= funding.requiredEoaBalance
     return funding
   }
 
   /** A chain-bound operation (the recovered root's, on this chain alone). */
   const submit: SliceWalletRecoveryChain["submit"] = async (userOperation) => {
-    const hash = await submitRecoveryHandleOps({
+    const data = encodeSliceWalletHandleOps({
       beneficiary: payer.address,
-      gas: handleOpsGas,
-      userOperation,
-      walletClient
+      userOperations: [userOperation]
+    })
+    const { transaction } = await price(data)
+    const hash = await walletClient.sendTransaction({
+      data,
+      to: entryPoint09Address,
+      ...transaction
     })
     // Receipts only: a read-only RPC may not serve transactions by hash.
     const receipt = await publicClient.waitForTransactionReceipt({
@@ -247,6 +283,7 @@ export const connectSliceWalletRecoveryChain = ({
       chainId,
       client: publicClient,
       gas: handleOpsGas,
+      priceTransaction: price,
       walletClient
     }),
     publicClient,

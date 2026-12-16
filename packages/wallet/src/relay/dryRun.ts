@@ -8,6 +8,7 @@ import type {
   SliceWalletUserOperationEvent
 } from "../types/relay"
 import {
+  coveredRelayFeeCap,
   encodeSliceWalletHandleOps,
   getSliceWalletRelayL1Gas,
   getSliceWalletRelayOperationBatchGas,
@@ -214,13 +215,18 @@ export const dryRunSliceWalletRelayBatch = async <
     maxPriorityFeePerGas: bigint
   }
   /** The chain's fee and gas for a transaction of these call data. */
-  readDataFee?: (data: Hex) => Promise<{ feeWei: bigint; l1Gas: bigint }>
+  readDataFee?: (
+    data: Hex,
+    gasLimit: bigint
+  ) => Promise<{ feeWei: bigint; l1Gas: bigint }>
 }): Promise<{
   data: Hex | null
+  /** Costs outside the transaction gas limit, reserved before signing. */
+  additionalFeeWei: bigint | undefined
   dropped: { operation: Operation; refusal: SliceWalletRelayBatchRefusal }[]
   /**
-   * The fees the batch is sent with: `price`'s, or lower where what was
-   * paid for it on other chains bounds them. Null without `price` or a
+   * The fees the batch is sent with, capped by what it repays through a
+   * base fee rise or what was prepaid. Null without `price` or a
    * batch.
    */
   fees: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | null
@@ -233,6 +239,7 @@ export const dryRunSliceWalletRelayBatch = async <
   worth: SliceWalletRelayWorth | null
 }> => {
   const none = {
+    additionalFeeWei: undefined,
     data: null,
     fees: null,
     gasLimit: 0n,
@@ -324,15 +331,21 @@ export const dryRunSliceWalletRelayBatch = async <
     }
     const worthy = price !== undefined && current.every(({ repaid }) => repaid)
     const paid = price !== undefined && current.some(isPaidFor)
-    const dataFee =
-      worthy || paid || chargesSliceWalletRelayL1Gas(chainId)
-        ? await readDataFee(simulated.data)
-        : { feeWei: 0n, l1Gas: 0n }
-    const gasLimit = getSliceWalletRelayBatchGasLimit({
-      l1Gas: dataFee.l1Gas,
+    const executionGas = getSliceWalletRelayBatchGasLimit({
+      l1Gas: 0n,
       userOperations: current.map(({ userOperation }) => userOperation)
     })
+    const dataFee =
+      worthy || paid || chargesSliceWalletRelayL1Gas(chainId)
+        ? await readDataFee(simulated.data, executionGas)
+        : { feeWei: 0n, l1Gas: 0n }
+    const gasLimit = executionGas + getSliceWalletRelayL1Gas(dataFee.l1Gas)
     const sent = {
+      additionalFeeWei: chargesSliceWalletRelayL1Gas(chainId)
+        ? 0n
+        : worthy || paid
+          ? dataFee.feeWei
+          : undefined,
       data: simulated.data,
       dropped,
       fees:
@@ -371,7 +384,7 @@ export const dryRunSliceWalletRelayBatch = async <
       }
     }
     if (!worthy) return { ...sent, worth: null }
-    const worth = getSliceWalletRelayWorth({
+    const costs = {
       baseFeePerGas: price.baseFeePerGas,
       dataFeeWei: dataFee.feeWei,
       operations: accounted.map(({ event, operation }) => ({
@@ -381,8 +394,17 @@ export const dryRunSliceWalletRelayBatch = async <
       })),
       owedWei: current.reduce((sum, { owesWei: wei = 0n }) => sum + wei, 0n),
       transaction: { gasUsed: simulated.gasUsed, ...price }
-    })
-    if (worth.covered) return { ...sent, worth }
+    }
+    const worth = getSliceWalletRelayWorth(costs)
+    if (worth.covered)
+      return {
+        ...sent,
+        fees: {
+          maxFeePerGas: coveredRelayFeeCap(costs),
+          maxPriorityFeePerGas: price.maxPriorityFeePerGas
+        },
+        worth
+      }
     // The operation repaying least for each gas unit it was charged; the
     // later one on a tie.
     let lowest = 0

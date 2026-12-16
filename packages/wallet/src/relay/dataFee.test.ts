@@ -16,10 +16,12 @@ import {
   chargesSliceWalletRelayL1Gas,
   readSliceWalletRelayDataFee,
   readSliceWalletRelayDataFeePerByte,
-  readSliceWalletRelayDataFees
+  readSliceWalletRelayDataFees,
+  readSliceWalletTransactionOverhead
 } from "./dataFee"
 
 const abi = parseAbi([
+  "function getOperatorFee(uint256 gasUsed) view returns (uint256)",
   "function getL1FeeUpperBound(uint256 unsignedTxSize) view returns (uint256)",
   "function gasEstimateL1Component(address to, bool contractCreation, bytes data) payable returns (uint64 gasEstimateForL1, uint256 baseFee, uint256 l1BaseFeeEstimate)"
 ])
@@ -43,6 +45,42 @@ const nodeOf = (answer: (call: { data: Hex; to: Address }) => Hex) => {
 const data = toHex(new Uint8Array(1_952).fill(0xab))
 
 describe("a chain's data fee", () => {
+  test("reserves the OP operator fee and data upper bound together and refuses a partial quote", async () => {
+    let complete = true
+    const { client, calls } = nodeOf(({ data }) => {
+      const decoded = decodeFunctionData({ abi: multicall3Abi, data })
+      if (decoded.functionName !== "aggregate3")
+        throw new Error("Missing rollup multicall")
+      expect(
+        decoded.args[0].map(({ callData }) =>
+          decodeFunctionData({ abi, data: callData })
+        )
+      ).toEqual([
+        { functionName: "getL1FeeUpperBound", args: [2_080n] },
+        { functionName: "getOperatorFee", args: [5_000_000n] }
+      ])
+      return encodeFunctionResult({
+        abi: multicall3Abi,
+        functionName: "aggregate3",
+        result: (complete ? [100n, 7n] : [100n]).map((fee) => ({
+          success: true,
+          returnData: toHex(fee, { size: 32 })
+        }))
+      })
+    })
+    const quote = () =>
+      readSliceWalletTransactionOverhead({
+        chainId: 10,
+        client,
+        data,
+        gasLimit: 5_000_000n
+      })
+    expect(await quote()).toEqual({ feeWei: 107n, l1Gas: 0n })
+    expect(calls).toHaveLength(1)
+    complete = false
+    await expect(quote()).rejects.toThrow("every data fee")
+  })
+
   test("is GasPriceOracle's upper bound for the transaction's size on OP Stack, apart from its gas", async () => {
     for (const chainId of [8453, 10]) {
       const { calls, client } = nodeOf(() =>

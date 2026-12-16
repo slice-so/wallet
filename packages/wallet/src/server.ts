@@ -110,7 +110,8 @@ export {
   chargesSliceWalletRelayL1Gas,
   readSliceWalletRelayDataFee,
   readSliceWalletRelayDataFeePerByte,
-  readSliceWalletRelayDataFees
+  readSliceWalletRelayDataFees,
+  readSliceWalletTransactionOverhead
 } from "./relay/dataFee"
 export {
   dryRunSliceWalletRelayBatch,

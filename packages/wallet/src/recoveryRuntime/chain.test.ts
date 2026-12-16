@@ -4,13 +4,15 @@ import {
   concat,
   custom,
   decodeFunctionData,
+  encodeAbiParameters,
   encodeFunctionResult,
   type Hex,
   isAddressEqual,
-  multicall3Abi
+  multicall3Abi,
+  toHex
 } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
-import { base, mainnet } from "viem/chains"
+import { arbitrum, base, mainnet } from "viem/chains"
 import { kernelRootAbi } from "../protocol/kernel/abi"
 import {
   sliceWalletCurrentDeploymentProfileId,
@@ -19,6 +21,7 @@ import {
 } from "../protocol/kernel/deploymentProfiles"
 import { getSliceWalletOwnerId } from "../protocol/ownerKey"
 import { testOwnerKey } from "../protocol/test/testOwnerKey"
+import { readRecoveryTransaction } from "../recoveryFunding"
 import { createRootChain } from "../test/rootChain"
 import {
   connectSliceWalletRecoveryChain,
@@ -34,7 +37,7 @@ const payer = privateKeyToAccount(
 )
 
 /** A recovery's chain over `createRootChain`'s answers, recording each request. */
-const chainOf = (deployed: boolean) => {
+const chainOf = (deployed: boolean, transport?: ReturnType<typeof custom>) => {
   const held = createRootChain({
     account,
     state: { deployed, owners: [publicKey] }
@@ -45,7 +48,7 @@ const chainOf = (deployed: boolean) => {
     connect: () => ({
       batchFetch: async () => [],
       chain: base,
-      transport: custom(held.client)
+      transport: transport ?? custom(held.client)
     }),
     factoryVersion: sliceWalletCurrentDeploymentProfileId,
     payer
@@ -53,12 +56,89 @@ const chainOf = (deployed: boolean) => {
   return { chain, held }
 }
 
+const rollupCosts = (dataFee: bigint, operatorFee: bigint) =>
+  encodeFunctionResult({
+    abi: multicall3Abi,
+    functionName: "aggregate3",
+    result: [dataFee, operatorFee].map((fee) => ({
+      success: true,
+      returnData: toHex(fee, { size: 32 })
+    }))
+  })
+
+test("reserves Arbitrum data gas with room once and uses the actual bytes at submission", async () => {
+  const { chain } = chainOf(true)
+  spyOn(chain.publicClient, "estimateFeesPerGas").mockResolvedValue({
+    maxFeePerGas: 22n,
+    maxPriorityFeePerGas: 2n
+  })
+  spyOn(chain.publicClient, "request").mockResolvedValue(
+    encodeAbiParameters(
+      [{ type: "uint64" }, { type: "uint256" }, { type: "uint256" }],
+      [400n, 10n, 100n]
+    )
+  )
+  const args = {
+    chainId: arbitrum.id,
+    client: chain.publicClient,
+    gasLimit: 5_000_000n
+  }
+  const quote = await readRecoveryTransaction({ ...args, data: 2048 })
+  expect(quote.requiredEoaBalance).toBe(5_001_000n * 22n)
+  const sent = await readRecoveryTransaction({
+    ...args,
+    data: "0x1234",
+    budget: quote.requiredEoaBalance,
+    sending: true
+  })
+  expect(sent.transaction.gas).toBe(5_000_500n)
+  expect(sent.requiredEoaBalance).toBe(5_000_500n * 22n)
+})
+
+test("keeps a funded quote through a base fee spike, and asks for more beyond it", async () => {
+  let baseFee = 10n
+  const { chain } = chainOf(
+    true,
+    custom({
+      request: async ({ method }: { method: string }) => {
+        switch (method) {
+          case "eth_getBlockByNumber":
+            return { baseFeePerGas: toHex(baseFee) }
+          case "eth_maxPriorityFeePerGas":
+            return "0x2"
+          case "eth_call":
+            return rollupCosts(11n, 7n)
+          default:
+            throw new Error(method)
+        }
+      }
+    })
+  )
+  const balance = 5_000_000n * 22n + 18n
+  const held = spyOn(chain.publicClient, "getBalance").mockResolvedValue(
+    balance
+  )
+  expect(await chain.getFunding()).toMatchObject({
+    maxFeePerGas: 22n,
+    requiredEoaBalance: balance
+  })
+  baseFee = 20n
+  expect((await chain.assertFunded()).maxFeePerGas).toBe(22n)
+  baseFee = 21n
+  await expect(chain.assertFunded()).rejects.toThrow("0.00000000011 ETH")
+  held.mockResolvedValue(3n * balance)
+  await expect(chain.assertFunded()).rejects.toThrow("fees rose above")
+  expect((await chain.getFunding()).maxFeePerGas).toBe(44n)
+  expect((await chain.assertFunded()).maxFeePerGas).toBe(44n)
+})
+
 test("recovery requires the full transaction gas limit once per send, down to the last wei", async () => {
   const { chain } = chainOf(true)
   spyOn(chain.publicClient, "estimateFeesPerGas").mockResolvedValue({
     maxFeePerGas: 1_000_000_298n,
     maxPriorityFeePerGas: 1_000_000_000n
   })
+  spyOn(chain.publicClient, "request").mockResolvedValue(rollupCosts(0n, 0n))
   const required = 5_000_001_490_000_000n
   const balance = spyOn(chain.publicClient, "getBalance").mockResolvedValue(
     required

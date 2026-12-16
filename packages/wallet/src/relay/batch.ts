@@ -362,3 +362,30 @@ export const getSliceWalletRelayWorth = ({
     repaidWei
   }
 }
+
+/**
+ * Highest transaction cap still covered if the base fee rises before mining.
+ * Up to cap minus tip, cost rises linearly and each repayment rises until its
+ * signed cap, then flattens. The lowest margin is at one of the endpoints.
+ * Beyond that point cost is flat and repayments cannot fall. The caller has
+ * already checked the first endpoint at the next block's price.
+ */
+export const coveredRelayFeeCap = (
+  input: Parameters<typeof getSliceWalletRelayWorth>[0]
+) => {
+  const { maxFeePerGas, maxPriorityFeePerGas } = input.transaction
+  const covered = (cap: bigint) =>
+    getSliceWalletRelayWorth({
+      ...input,
+      baseFeePerGas: cap - maxPriorityFeePerGas
+    }).covered
+  let low = input.baseFeePerGas + maxPriorityFeePerGas
+  if (low >= maxFeePerGas || covered(maxFeePerGas)) return maxFeePerGas
+  let high = maxFeePerGas
+  while (high - low > 1n) {
+    const mid = (low + high) / 2n
+    if (covered(mid)) low = mid
+    else high = mid
+  }
+  return low
+}

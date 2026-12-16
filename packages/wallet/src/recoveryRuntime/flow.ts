@@ -1,3 +1,7 @@
+import {
+  assertRecoveryBudget,
+  RecoveryBudgetExceededError
+} from "../recoveryFunding"
 import type {
   SliceWalletRecoveryFlowError,
   SliceWalletRecoveryFlowMessages,
@@ -103,7 +107,11 @@ export const describeSliceWalletRecoveryError = (
   error: Error | null
 ): SliceWalletRecoveryFlowError => {
   const detail = error?.message ?? "Recovery could not continue."
-  if (error?.name === noticeName) return { detail, message: detail }
+  if (
+    error?.name === noticeName ||
+    error instanceof RecoveryBudgetExceededError
+  )
+    return { detail, message: detail }
   const fundingNetwork = / ETH on ([^.]+)\.$/.exec(detail)?.[1]
   const message = isSliceWalletRecoveryWalletRejection(error)
     ? "The request was declined in your wallet. You can try again when you’re ready."
@@ -174,7 +182,22 @@ export const createSliceWalletRecoveryFlow = ({
     })
     return status
   }
-  const read = async () => show(await runtime.getStatus())
+  // A read during an action can refresh the display, but only the person
+  // reviewing that display can approve a higher budget for the next send.
+  const read = async (reviewed?: SliceWalletRecoveryRuntimeStatus | null) => {
+    const status = show(await runtime.getStatus())
+    if (reviewed && !status.completed)
+      for (const { chainId, funding } of status.chains) {
+        const previous = reviewed.chains.find(
+          (chain) => chain.chainId === chainId
+        )
+        assertRecoveryBudget(
+          funding.requiredEoaBalance,
+          previous?.funding.requiredEoaBalance
+        )
+      }
+    return status
+  }
   const run = async (message: string, task: () => Promise<void>) => {
     if (state.busy) return
     epoch += 1
@@ -204,7 +227,8 @@ export const createSliceWalletRecoveryFlow = ({
     },
     finish: () =>
       run("Confirming recovery…", async () => {
-        let status = await read()
+        const reviewed = state.status
+        let status = await read(reviewed)
         if (status.completed) return
         if (status.recoveredRoot === null) {
           if (
@@ -217,7 +241,7 @@ export const createSliceWalletRecoveryFlow = ({
               "The recovery waiting period is not complete or the proposal has expired."
             )
           await runtime.execute()
-          status = await read()
+          status = await read(reviewed)
           if (status.recoveredRoot === null)
             throw new Error("The replacement root could not be confirmed.")
         }
@@ -229,7 +253,7 @@ export const createSliceWalletRecoveryFlow = ({
         ) {
           emit({ message: "Signing out every app…" })
           await runtime.invalidateAuthorizations()
-          status = await read()
+          status = await read(reviewed)
           if (!status.authorizationInvalidationConfirmed)
             throw new Error(
               "App authorization invalidation could not be confirmed."
@@ -280,7 +304,7 @@ export const createSliceWalletRecoveryFlow = ({
     },
     start: () =>
       run(messages.start, async () => {
-        const status = await read()
+        const status = await read(state.status)
         if (getSliceWalletRecoveryStage(status) !== "start") return
         // Starting again after a cancelled or expired recovery is the
         // person's choice, made here: only then is the old request dropped.

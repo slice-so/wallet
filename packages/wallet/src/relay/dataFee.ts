@@ -1,5 +1,6 @@
 import {
   type Address,
+  decodeAbiParameters,
   decodeFunctionResult,
   encodeFunctionData,
   type Hex,
@@ -21,6 +22,7 @@ const gasPriceOracle: Address = "0x420000000000000000000000000000000000000F"
 const nodeInterface: Address = "0x00000000000000000000000000000000000000C8"
 
 const dataFeeAbi = parseAbi([
+  "function getOperatorFee(uint256 gasUsed) view returns (uint256)",
   "function getL1FeeUpperBound(uint256 unsignedTxSize) view returns (uint256)",
   "function gasEstimateL1Component(address to, bool contractCreation, bytes data) payable returns (uint64 gasEstimateForL1, uint256 baseFee, uint256 l1BaseFeeEstimate)"
 ])
@@ -129,6 +131,25 @@ export const readSliceWalletRelayDataFees = async ({
         readSliceWalletRelayDataFee({ chainId, client, data: one })
       )
     )
+  const fees = await readOracleFees(
+    chainId,
+    client,
+    data.map((one) => ({
+      functionName: "getL1FeeUpperBound",
+      amount: BigInt(size(one))
+    }))
+  )
+  return fees.map((feeWei) => ({ feeWei, l1Gas: 0n }))
+}
+
+const readOracleFees = async (
+  chainId: number,
+  client: SliceWalletPublicClient,
+  calls: readonly {
+    functionName: "getL1FeeUpperBound" | "getOperatorFee"
+    amount: bigint
+  }[]
+) => {
   const multicall =
     getSliceWalletChainPolicy(chainId).chain.contracts?.multicall3?.address ??
     sliceWalletSimulationMulticall
@@ -140,12 +161,12 @@ export const readSliceWalletRelayDataFees = async ({
       encodeFunctionData({
         abi: multicall3Abi,
         args: [
-          data.map((one) => ({
+          calls.map(({ functionName, amount }) => ({
             allowFailure: false,
             callData: encodeFunctionData({
               abi: dataFeeAbi,
-              args: [BigInt(size(one))],
-              functionName: "getL1FeeUpperBound"
+              args: [amount],
+              functionName
             }),
             target: gasPriceOracle
           }))
@@ -155,16 +176,15 @@ export const readSliceWalletRelayDataFees = async ({
     ),
     functionName: "aggregate3"
   })
-  if (results.length !== data.length)
+  if (
+    results.length !== calls.length ||
+    results.some(({ success }) => !success)
+  )
     throw new Error("The chain didn't answer every data fee.")
-  return results.map(({ returnData }) => ({
-    feeWei: decodeFunctionResult({
-      abi: dataFeeAbi,
-      data: returnData,
-      functionName: "getL1FeeUpperBound"
-    }),
-    l1Gas: 0n
-  }))
+  return results.map(
+    ({ returnData }) =>
+      decodeAbiParameters([{ type: "uint256" }], returnData)[0]
+  )
 }
 
 /** The bytes a data-fee rate is read for: about one operation's. */
@@ -184,14 +204,56 @@ export const readSliceWalletRelayDataFeePerByte = async ({
   client: SliceWalletPublicClient
 }) => {
   if (dataFeeKindOf(chainId) === null) return 0n
-  // Bytes that look random: compressing them saves nothing.
-  const words = Array.from({ length: sampleBytes / 32 }, (_, index) =>
-    keccak256(toHex(index, { size: 32 })).slice(2)
-  )
   const { feeWei } = await readSliceWalletRelayDataFee({
     chainId,
     client,
-    data: `0x${words.join("")}`
+    data: sampleData()
   })
   return (feeWei + BigInt(sampleBytes) - 1n) / BigInt(sampleBytes)
+}
+
+const sampleData = (): Hex => {
+  // Incompressible bytes, like a signature that has yet to be collected.
+  const words = Array.from({ length: sampleBytes / 32 }, (_, index) =>
+    keccak256(toHex(index, { size: 32 })).slice(2)
+  )
+  return `0x${words.join("")}`
+}
+
+/** The rollup costs of a whole transaction, including OP's operator fee.
+ * Before signing a recovery we have only the size of its expected calldata.
+ * On Arbitrum scale an incompressible sample until the real bytes exist.
+ */
+export const readSliceWalletTransactionOverhead = async ({
+  chainId,
+  client,
+  data,
+  gasLimit
+}: {
+  chainId: number
+  client: SliceWalletPublicClient
+  data: Hex | number
+  gasLimit: bigint
+}) => {
+  const kind = dataFeeKindOf(chainId)
+  if (kind === null) return { feeWei: 0n, l1Gas: 0n }
+  if (kind === "op-stack") {
+    // Allow for the unsigned EIP-1559 envelope. The oracle adds the signature.
+    const bytes = typeof data === "number" ? data : size(data)
+    const fees = await readOracleFees(chainId, client, [
+      { functionName: "getL1FeeUpperBound", amount: BigInt(bytes + 128) },
+      { functionName: "getOperatorFee", amount: gasLimit }
+    ])
+    return { feeWei: fees.reduce((sum, fee) => sum + fee, 0n), l1Gas: 0n }
+  }
+  if (typeof data !== "number")
+    return readSliceWalletRelayDataFee({ chainId, client, data })
+  const sample = await readSliceWalletRelayDataFee({
+    chainId,
+    client,
+    data: sampleData()
+  })
+  const scale = (amount: bigint) =>
+    (amount * BigInt(data) + BigInt(sampleBytes - 1)) / BigInt(sampleBytes)
+  return { feeWei: scale(sample.feeWei), l1Gas: scale(sample.l1Gas) }
 }

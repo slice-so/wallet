@@ -615,8 +615,11 @@ const createChain = ({
     }
   }
 
+  const signedPrices: (bigint | undefined)[] = []
+  let baseFee = 1n
   const send = async (raw: Hex) => {
     const transaction = parseTransaction(raw)
+    signedPrices.push(transaction.maxFeePerGas)
     const from = await recoverTransactionAddress({
       serializedTransaction: raw as never
     })
@@ -679,6 +682,8 @@ const createChain = ({
   /** WeightedValidator's views the chain answered, in order. */
   const rootReads: string[] = []
   const call = ({ data, to }: { data: Hex; to: Address }): Hex => {
+    if (isAddressEqual(to, "0x420000000000000000000000000000000000000F"))
+      return toHex(0n, { size: 32 })
     if (isAddressEqual(to, account)) {
       if (!deployed) return "0x"
       // Kernel's root: WeightedValidator, once the account has code.
@@ -903,7 +908,7 @@ const createChain = ({
         return numberToHex(blockNumber)
       case "eth_getBlockByNumber":
         return {
-          baseFeePerGas: "0x1",
+          baseFeePerGas: toHex(baseFee),
           difficulty: "0x0",
           extraData: "0x",
           gasLimit: "0x1c9c380",
@@ -990,6 +995,10 @@ const createChain = ({
   }
 
   return {
+    signedPrices,
+    setBaseFee: (fee: bigint) => {
+      baseFee = fee
+    },
     /** Advances the chain's clock. */
     advance: (seconds: bigint) => {
       now += seconds
@@ -2701,6 +2710,50 @@ describe("recovery runtime", () => {
     )
     expect(createReplacementCredential).not.toHaveBeenCalled()
     expect(chains[0].sent).toEqual([])
+  })
+
+  it("signs deployments and proposals at the funded cap even when gas rises during passkey approval", async () => {
+    const chains = await createChains({
+      account: keyAccount,
+      creationGuardians: keyGuardians
+    })
+    for (const chain of chains) {
+      chain.setBaseFee(10n)
+      chain.setBalance(payerAddress, 2n * 5_000_000n * 21n)
+    }
+    const runtime = await createSliceWalletRecoveryRuntime({
+      ...runtimeOptions(chains, {
+        createReplacementCredential: async () => {
+          for (const chain of chains) chain.setBaseFee(19n)
+          return replacement
+        }
+      }),
+      source: keySource
+    })
+    await runtime.propose()
+    for (const chain of chains) {
+      expect(chain.methods).toContain("eth_estimateGas")
+      expect(chain.signedPrices).toEqual([21n, 21n])
+    }
+  })
+
+  it("won’t spend past the reviewed cap when the base fee spikes during the passkey prompt", async () => {
+    const chains = await createChains({
+      account: keyAccount,
+      creationGuardians: keyGuardians
+    })
+    for (const chain of chains) chain.deploy()
+    const runtime = await createSliceWalletRecoveryRuntime({
+      ...runtimeOptions(chains, {
+        createReplacementCredential: async () => {
+          for (const chain of chains) chain.setBaseFee(3n)
+          return replacement
+        }
+      }),
+      source: keySource
+    })
+    await expect(runtime.propose()).rejects.toThrow(/fees rose above/)
+    for (const chain of chains) expect(chain.signedPrices).toEqual([])
   })
 
   it("checks the payer's balance on every chain before it creates a passkey", async () => {
