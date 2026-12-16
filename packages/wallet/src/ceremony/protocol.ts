@@ -37,6 +37,7 @@ import type {
   SliceWalletCeremonyRootSignRequest,
   SliceWalletCeremonyWalletListBackMessage,
   SliceWalletCeremonyWalletListMessage,
+  SliceWalletCeremonyWindowRequestMessage,
   SliceWalletFrameCheckoutKey,
   SliceWalletRootSignatureRequest,
   SliceWalletSheetBounds
@@ -564,6 +565,20 @@ export const parseSliceWalletCeremonyResponse = (
     type: "slice-wallet:ceremony-error",
     version: 1
   }
+}
+
+/** `popup-required` as a frame sends it to the host's window, from a tap. */
+export const parseSliceWalletCeremonyWindowRequestMessage = (
+  value: SliceWalletProtocolValue
+): SliceWalletCeremonyWindowRequestMessage => {
+  const { step, ...required } = record(value, "Ceremony window request")
+  const message = parseSliceWalletCeremonyResponse(required)
+  if (
+    message.type !== "slice-wallet:popup-required" ||
+    (step !== undefined && step !== "create")
+  )
+    throw new Error("Ceremony window request is invalid.")
+  return step === undefined ? message : { ...message, step }
 }
 
 export const parseSliceWalletCeremonyAccountMessage = (

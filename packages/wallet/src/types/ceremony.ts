@@ -269,6 +269,19 @@ export type SliceWalletCeremonyPopupRequiredMessage = {
   version: 1
 }
 
+/** Where a ceremony's window starts, instead of at its first step. */
+export type SliceWalletCeremonyWindowStep = "create"
+
+/**
+ * The same, sent to the host's window from the person's tap in the frame, so
+ * the host can open the window within it. Only a host that named
+ * `windowHandoff=1` in the frame's fragment listens for it.
+ */
+export type SliceWalletCeremonyWindowRequestMessage =
+  SliceWalletCeremonyPopupRequiredMessage & {
+    step?: SliceWalletCeremonyWindowStep
+  }
+
 export type SliceWalletCeremonyResponse =
   | SliceWalletCeremonyAuthorizationMessage
   | SliceWalletCeremonyAuthorizationsMessage

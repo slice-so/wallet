@@ -15,6 +15,11 @@ import type {
 } from "../types"
 import { SliceWalletUserRejectedRequestError } from "../userRejectedRequest"
 import { SliceWalletUserGestureRequiredError } from "./broker"
+import {
+  claimRequestedCeremonyWindow,
+  listenForCeremonyWindowRequest,
+  openCeremonyWindow
+} from "./ceremonyWindow"
 import { parseSliceWalletCeremonyReadyMessage } from "./protocol"
 
 const ceremonyClosedPollIntervalMs = 100
@@ -39,15 +44,6 @@ export const createSliceWalletCeremonyNonce = (window: Window): Hex => {
   const bytes = new Uint8Array(32)
   window.crypto.getRandomValues(bytes)
   return bytesToHex(bytes)
-}
-
-const isSafariWebKit = (window: Window) => {
-  const userAgent = window.navigator.userAgent
-  return (
-    /iP(?:ad|hone|od)/.test(userAgent) ||
-    (/Safari/.test(userAgent) &&
-      !/(?:Chrome|Chromium|CriOS|Edg|FxiOS|OPiOS)/.test(userAgent))
-  )
 }
 
 const isIframeCapableOrigin = (location: Location) =>
@@ -77,23 +73,10 @@ const getCeremonyRoute = (url: URL) =>
   /^\/ceremony\/([^/]+)$/.exec(url.pathname)?.[1]
 
 /**
- * An external wallet confirms the sign-in itself. Its account sheet uses
- * the connected wallet's address, so neither sheet needs Slice ID's
- * first-party account store or an embedded approval. Offering a wallet
- * alongside a Slice ID account is still a guarded sign-in.
+ * Where a ceremony opens: in the page wherever a frame can show it, Safari
+ * and every iOS browser included. The frame asks for a window itself, from
+ * the person's tap, for what the browser won't let it do or show there.
  */
-const isExternalWalletSheet = (route: string, url: URL) => {
-  // SDK paths use the query alone. A fragment could override its fields.
-  if (url.hash) return false
-  const params = url.searchParams
-  if (route === "account") return params.get("wallet") === "external"
-  return (
-    route === "connect" &&
-    params.get("consentOnly") !== "1" &&
-    (params.get("externalOnly") === "1" || params.has("externalAccount"))
-  )
-}
-
 export const resolveSliceWalletCeremonyMode = ({
   brokerAvailable = false,
   document,
@@ -117,19 +100,8 @@ export const resolveSliceWalletCeremonyMode = ({
     if (!route || !dialogRoutes.has(route)) return "popup"
     if (brokerRequiredDialogRoutes.has(route) && !brokerAvailable)
       return "popup"
-    if (isExternalWalletSheet(route, url)) return "iframe"
   }
-
-  // WebKit partitions Slice ID's account data and lacks the frame visibility
-  // check needed for approvals. External wallet sheets need neither.
-  return mode === "auto" && isSafariWebKit(window) ? "popup" : "iframe"
-}
-
-const popupFeatures = (window: Window) => {
-  const mobile =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(max-width: 640px)").matches
-  return mobile ? undefined : "popup,width=760,height=800"
+  return "iframe"
 }
 
 /** Ends a popup's "waiting" report while its window stays open. */
@@ -171,19 +143,25 @@ const createPopupSurface = ({
   url: URL
   window: Window
 }): SliceWalletCeremonySurface => {
+  // The frame this ceremony started in may have opened its window already.
+  const requested = claimRequestedCeremonyWindow(window, name)
   const waiting = ceremonyBroker?.getActivePopup?.() ?? null
   if (
     waiting !== null &&
     exclusivePopupKinds.has(waiting.kind) &&
     (ceremonyKind === undefined || exclusivePopupKinds.has(ceremonyKind))
   ) {
+    requested?.popup.close()
     throw new Error("Another Slice ID window is already waiting.")
   }
-  // Open an inherited-origin document first so extension-owned callers retain
-  // an opener bridge after Chrome navigates the popup to the web ceremony.
-  const popup = window.open("", name, popupFeatures(window))
+  const popup = requested?.popup ?? openCeremonyWindow(window, name)
   if (popup === null) {
     throw new SliceWalletUserGestureRequiredError("popup_blocked")
+  }
+  if (requested?.step !== undefined) {
+    const fragmentParameters = new URLSearchParams(url.hash.slice(1))
+    fragmentParameters.set("step", requested.step)
+    url.hash = fragmentParameters.toString()
   }
   popup.location.href = url.href
   let closedByHost = false
@@ -532,6 +510,8 @@ export const openSliceWalletCeremonyChannel = ({
   const fragmentParameters = new URLSearchParams(url.hash.slice(1))
   fragmentParameters.set("nonce", nonce)
   if (prewarm) fragmentParameters.set("prewarm", "1")
+  // The frame can ask this page for a window (`listenForCeremonyWindowRequest`).
+  if (resolvedMode === "iframe") fragmentParameters.set("windowHandoff", "1")
   for (const [name, value] of Object.entries(
     inlineMount?.fragmentParameters ?? {}
   )) {
@@ -540,9 +520,13 @@ export const openSliceWalletCeremonyChannel = ({
   url.hash = fragmentParameters.toString()
   const binding = new AbortController()
   const unbound = binding.signal
-  // The rebind listener lives exactly as long as the surface does.
+  // These listeners live exactly as long as the surface does.
   let stopRebind = () => {}
-  const onClose = () => stopRebind()
+  let stopWindowRequest = () => {}
+  const onClose = () => {
+    stopRebind()
+    stopWindowRequest()
+  }
   let surface: SliceWalletCeremonySurface
   if (resolvedMode === "iframe") {
     if (document === undefined) {
@@ -634,6 +618,15 @@ export const openSliceWalletCeremonyChannel = ({
       stopRebind = () => window.removeEventListener("message", onRebind)
       const channel = new MessageChannel()
       channel.port1.start()
+      if (resolvedMode === "iframe")
+        stopWindowRequest = listenForCeremonyWindowRequest({
+          name: popupName,
+          nonce,
+          origin,
+          port: channel.port1,
+          source: surface.source,
+          window
+        })
       surface.postMessage(
         {
           ...(extensionRoute === undefined ? {} : { extensionRoute }),

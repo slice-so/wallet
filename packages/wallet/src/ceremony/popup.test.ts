@@ -771,7 +771,7 @@ describe("resolveSliceWalletCeremonyMode", () => {
     }
   })
 
-  it("never embeds without a document and lets explicit iframe override Safari", () => {
+  it("never embeds without a document, and embeds on request in an insecure context", () => {
     const window = Object.assign(Object.create(null) as Window, {
       isSecureContext: false,
       location: { hostname: "shop.slice.so", protocol: "https:" },
@@ -840,23 +840,30 @@ describe("resolveSliceWalletCeremonyMode", () => {
     ).toBe("iframe")
   })
 
-  it("uses a top-level surface on Safari", () => {
+  it.each([
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.5 Safari/605.1.15",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:140.0) Gecko/20100101 Firefox/140.0"
+  ])("opens every ceremony in the page on %s", (userAgent) => {
     const window = Object.assign(Object.create(null) as Window, {
       isSecureContext: true,
       location: { hostname: "shop.slice.so", protocol: "https:" },
-      navigator: {
-        userAgent:
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.5 Safari/605.1.15"
-      }
+      navigator: { userAgent }
     })
-
-    expect(
+    const open = (path: string, mode: "auto" | "popup" = "auto") =>
       resolveSliceWalletCeremonyMode({
+        brokerAvailable: true,
         document: Object.create(null) as Document,
-        mode: "auto",
+        mode,
+        path,
         window
       })
-    ).toBe("popup")
+    for (const route of sliceWalletDialogCeremonyRoutes)
+      expect(open(`/ceremony/${route}`)).toBe("iframe")
+    expect(open("/ceremony/connect?externalOnly=1")).toBe("iframe")
+    // The app's own choice of a window wins.
+    expect(open("/ceremony/connect", "popup")).toBe("popup")
   })
 
   it("uses a top-level surface on non-loopback HTTP origins", () => {
@@ -895,137 +902,4 @@ describe("resolveSliceWalletCeremonyMode", () => {
       ).toBe("iframe")
     }
   )
-
-  describe("the external wallet sheet", () => {
-    const path = "/ceremony/connect?chainId=8453&externalOnly=1"
-    const iPhone =
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
-    const firefox =
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:140.0) Gecko/20100101 Firefox/140.0"
-    const chrome = "Mozilla/5.0 Chrome/140.0 Safari/537.36"
-    class VisibleEntry {}
-    Object.defineProperty(VisibleEntry.prototype, "isVisible", {
-      value: false
-    })
-    const browser = ({
-      announces = false,
-      ethereum = false,
-      userAgent,
-      visibilityProof = false
-    }: {
-      announces?: boolean
-      ethereum?: boolean
-      userAgent: string
-      visibilityProof?: boolean
-    }) => {
-      const window = Object.assign(new EventTarget() as Window, {
-        isSecureContext: true,
-        location: { hostname: "dashboard.slice.so", protocol: "https:" },
-        navigator: { userAgent },
-        ...(ethereum ? { ethereum: {} } : {}),
-        ...(visibilityProof ? { IntersectionObserverEntry: VisibleEntry } : {})
-      })
-      // An EIP-6963 wallet answers the request as it is dispatched.
-      if (announces)
-        window.addEventListener("eip6963:requestProvider", () =>
-          window.dispatchEvent(new Event("eip6963:announceProvider"))
-        )
-      return window
-    }
-    const resolve = (
-      window: Window,
-      mode: "auto" | "iframe" | "popup" = "auto"
-    ) =>
-      resolveSliceWalletCeremonyMode({
-        brokerAvailable: true,
-        document: Object.create(null) as Document,
-        mode,
-        path,
-        window
-      })
-
-    it("shows in the frame inside a wallet's own browser, which opens no second window", () => {
-      const wallet = browser({ ethereum: true, userAgent: iPhone })
-      expect(resolve(wallet)).toBe("iframe")
-      expect(resolve(wallet, "iframe")).toBe("iframe")
-      expect(resolve(browser({ announces: true, userAgent: iPhone }))).toBe(
-        "iframe"
-      )
-      // A browser with visibility tracking keeps the same frame.
-      expect(
-        resolve(
-          browser({ ethereum: true, userAgent: iPhone, visibilityProof: true })
-        )
-      ).toBe("iframe")
-      // The app's own choice of a window, and a page without a document, win.
-      expect(resolve(wallet, "popup")).toBe("popup")
-      expect(
-        resolveSliceWalletCeremonyMode({ mode: "auto", path, window: wallet })
-      ).toBe("popup")
-    })
-
-    it("keeps an external sign-in in the page with or without a wallet extension or visibility tracking", () => {
-      for (const userAgent of [iPhone, firefox, chrome]) {
-        expect(resolve(browser({ userAgent }))).toBe("iframe")
-        expect(resolve(browser({ userAgent }), "iframe")).toBe("iframe")
-        expect(resolve(browser({ userAgent, ethereum: true }))).toBe("iframe")
-        expect(resolve(browser({ userAgent, visibilityProof: true }))).toBe(
-          "iframe"
-        )
-      }
-    })
-
-    it.each([
-      iPhone,
-      "Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/604.1",
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/18.5 Safari/605.1.15"
-    ])("embeds only the external wallet's sheets on %s", (userAgent) => {
-      const account = `0x${"12".repeat(20)}`
-      const open = (path: string) =>
-        resolveSliceWalletCeremonyMode({
-          brokerAvailable: true,
-          document: Object.create(null) as Document,
-          mode: "auto",
-          path,
-          window: browser({ userAgent })
-        })
-      expect(open(path)).toBe("iframe")
-      expect(open(`/ceremony/connect?externalAccount=${account}`)).toBe(
-        "iframe"
-      )
-      for (const view of ["account", "funding", "settings"]) {
-        expect(
-          open(
-            `/ceremony/account?wallet=external&account=${account}&view=${view}`
-          )
-        ).toBe("iframe")
-        expect(open(`/ceremony/account?view=${view}`)).toBe("popup")
-      }
-      expect(open(`${path}&consentOnly=1&account=${account}`)).toBe("popup")
-      expect(open(`${path}#externalOnly=0`)).toBe("popup")
-      expect(open("/ceremony/connect?allowWalletSelection=1")).toBe("popup")
-      expect(open("/ceremony/root?externalOnly=1")).toBe("popup")
-      for (const route of sliceWalletDialogCeremonyRoutes)
-        expect(open(`/ceremony/${route}`)).toBe("popup")
-    })
-
-    it("leaves Slice ID's own sign-in to the usual rules", () => {
-      expect(
-        resolveSliceWalletCeremonyMode({
-          document: Object.create(null) as Document,
-          mode: "auto",
-          path: "/ceremony/connect?chainId=8453",
-          window: browser({ ethereum: true, userAgent: firefox })
-        })
-      ).toBe("iframe")
-      expect(
-        resolveSliceWalletCeremonyMode({
-          document: Object.create(null) as Document,
-          mode: "auto",
-          path: "/ceremony/connect?chainId=8453",
-          window: browser({ ethereum: true, userAgent: iPhone })
-        })
-      ).toBe("popup")
-    })
-  })
 })

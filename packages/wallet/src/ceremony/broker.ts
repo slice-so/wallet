@@ -7,6 +7,7 @@ import type {
   SliceWalletPopupRequiredReason
 } from "../types"
 import { SliceWalletUserRejectedRequestError } from "../userRejectedRequest"
+import { hasRequestedCeremonyWindow } from "./ceremonyWindow"
 
 export class SliceWalletUserGestureRequiredError extends Error {
   readonly reason: SliceWalletPopupRequiredReason
@@ -189,6 +190,11 @@ export const createSliceWalletCeremonyBroker = ({
   }
 }
 
+/**
+ * Goes on with a ceremony its frame can't finish, in a Slice ID window: the
+ * one the tap in the frame already opened, or one a tap on the host's own
+ * continuation opens (`broker`).
+ */
 export const requireSliceWalletPopupGesture = <
   Result extends SliceWalletCeremonyContinuationResult
 >({
@@ -202,6 +208,7 @@ export const requireSliceWalletPopupGesture = <
   reason: SliceWalletPopupRequiredReason
   resume: () => Promise<Result>
 }) => {
+  if (hasRequestedCeremonyWindow()) return resume()
   if (broker === undefined) {
     throw new SliceWalletUserGestureRequiredError(reason)
   }
