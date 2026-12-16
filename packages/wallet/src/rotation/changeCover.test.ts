@@ -6,6 +6,7 @@ import { getSliceWalletRelayCoverGas } from "../relay/cover"
 import { getSliceWalletRelayQuote } from "../relay/quote"
 import { prepareSliceWalletAccountChange } from "./change"
 import { coverSliceWalletAccountChangeOperations } from "./changeCover"
+import { planSliceWalletRelayPropagation } from "./propagation"
 import {
   chainWith,
   creation,
@@ -67,6 +68,21 @@ const chargedOf = (gas: {
   gas.maxFeePerGas
 
 describe("a change's operations covered by another chain's", () => {
+  test("shortfalls-only keeps every independently funded operation paying for itself", async () => {
+    const { operations, proofLevels } = await prepared()
+    const plan = await planSliceWalletRelayPropagation({
+      chains: operations.map(({ chainId }) => ({
+        chainId,
+        quote: quoteOf(chainId, "0.01"),
+        state: { funds: { balance: 10n ** 18n, deposit: 0n } }
+      })),
+      operations,
+      proofLevels,
+      paymentPolicy: "shortfalls-only"
+    })
+    expect(plan.operations).toEqual([...operations])
+  })
+
   test("charge nothing there, and the payer repays what they cost on top of its own", async () => {
     const { operations, proofLevels } = await prepared()
     const base = operations.find(({ chainId }) => chainId === 8453)

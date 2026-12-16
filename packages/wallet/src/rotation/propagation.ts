@@ -16,6 +16,7 @@ import { getSliceWalletReplayablePrefund } from "./operation"
 export const planSliceWalletRelayPropagation = async ({
   chains: changeChains,
   operations: input,
+  paymentPolicy = "prefer-single",
   proofLevels,
   sponsor = async (operation) => operation,
   sponsored = () => false
@@ -24,6 +25,8 @@ export const planSliceWalletRelayPropagation = async ({
     state: Pick<SliceWalletAccountChangeChain["state"], "funds">
   })[]
   operations: readonly SliceWalletAccountChangeOperation[]
+  /** Keep independently funded chains independent when only shortfalls need cover. */
+  paymentPolicy?: "prefer-single" | "shortfalls-only"
   proofLevels: number
   sponsor?: (
     operation: SliceWalletAccountChangeOperation
@@ -136,6 +139,7 @@ export const planSliceWalletRelayPropagation = async ({
   // releases the other operations only after an included, successful payment.
   // Never reprice a paymaster's signed data or depend on a chain needing catch-up.
   if (
+    paymentPolicy === "prefer-single" &&
     signed.length === under.length &&
     signed.length > 1 &&
     signed.every(
@@ -194,6 +198,8 @@ export const planSliceWalletRelayPropagation = async ({
     const payers = covered.filter(
       (operation) =>
         !coveredChains.includes(operation.chainId) &&
+        (paymentPolicy !== "shortfalls-only" ||
+          !sponsored(operation.chainId)) &&
         !behind.has(operation.chainId) &&
         (carrier === undefined || operation.chainId === carrier) &&
         operation.userOperation.paymaster == null &&
