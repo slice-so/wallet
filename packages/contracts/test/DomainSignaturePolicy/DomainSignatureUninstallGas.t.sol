@@ -24,11 +24,10 @@ contract DomainSignatureUninstallGasTest is SignedMessageFixture {
         for (uint256 i; i < domains.length; i++) {
             domains[i] = SignatureDomain(keccak256(abi.encode("name", i)), keccak256("1"), address(uint160(0xD000 + i)));
         }
-        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + 2);
-        _placeRoot(packages, address(validator), _mixedConfig(2));
-        packages[ROOT_INSTALLS] =
-            _policyInstall(PERMISSION, address(policy), abi.encode(uint48(block.timestamp + 7 days), domains));
-        packages[ROOT_INSTALLS + 1] = _signerInstall(PERMISSION, address(signer), _config(BOB, 1));
+        KernelInstall[] memory packages = new KernelInstall[](3);
+        packages[0] = _rootInstall(address(validator), _mixedConfig(2));
+        packages[1] = _policyInstall(PERMISSION, address(policy), abi.encode(uint48(block.timestamp + 7 days), domains));
+        packages[2] = _signerInstall(PERMISSION, address(signer), _config(BOB, 1));
         account = kernelFactory.deploy(packages, 0);
     }
 

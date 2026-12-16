@@ -5,7 +5,6 @@ import {Vm} from "forge-std/Vm.sol";
 import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
 import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
-import {AccountOwners} from "../../src/base/AccountOwners.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {LeanSphincsAdapter} from "../../src/verifiers/LeanSphincsAdapter.sol";
 import {CallRecorder} from "../utils/KernelV4Harness.sol";
@@ -34,7 +33,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         recorder = new CallRecorder();
         bytes memory data = _rootOf(_device(BOB, leanSphincs), bytes32(0));
         configuration = keccak256(data);
-        _pushRoot(packages, address(validator), data);
+        packages.push(_rootInstall(address(validator), data));
         account = _accountAddress(packages, 0);
     }
 
@@ -75,7 +74,8 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         (members[0], members[1]) = (_leanSphincsMember(address(verifier), leanSphincs.publicKey()), _passkeyMember(BOB));
         bytes memory leanFirst = _compositeKey(2, members, "");
         bytes memory data = _rootOf(_compositeId(leanFirst), bytes32(0));
-        KernelInstall[] memory installs = _rootInstalls(address(validator), data);
+        KernelInstall[] memory installs = new KernelInstall[](1);
+        installs[0] = _rootInstall(address(validator), data);
         address other = kernelFactory.deploy(installs, 0);
 
         PackedUserOperation memory op = _op(other, 0, "", _record());
@@ -162,7 +162,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         for (uint256 i = 1; i < validator.MAX_OWNERS(); i++) {
             validator.addOwner(_deviceOwner(0x10000 + i, address(verifier), leanSphincs.publicKey()), 1);
         }
-        vm.expectRevert(AccountOwners.TooManyOwners.selector);
+        vm.expectRevert(WeightedValidator.TooManyOwners.selector);
         validator.addOwner(address(0xdead), 1);
         vm.stopPrank();
         (uint24 total,,, uint16 count) = validator.weightedStorage(account);
@@ -370,7 +370,8 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         devices[1] = abi.encodePacked(COMPOSITE_KEY_VERIFIER, _deviceKey(CAROL, address(verifier), second.publicKey()));
         bytes memory person = _compositeKey(1, devices, "");
         bytes memory data = _rootOf(_compositeId(person), bytes32(0));
-        KernelInstall[] memory installs = _rootInstalls(address(validator), data);
+        KernelInstall[] memory installs = new KernelInstall[](1);
+        installs[0] = _rootInstall(address(validator), data);
         address other = _accountAddress(installs, 0);
 
         PackedUserOperation memory op = _op(other, 0, _initCode(installs, 0), _record());
@@ -443,7 +444,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
     // ==================== bundlers ====================
 
     /// @dev Neither the validator nor the verifiers, the composite one and its members', break ERC-7562's rules, and
-    ///      none touches any storage: the root's owners are in the account's own.
+    ///      the verifiers touch no storage.
     function test_validationKeepsToErc7562() public {
         kernelFactory.deploy(packages, 0);
         PackedUserOperation memory op = _op(account, 0, "", _record());
@@ -461,10 +462,10 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
             assertFalse(report.usedBlockedOpcode, vm.toString(uint256(report.blockedOpcode)));
             assertFalse(report.touchedEmptyAccount, vm.toString(report.emptyAccount));
             assertEq(report.writes, 0);
-            assertEq(report.reads, 0);
+            if (i != 0) assertEq(report.reads, 0);
         }
         // The trace holds every module's frames, so the checks above had something to look at.
-        assertGt(Erc7562Trace.inspect(steps, account, address(validator)).steps, 0);
+        assertGt(Erc7562Trace.inspect(steps, account, address(validator)).reads, 0);
         uint256[5] memory counted;
         for (uint256 i = 0; i < steps.length; i++) {
             for (uint256 j = 1; j < modules.length; j++) {

@@ -60,7 +60,7 @@ contract ZeroFeeAccountChangeTest is KernelV4Harness {
         vm.deal(relayer, 1 ether);
         vm.fee(BASE_FEE);
 
-        _pushRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
+        packages.push(_rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY)));
         KernelInstall[] memory method = _recoveryMethod();
         for (uint256 i = 0; i < method.length; i++) {
             packages.push(method[i]);
@@ -222,9 +222,7 @@ contract ZeroFeeAccountChangeTest is KernelV4Harness {
         uint256[2] memory keys = [ROOT_KEY, ADDED_KEY];
         for (uint256 i = 0; i < keys.length; i++) {
             Vm.DebugStep[] memory steps = _traceValidation(_stop(keys[i], true, _burns()));
-            Erc7562Trace.Report memory root = _assertFollowsTheRules(steps, address(rootValidator));
-            assertGt(root.steps, 0);
-            assertEq(root.reads, 0, "the owners are in the account's own storage");
+            assertGt(_assertFollowsTheRules(steps, address(rootValidator)).reads, 0);
         }
     }
 

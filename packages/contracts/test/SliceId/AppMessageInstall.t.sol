@@ -59,7 +59,8 @@ contract AppMessageInstallTest is KernelV4Harness {
         rootValidator = new WeightedValidator();
         policy = new DenySignaturePolicy();
         webAuthnSigner = new WebAuthnSigner();
-        KernelInstall[] memory packages = _rootInstalls(address(rootValidator), _passkeyRootData(ROOT_KEY));
+        KernelInstall[] memory packages = new KernelInstall[](1);
+        packages[0] = _rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY));
         account = kernelFactory.deploy(packages, 0);
         installs.push(_policyInstall(ID, address(policy), ""));
         installs.push(_signerInstall(ID, address(webAuthnSigner), _webAuthnInstallData(APP_KEY)));

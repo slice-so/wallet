@@ -2,10 +2,8 @@
 pragma solidity ^0.8.30;
 
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
-import {ACCOUNT_OWNERS_SLOT, accountOwnersStorage} from "../../src/base/AccountOwners.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
-import {OwnersAccount} from "../utils/AccountRoute.sol";
 import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
 
 /// @dev WeightedValidator's and WeightedSigner's approvals, called directly. Their installs, removals
@@ -282,10 +280,9 @@ contract WeightedOwnersTest is WeightedOwnersFixture {
         assertEq(validator.isValidSignatureWithSender(address(0), HASH, message), INVALID);
         validator.onInstall(config);
         assertEq(validator.isValidSignatureWithSender(address(0), HASH, message), MAGIC);
-        address other = address(new OwnersAccount(address(validator)));
-        vm.startPrank(other);
+        vm.startPrank(address(0xBEEF));
         validator.onInstall(config);
-        assertEq(validator.configurationHash(other), validator.configurationHash(address(this)));
+        assertEq(validator.configurationHash(address(0xBEEF)), validator.configurationHash(address(this)));
         assertEq(validator.isValidSignatureWithSender(address(0), HASH, message), MAGIC);
         vm.stopPrank();
     }
@@ -374,12 +371,14 @@ contract WeightedOwnersTest is WeightedOwnersFixture {
     ///      if the zero address held weight.
     function testAFinalApprovalOfNoAddressSoftFails() public {
         validator.onInstall(_mixedConfig(2));
-        // The account keeps its `owners` in the fourth word of its owners' storage, and an entry's weight is its low 24
-        // bits.
+        // `owners` is slot 1, and an entry's weight its low 24 bits.
         vm.store(
-            address(this), keccak256(abi.encode(address(0), uint256(ACCOUNT_OWNERS_SLOT) + 3)), bytes32(uint256(2))
+            address(validator),
+            keccak256(abi.encode(address(this), keccak256(abi.encode(address(0), uint256(1))))),
+            bytes32(uint256(2))
         );
-        assertEq(accountOwnersStorage().owners[address(0)].weight, 2);
+        (uint24 planted,,) = validator.owners(address(0), address(this));
+        assertEq(planted, 2);
         bytes memory nobody = abi.encodePacked(uint8(0), bytes32(0), bytes32(0), uint8(27));
         PackedUserOperation memory op = _op(address(this), 0, "", "");
         op.signature = nobody;

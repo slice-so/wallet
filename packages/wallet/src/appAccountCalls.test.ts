@@ -6,7 +6,6 @@ import {
 import {
   type Address,
   bytesToHex,
-  encodeAbiParameters,
   encodeFunctionData,
   type Hex,
   hexToBytes,
@@ -32,7 +31,6 @@ import {
   kernelValidationManagementAbi
 } from "./protocol/kernel"
 import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
-import { getSliceWalletRootInstalls } from "./protocol/rootInstalls"
 import type { SliceKernelPermissionData } from "./protocol/types/kernel"
 
 type Call = { data: Hex; to: Address; value: bigint }
@@ -415,26 +413,6 @@ describe("an app's calls on the account", () => {
         to: sliceWalletKernelAddresses.weightedValidator,
         value: 0n
       },
-      // Nor takes off what gives the account its owners, which locks it.
-      ...getSliceWalletRootInstalls({
-        rootData: "0x",
-        rootValidator: sliceWalletKernelAddresses.weightedValidator
-      }).map(({ internalData, module, moduleType }) => ({
-        data: encodeFunctionData({
-          abi: kernelValidationManagementAbi,
-          args: [
-            moduleType,
-            module,
-            encodeAbiParameters(
-              [{ type: "bytes" }, { type: "bytes" }],
-              ["0x", internalData]
-            )
-          ],
-          functionName: "uninstallModule"
-        }),
-        to: account,
-        value: 0n
-      })),
       // An app never adds an owner of the root, nor removes one.
       {
         data: encodeFunctionData({

@@ -1,5 +1,6 @@
 import { type Address, isAddressEqual } from "viem"
 import { assertSliceWalletAccountIndex } from "./accountIndex"
+import { kernelModuleType } from "./kernel/constants"
 import {
   resolveSliceWalletDeployment,
   resolveSliceWalletDeploymentProfileId,
@@ -12,7 +13,6 @@ import {
 } from "./kernel/factory"
 import { getSliceWalletCreationOwners } from "./ownerKey"
 import { buildRecoveryPermissionInitConfig } from "./recovery"
-import { getSliceWalletRootInstalls } from "./rootInstalls"
 import type { SliceWalletRegisteredRootCredential } from "./types/account"
 import type { SliceKernelInstall } from "./types/kernel"
 import type {
@@ -26,8 +26,7 @@ import {
 
 /**
  * The root's install data an account is created with: the passkey that
- * creates it and its optional extension owner, under the creation salt. Its installs carry it
- * (`getSliceWalletRootInstalls`).
+ * creates it and its optional extension owner, under the creation salt.
  */
 export const encodeSliceWalletRootValidatorData = (
   credential: SliceWalletRegisteredRootCredential
@@ -40,6 +39,16 @@ export const encodeSliceWalletRootValidatorData = (
 export const sliceWalletKernelProxyInitCodeHash = getKernelProxyInitCodeHash(
   resolveSliceWalletDeployment({ chainId: 8453 }).implementation
 )
+
+const getRootInstall = (
+  credential: SliceWalletRegisteredRootCredential,
+  rootValidator: `0x${string}`
+): SliceKernelInstall => ({
+  internalData: "0x",
+  module: rootValidator,
+  moduleData: encodeSliceWalletRootValidatorData(credential),
+  moduleType: kernelModuleType.validator
+})
 
 export const predictSliceWalletKernelAccountAddressFromInitConfig = ({
   chainId,
@@ -61,10 +70,7 @@ export const predictSliceWalletKernelAccountAddressFromInitConfig = ({
     implementation: deployment.implementation,
     nonce: index,
     packages: [
-      ...getSliceWalletRootInstalls({
-        rootData: encodeSliceWalletRootValidatorData(credential),
-        rootValidator: deployment.rootValidator
-      }),
+      getRootInstall(credential, deployment.rootValidator),
       ...initConfig
     ]
   })

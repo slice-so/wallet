@@ -221,9 +221,8 @@ export const getSliceWalletAccountChangeScope = ({
   }
   const addPackages = (packages: readonly InstallPackage[]) => {
     for (const { internalData, module, moduleData, moduleType } of packages) {
-      // The root's installs, of which one carries its owners
-      // (`getSliceWalletRootInstalls`).
       if (
+        moduleType === kernelModuleType.validator &&
         isAddressEqual(module, sliceWalletKernelAddresses.weightedValidator)
       ) {
         addRootInstall(moduleData)

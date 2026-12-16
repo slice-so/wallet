@@ -45,8 +45,7 @@ abstract contract WeightedThresholdBase {
     function _revertSignersNotSorted() internal pure virtual;
 
     /// @notice Returns the weight of `signer` for the given config/account.
-    /// @param cfg What the adapter needs to find the weight (the signer's permission id, the validator's memory pointer
-    ///        to the last weight it read).
+    /// @param cfg Adapter-specific config key (permission id for the signer, bytes32(0) for the validator).
     /// @param account The smart account the configuration belongs to.
     /// @param signer The recovered signer whose weight is requested.
     /// @return weight The signer's weight (0 if it holds none).

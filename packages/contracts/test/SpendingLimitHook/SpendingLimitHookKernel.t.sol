@@ -86,10 +86,10 @@ contract SpendingLimitHookKernelTest is WeightedOwnersFixture {
         token = new BudgetToken();
         spender = new BudgetSpender();
         new TestPermit2().etch(vm);
-        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + 10);
-        _placeRoot(packages, address(validator), _config(BOB, 1));
-        _permission(packages, ROOT_INSTALLS, PERMISSION, ALICE, 0);
-        _permission(packages, ROOT_INSTALLS + 5, APP_PERMISSION, CAROL, 2);
+        KernelInstall[] memory packages = new KernelInstall[](11);
+        packages[0] = _rootInstall(address(validator), _config(BOB, 1));
+        _permission(packages, 1, PERMISSION, ALICE, 0);
+        _permission(packages, 6, APP_PERMISSION, CAROL, 2);
         account = kernelFactory.deploy(packages, 0);
         token.mint(account, 1000);
         vm.deal(account, 10 ether);

@@ -89,7 +89,7 @@ The persisted `factoryVersion` field is an exact deployment-profile selector (un
 
 | Context | Factory & calldata | Why |
 | --- | --- | --- |
-| **UserOperations** (`account.getFactoryArgs()`) | Chain's `SliceStaker` calling `deployWithFactory(KernelFactory, deploy(...))` (`getKernelStakerFactoryArgs`) | ERC-7562 requires a staked factory when a first op touches a module's storage for a new account, as creation with recovery methods does, and `KernelFactory` cannot stake. Slice's bundler, paymaster, simulation, and checkout policies require this form. Throws if the manifest has no Staker (`contracts.sliceStaker`, owned by Slice's Safe on production chains; seeded on Anvil). |
+| **UserOperations** (`account.getFactoryArgs()`) | Chain's `SliceStaker` calling `deployWithFactory(KernelFactory, deploy(...))` (`getKernelStakerFactoryArgs`) | ERC-7562 requires a staked factory when a first op touches root-validator storage for a new account, and `KernelFactory` cannot stake. Slice's bundler, paymaster, simulation, and checkout policies require this form. Throws if the manifest has no Staker (`contracts.sliceStaker`, owned by Slice's Safe on production chains; seeded on Anvil). |
 | **Counterfactual proofs** (`account.getCounterfactualFactoryArgs()`) | `KernelFactory` directly (`getKernelFactoryArgs`), compressed through `Erc6492BootstrapFactory` where deployed | Used in ERC-6492 signatures and registry/consent/checkout proofs (`assertSliceWalletFactoryArgs`). Verifiers simulate it without stake or Staker approval, so signatures verify on any chain with Kernel regardless of future Staker state. `getSliceWalletUserOperationFactoryArgs` converts a proof to the UserOperation form. |
 
 Recovery deploys through `KernelFactory` directly as well: its EOA payer submits the deploy call and `handleOps` directly to EntryPoint, bypassing bundlers and the Staker.
@@ -317,8 +317,6 @@ Chains keep independent state and nonces; an account's desired configuration liv
 
 ### Root owners & hashes
 
-- **Where they are:** in the account's own storage, the only copy; `WeightedValidator` holds none and reads them by calling the account (`packages/contracts/wallet/README.md`, "Where the owners are").
-- **Installs:** the root is four of an account's creation installs (`getSliceWalletRootInstalls`): the validator, its `accountOwners` fallback, that fallback's hook, and the owners. `readSliceWalletRootInstalls` reads the validator and the owners' install data back, or returns `null` for any other shape.
 - **Install data:** `abi.encode(address[] owners, uint24[] weights, uint24 threshold, bytes32 salt)` with owner IDs (`getSliceWalletOwnerId`, low 20 bytes of `keccak256(CompositeKeyVerifier ‖ compositeKey)`) strictly ascending (`encodeSliceWalletRootInstallData`, `readSliceWalletRootInstallData`). Creation uses zero salt; recovery installs the recovered owner alone under a fresh salt.
 - **Mutations:** `addOwner(ownerId, 1)` and `removeOwner(ownerId)` called by the account. Removed owner IDs are permanently blocked; the last owner cannot be removed.
 - **Approvals:** One ERC-7913 composite approval (`encodeSliceWalletRootApproval`) of `getSliceWalletCompositeKeyDigest(getSliceWalletRootApprovalHash)` from a single prompt.

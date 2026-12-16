@@ -244,7 +244,7 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
     ///      guardians as its recovery.
     function _create(bytes memory guardianConfig) private {
         delete packages;
-        _pushRoot(packages, address(validator), _config(BOB, 1));
+        packages.push(_rootInstall(address(validator), _config(BOB, 1)));
         KernelInstall[3] memory recovery =
             _recoveryPackages(address(calls), address(timelock), address(signer), guardianConfig);
         for (uint256 i; i < recovery.length; i++) {

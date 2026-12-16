@@ -56,7 +56,7 @@ contract TimelockPolicyKernelTest is KernelV4Harness {
         signer = new WeightedSigner();
         recorder = new CallRecorder();
 
-        _pushRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
+        packages.push(_rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY)));
         KernelInstall[] memory method = _method(PERMISSION_ID);
         for (uint256 i = 0; i < method.length; i++) {
             packages.push(method[i]);
@@ -137,7 +137,9 @@ contract TimelockPolicyKernelTest is KernelV4Harness {
     /// @dev The same for a method the root approved for a deployed account, installed by the
     ///      method's first operation (Kernel's enable mode).
     function testAnInstallInEnableModeStaysInAssociatedStorage() public {
-        account = kernelFactory.deploy(_rootInstalls(address(rootValidator), _passkeyRootData(ROOT_KEY)), 1);
+        KernelInstall[] memory rootOnly = new KernelInstall[](1);
+        rootOnly[0] = packages[0];
+        account = kernelFactory.deploy(rootOnly, 1);
         KernelInstall[] memory method = _method(PERMISSION_ID);
         PackedUserOperation memory propose = _op(
             account,

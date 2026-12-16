@@ -183,10 +183,10 @@ contract GrantSignaturePolicyKernelTest is SignedMessageFixture, GrantWords {
     function _grantPolicyAccount(GrantLimits memory limits) private {
         vm.etch(DELEGATION_VERIFIER, address(new DelegationVerifier()).code);
         GrantSignaturePolicy grantPolicy = new GrantSignaturePolicy();
-        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + 2);
-        _placeRoot(packages, address(validator), _mixedConfig(2));
-        packages[ROOT_INSTALLS] = _policyInstall(PERMISSION, address(grantPolicy), abi.encode(expiry, limits));
-        packages[ROOT_INSTALLS + 1] = _signerInstall(PERMISSION, address(signer), _config(BOB, 1));
+        KernelInstall[] memory packages = new KernelInstall[](3);
+        packages[0] = _rootInstall(address(validator), _mixedConfig(2));
+        packages[1] = _policyInstall(PERMISSION, address(grantPolicy), abi.encode(expiry, limits));
+        packages[2] = _signerInstall(PERMISSION, address(signer), _config(BOB, 1));
         account = kernelFactory.deploy(packages, 1);
     }
 

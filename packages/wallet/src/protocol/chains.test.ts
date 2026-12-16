@@ -197,7 +197,7 @@ describe("Slice Wallet chain manifest", () => {
         management: onBase && deployed
       })
       expect(contracts.weightedValidator.address).toBe(
-        "0x7d3f6042577902ce655815291168939eF6d239CD"
+        "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
       )
       for (const [name, address] of Object.entries({
         ...sliceModules,

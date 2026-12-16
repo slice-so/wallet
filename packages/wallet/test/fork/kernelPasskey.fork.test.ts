@@ -716,7 +716,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
       ).toBe(true)
 
       if (!recoveryAtCreation) {
-        expect(rootAccount.initialPackages).toHaveLength(4)
+        expect(rootAccount.initialPackages).toHaveLength(1)
         await expect(
           getRecoveryConfig({
             account: rootAccount.address,

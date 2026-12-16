@@ -115,7 +115,7 @@ describe("an account change's gas", () => {
         2n * budget.marker
     )
     expect(at(16) - at(2)).toBe(14n * budget.ownerRemovalPerOwner)
-    // An addition is signed with the same gas whatever the root holds.
+    // An addition costs the same whatever the root holds.
     expect(
       getSliceWalletAccountChangeGas({
         calls: [added],
@@ -252,27 +252,27 @@ describe("an owner's approval's verification gas", () => {
     expect(isSliceWalletRip7212Available(31337)).toBe(false)
     expect(
       getSliceWalletRootVerificationGas({ chainId: 8453, creation: null })
-    ).toBe(405_000n)
+    ).toBe(390_000n)
     expect(
       getSliceWalletRootVerificationGas({ chainId: 31337, creation: null })
-    ).toBe(620_000n)
+    ).toBe(605_000n)
   })
 
   test("adds the account's creation where it deploys it, and its recovery's install by guardian count", () => {
     expect(
       getSliceWalletRootVerificationGas({ chainId: 8453, creation: [] })
-    ).toBe(805_000n)
+    ).toBe(790_000n)
     expect(
       getSliceWalletRootVerificationGas({
         chainId: 8453,
         creation: installs(1)
       })
-    ).toBe(1_215_000n)
+    ).toBe(1_200_000n)
     expect(
       getSliceWalletRootVerificationGas({
         chainId: 8453,
         creation: installs(3)
       })
-    ).toBe(1_275_000n)
+    ).toBe(1_260_000n)
   })
 })

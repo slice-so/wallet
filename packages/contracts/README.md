@@ -161,26 +161,6 @@ A key's ID commits to its verifier's address, so multi-chain keys require the ve
   - **Messages:** All approvers sign `WeightedMessage(bytes32 hash,bytes32 installHash)` (or `WeightedMessage(bytes32 id,bytes32 hash,bytes32 configurationHash)` for `WeightedSigner`), chain-agnostic, stopping once threshold is reached.
   - **Multi-op Merkle batch (`WeightedValidator`):** `0xff ‖ root(32) ‖ count(1) ‖ proof ‖ proposalRoot(32) ‖ count(1) ‖ proof ‖ approvals` (sorted-pair hashing). Final approver signs `WeightedUserOperations(bytes32 root)`; others sign `WeightedProposals(bytes32 root)`, both chain-agnostic.
 
-### Where the owners are
-
-`WeightedValidator` holds no state. An account keeps its owners, weights, threshold, removed marks and hashes in its own storage (ERC-7201 namespace `slice.wallet.owners`, [`AccountOwners.sol`](./src/base/AccountOwners.sol)), and that is the only copy. The validator reads and changes them by calling the account's `accountOwners(address,bytes)`, a Kernel fallback that runs the validator's own code in the account by `DELEGATECALL`: anyone may read, and only the validator may write.
-
-- **Why there:** a module the account runs by `DELEGATECALL` reads the same owners without calling another contract, as EIP-8141's public mempool requires of a transaction's validation. Adding one later needs no new validator, Kernel change or copy of the owners (`test/Frames/FrameAdoption.t.sol`).
-- **What is stored:** two slots for an account with one owner, its configuration and its install hash. The only owner's record is what the configuration already says, and the configuration hash is the install hash until the first change, so neither is stored before it's needed. A module reads an owner through `accountOwner`, never the `owners` mapping. `WeightedSigner` derives an only signer's record the same way.
-- **The root's installs**, in this order, at creation and where an account takes this root for the first time (`getSliceWalletRootInstalls` in `@slicekit/wallet`):
-
-  | # | Module type | Module data | Internal data | What it does |
-  | --- | --- | --- | --- | --- |
-  | 1 | Validator (1) | empty | empty | Makes `WeightedValidator` the root |
-  | 2 | Fallback (3) | empty | `accountOwners` selector ‖ `0xff` | Runs `accountOwners` in the account |
-  | 3 | Scoped execution hook (11) | empty | `0x03` ‖ `accountOwners` selector | Lets callers other than EntryPoint reach it |
-  | 4 | Fallback (3) | the owners' install data | `initialize` selector ‖ `0x00` | Installs the owners. Kernel answers `initialize` itself, so this fallback is never reached; as an install whose failure reverts, it lets no account exist without its owners |
-
-- **Never remove install 3 or 4.** Without the hook (3) the validator can't read the owners, so the account is locked for good, recovery included (`test_anAccountWithoutItsOwnersFallbackIsLocked`). Uninstalling 4 removes the owners, after which only a recovery can install others. Kernel refuses to remove 2 while its hook is there. Its own guard, which refuses to uninstall a root, covers install 1 alone. Only the account can remove them, and `@slicekit/wallet`'s call policies refuse it in every root and app operation; a recovery's own permission can only uninstall and reinstall the validator.
-- **No install brings owners back unnamed:** Kernel ignores an uninstall that fails, so an account can leave this root and still hold its owners. While it answers for them, the validator refuses an install without data, and one with data until they are removed (`test_ownersARemovalLeftBehindNeverReturnUnnamed`). An account whose hook was uninstalled no longer answers, so remove the owners before the hook.
-- **Returning to the validator:** an account that left for another root keeps installs 2 to 4, so it returns with the validator's install alone, carrying the new owners' data.
-- **Replacing the validator:** a later version takes over the same owners in one batch, which uninstalls 3 and then sets the later version's installs 1 to 3 as the root (`test_aNewRootValidatorTakesOverTheOwners`). A recovery method names the validator it changes, so the same batch must replace it too.
-
 ### Install, mutations & events
 
 Install data is canonically encoded `abi.encode(address[] members, uint24[] weights, uint24 threshold, bytes32 salt)`. Every approval binds `installHash` (`WeightedValidator`) or `configurationHash` (`WeightedSigner`, keccak of install data). Always pick a fresh salt on reinstall to void prior approvals; reinstalling byte-identical data preserves them.
@@ -195,7 +175,7 @@ Install data is canonically encoded `abi.encode(address[] members, uint24[] weig
 | `setThreshold` | Rekeyed (voids prior approvals) | Chained with callData hash | `ConfigurationInstalled` |
 | `onUninstall` (empty is no-op) | Cleared | Cleared | `OwnerRemoved` × n, `ConfigurationRemoved` |
 
-- `WeightedSigner` has no in-place member mutations (reinstall to change) and also supports ERC-7579 stateless validation (`abi.encode(signers, weights, threshold)` over raw hash). Both `WeightedSigner` and `CosignedSessionSigner` reject permission IDs with any low 28 bytes set.
+- `WeightedSigner` has no in-place member mutations (reinstall to change), doesn't store an only signer's record (its configuration already says it), and also supports ERC-7579 stateless validation (`abi.encode(signers, weights, threshold)` over raw hash). Both `WeightedSigner` and `CosignedSessionSigner` reject permission IDs with any low 28 bytes set.
 - **Event filtering (`src/utils/SliceAccount.sol`):** Slice modules log only when `msg.sender` has Solady's ERC-1967 proxy runtime code (used by `KernelFactory`, including during creation). Because any contract can copy that proxy code, indexers should verify the proxy's implementation and read onchain state for security decisions.
 
 ## Security Invariants
@@ -249,7 +229,7 @@ Foundry tests compile vendored sources with this project's `foundry.toml` settin
 
 ### Slice Staker
 
-UserOperations deploy new accounts via Slice Staker (`deployWithFactory(KernelFactory, deploy(...))`) because ERC-7562 (STO-021) requires a staked factory when a first operation touches a module's storage for a new account, as creation with recovery methods does, and `KernelFactory` cannot stake. Counterfactual ERC-6492 proofs and recovery operations bypass the Staker and call `KernelFactory` directly.
+UserOperations deploy new accounts via Slice Staker (`deployWithFactory(KernelFactory, deploy(...))`) because ERC-7562 (STO-021) requires a staked factory when a first operation touches root-validator storage for a new account, and `KernelFactory` cannot stake. Counterfactual ERC-6492 proofs and recovery operations bypass the Staker and call `KernelFactory` directly.
 
 - **Contract:** Unmodified upstream `src/Staker.sol`, compiled with this project's `foundry.toml` and deployed with salt `keccak256("slice.kernel.staker.v1")` (`test/SliceStaker/SliceStaker.t.sol` checks init code and hashes).
 - **Production address & owner:** Staker `0x6A050D4D492735F8CDec62fdB118FDbeA59daAff`, owned by Slice's Safe `0x49c037287Ee60231Ca049651c147c9eC5BAEc47F`.
@@ -269,7 +249,6 @@ Tests run every module on Kernel v4 through EntryPoint v0.9 `handleOps` and enfo
 - `test/SlicerRegistryHook/SlicerRegistryHookKernel.t.sol` — store-management validation without reading hook/Slicer/SliceCore storage.
 - `test/WeightedOwners/WeightedOwnersKernel.t.sol` & `test/LeanSphincs/LeanSphincsKernel.t.sol` — root creation, validation, and stateless key verifiers.
 - `test/ScopedCallPolicy/ScopedCallPolicy.t.sol` — 127-word call-rule boundary.
-- `test/Frames/FrameAdoption.t.sol` — an account that already exists takes EIP-8141 frames by adding one module, reading no storage but its own. The opcodes are simulated (`test/utils/FrameTest.sol`), with the names and cases of ZeroDev's [FrameTx toolkit](https://github.com/leekt/FrameTx-toolkit).
 - `test/Deployments/Opcodes.t.sol` — enforces Cancun-only opcodes in deployed bytecode (`foundry.toml` compiles for `osaka` to enable the `0x100` P-256 precompile in tests).
 
 `foundry.toml` sets `verbosity = 3` because Forge records opcode traces only at `-vvv` and above; running with `-vv` skips ERC-7562 trace assertions.

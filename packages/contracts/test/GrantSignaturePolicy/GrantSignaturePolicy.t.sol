@@ -216,12 +216,12 @@ contract GrantSignaturePolicyTest is WeightedOwnersFixture, GrantWords {
             audiences[i] = keccak256(abi.encode("audience", i));
             scopes[i] = keccak256(abi.encode("scope", i));
         }
-        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + 2);
-        _placeRoot(packages, address(validator), _config(BOB, 1));
-        packages[ROOT_INSTALLS] = _policyInstall(
+        KernelInstall[] memory packages = new KernelInstall[](3);
+        packages[0] = _rootInstall(address(validator), _config(BOB, 1));
+        packages[1] = _policyInstall(
             PERMISSION, address(policy), abi.encode(expiry, GrantLimits(false, audiences, false, scopes, 1 days, 60, 1))
         );
-        packages[ROOT_INSTALLS + 1] = _signerInstall(PERMISSION, address(signer), _config(CAROL, 2));
+        packages[2] = _signerInstall(PERMISSION, address(signer), _config(CAROL, 2));
         address fresh = _accountAddress(packages, 9);
         PackedUserOperation memory op = _op(fresh, 0, _initCode(packages, 9), _single(address(0xBEEF), 0, ""));
         op.signature = _rootSignature(op, BOB, 1, _configHash(BOB, 1));

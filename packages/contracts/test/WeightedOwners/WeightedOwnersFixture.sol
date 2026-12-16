@@ -7,7 +7,6 @@ import {Permission, ParamRule, CallType} from "../../src/policies/ScopedCallPoli
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
-import {AccountRoute} from "../utils/AccountRoute.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
 import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
 
@@ -28,11 +27,6 @@ abstract contract WeightedOwnersFixture is KernelV4Harness {
     bytes32 internal constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
     WeightedValidator internal validator;
     WeightedSigner internal signer;
-
-    /// @dev This contract stands for an account too, which keeps its owners in its own storage.
-    fallback() external payable {
-        AccountRoute.run(address(validator));
-    }
 
     function _owners() internal {
         validator = new WeightedValidator();

@@ -16,7 +16,6 @@ import {
   predictKernelAddress
 } from "./kernel/factory"
 import { assertRecoveryPermissionInitConfig } from "./recovery"
-import { readSliceWalletRootInstalls } from "./rootInstalls"
 import type { BuildSliceWalletPermissionEnableTypedDataParameters } from "./types/permission"
 import {
   readSliceWalletRootInstallData,
@@ -64,13 +63,15 @@ export const assertSliceWalletFactoryArgs = async ({
     data: factoryData
   })
   const [packages, nonce] = deployment.args
-  const root = readSliceWalletRootInstalls(packages)
+  const root = packages[0]
   const rootInstall =
-    root === null ? null : readSliceWalletRootInstallData(root.rootData)
+    root === undefined ? null : readSliceWalletRootInstallData(root.moduleData)
   if (
-    root === null ||
+    root === undefined ||
     rootInstall === null ||
-    rootInstall.salt.toLowerCase() !== sliceWalletRootCreationSalt
+    rootInstall.salt.toLowerCase() !== sliceWalletRootCreationSalt ||
+    root.moduleType !== 1n ||
+    root.internalData !== "0x"
   ) {
     throw new Error(
       "Wallet factory data is not a canonical Slice root account."
@@ -80,7 +81,7 @@ export const assertSliceWalletFactoryArgs = async ({
     chainId: chain,
     factory,
     ...(factoryVersion === undefined ? {} : { factoryVersion }),
-    rootValidator: root.rootValidator
+    rootValidator: root.module
   })
   // A root no released profile the chain runs creates with that factory.
   if (candidates.length === 0) {
@@ -105,7 +106,7 @@ export const assertSliceWalletFactoryArgs = async ({
   if (profile === undefined) {
     throw new Error("Wallet factory data does not derive the claimed account.")
   }
-  const initConfig = root.initConfig.map((install) => ({ ...install }))
+  const initConfig = packages.slice(1).map((install) => ({ ...install }))
   // Recovery is optional at creation (enrollment can skip it and the registry
   // records a null recovery), so a root-only account is canonical too. Any
   // other package must be exactly the canonical recovery permission of the
@@ -129,7 +130,7 @@ export const assertSliceWalletFactoryArgs = async ({
     packages,
     recoveryGuardians: recovery.recoveryGuardians,
     recoveryPermissionId: recovery.permissionId,
-    rootInstallHash: keccak256(root.rootData),
+    rootInstallHash: keccak256(root.moduleData),
     rootOwners: rootInstall.owners
   }
 }

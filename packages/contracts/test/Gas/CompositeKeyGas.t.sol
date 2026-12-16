@@ -63,8 +63,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     ///      with the chain's precompile or without it, and the account's creation where the operation deploys it (no
     ///      recovery method).
     uint256 private constant SDK_LEAN_SPHINCS = 220_000;
-    uint256 private constant SDK_PRECOMPILE = 185_000;
-    uint256 private constant SDK_SOLIDITY = 400_000;
+    uint256 private constant SDK_PRECOMPILE = 170_000;
+    uint256 private constant SDK_SOLIDITY = 385_000;
     uint256 private constant SDK_DEPLOYMENT = 400_000;
     /// @dev Signatures measured without the precompile, whose P-256 check costs what its signature makes it.
     uint256 private constant SOLIDITY_SAMPLES = 8;
@@ -194,7 +194,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     /// @dev A passkey alone as the root's one owner: the root every account had before post-quantum keys.
     function test_passkeyOnly() public {
-        KernelInstall[] memory installs = _rootInstalls(address(validator), _passkeyRootData(BOB));
+        KernelInstall[] memory installs = new KernelInstall[](1);
+        installs[0] = _rootInstall(address(validator), _passkeyRootData(BOB));
         configuration = keccak256(_passkeyRootData(BOB));
         account = kernelFactory.deploy(installs, 0);
         _report("3. passkey-only owner (one P-256 owner)", _op(account, 0, "", _call()), _signByPasskey, 0);
@@ -401,7 +402,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         console2.log("  isValidSignature gas %d, signature bytes %d", _erc1271Gas(hash, signature), signature.length);
 
         // The passkey-only root's, for comparison.
-        KernelInstall[] memory installs = _rootInstalls(address(validator), _passkeyRootData(CAROL));
+        KernelInstall[] memory installs = new KernelInstall[](1);
+        installs[0] = _rootInstall(address(validator), _passkeyRootData(CAROL));
         address passkeyAccount = kernelFactory.deploy(installs, 0);
         account = passkeyAccount;
         signature = bytes.concat(
@@ -493,10 +495,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             address(signer),
             GuardianSignatures.config(_ascending(guardians), weights, 1, bytes32(0))
         );
-        KernelInstall[] memory installs = new KernelInstall[](ROOT_INSTALLS + 3);
-        for (uint256 i; i < installs.length; i++) {
-            installs[i] = i < ROOT_INSTALLS ? root[i] : recovery[i - ROOT_INSTALLS];
-        }
+        KernelInstall[] memory installs = new KernelInstall[](4);
+        (installs[0], installs[1], installs[2], installs[3]) = (root[0], recovery[0], recovery[1], recovery[2]);
         account = _accountAddress(installs, 0);
         uint256 measured =
             _verificationWithOneSignature(_op(account, 0, _initCode(installs, 0), _call()), _signByDeviceA);
@@ -880,14 +880,12 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             weights[i] = 1;
         }
         bytes memory guardianConfig = GuardianSignatures.config(guardians, weights, threshold, bytes32(0));
-        KernelInstall[] memory installs = new KernelInstall[](ROOT_INSTALLS + 3);
-        _placeRoot(installs, address(validator), _rootData(owners, 1));
+        KernelInstall[] memory installs = new KernelInstall[](4);
+        installs[0] = _rootInstall(address(validator), _rootData(owners, 1));
         timelock = address(new TimelockPolicy());
         KernelInstall[3] memory recovery =
             _recoveryPackages(address(new ScopedCallPolicy()), timelock, address(signer), guardianConfig);
-        for (uint256 i; i < recovery.length; i++) {
-            installs[ROOT_INSTALLS + i] = recovery[i];
-        }
+        (installs[1], installs[2], installs[3]) = (recovery[0], recovery[1], recovery[2]);
         account = kernelFactory.deploy(installs, 0);
         configuration = keccak256(guardianConfig);
     }
@@ -1000,7 +998,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     }
 
     function _root(address[] memory owners, uint24 threshold) private returns (KernelInstall[] memory installs) {
-        installs = _rootInstalls(address(validator), _rootData(owners, threshold));
+        installs = new KernelInstall[](1);
+        installs[0] = _rootInstall(address(validator), _rootData(owners, threshold));
         configuration = keccak256(_rootData(owners, threshold));
     }
 

@@ -223,18 +223,18 @@ describe("an account change's operations", () => {
       sequence: 0n
     })
     // Its gas from its own calls, the same on every chain: the move on the
-    // rotation key (35,000), phone's addition (80,000), the markers
+    // rotation key (35,000), phone's addition (55,000), the markers
     // (2 × 35,000) and Kernel's batch (40,000); its approval checked
-    // without the precompile (400,000), and its leanSPHINCS key's (220,000),
+    // without the precompile (385,000), and its leanSPHINCS key's (220,000),
     // with a proof two levels deep.
     expect({
       callGasLimit: prepared.copy.callGasLimit,
       preVerificationGas: prepared.copy.preVerificationGas,
       verificationGasLimit: prepared.copy.verificationGasLimit
     }).toEqual({
-      callGasLimit: 225_000n,
+      callGasLimit: 200_000n,
       preVerificationGas: 0n,
-      verificationGasLimit: 624_000n
+      verificationGasLimit: 609_000n
     })
   })
 
@@ -275,7 +275,7 @@ describe("an account change's operations", () => {
       sliceWalletRelayLimits.operation.callGasLimit
     )
     // Without the precompile, with the leanSPHINCS key's, one level deep.
-    expect(copy.verificationGasLimit).toBe(622_000n)
+    expect(copy.verificationGasLimit).toBe(607_000n)
     expect(getSliceWalletRelayOperationBatchGas(copy)).toBeLessThanOrEqual(
       sliceWalletRelayLimits.transactionGas
     )
@@ -325,13 +325,13 @@ describe("an account change's operations", () => {
       ...markerNames
     ])
     // Kernel's batch (40,000), the key's move (35,000), phone's addition
-    // (80,000), nine removals of nine owners (9 × 62,000) and the markers
+    // (55,000), nine removals of nine owners (9 × 62,000) and the markers
     // (2 × 35,000); its approval without the precompile, with its
     // leanSPHINCS key's, one level deep.
     expect({
       callGasLimit: prepared.copy.callGasLimit,
       verificationGasLimit: prepared.copy.verificationGasLimit
-    }).toEqual({ callGasLimit: 783_000n, verificationGasLimit: 622_000n })
+    }).toEqual({ callGasLimit: 758_000n, verificationGasLimit: 607_000n })
     expect(
       getSliceWalletRelayOperationBatchGas(prepared.copy)
     ).toBeLessThanOrEqual(sliceWalletRelayLimits.transactionGas)

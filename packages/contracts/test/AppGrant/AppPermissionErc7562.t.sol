@@ -68,8 +68,7 @@ contract AppPermissionErc7562Test is AppGrantFixture {
         vm.pauseGasMetering();
 
         _assertGrantModulesFollowTheRules(steps, account);
-        // The root's owners are in the account's own storage: the validator writes none.
-        _assertFollowsTheRules(steps, account, address(rootValidator), false);
+        _assertFollowsTheRules(steps, account, address(rootValidator), true);
     }
 
     function testALaterOperationStaysInAssociatedStorage() public {

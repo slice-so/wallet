@@ -187,11 +187,11 @@ describe("Kernel v4 protocol primitive vectors", () => {
         threshold: 1
       })
     })
-    expect(recovery.permissionId).toBe("0x1de36a71")
+    expect(recovery.permissionId).toBe("0x58e0b75f")
     expect(hashInstalls(recovery.initConfig)).toEqual([
-      "0xb3f625f77b8df291fb12e5e532a0092ee6bff9f4a45918ac8a8404dd9685de74",
-      "0x9a2566d465d293108c24a71eba70be55ec95ede9faaeba5f7fa00ae480d72061",
-      "0xe7f31feda610b9f00b1feb36f97e1ea18f09056cee97cf43bde8acb270dfa957"
+      "0xbf20617402bdea085a31016d6b4635ebce3c0c48b08234086cd5a1ab305dd2c8",
+      "0x6737be181be29dcfeca139567e90e820dd242a74fd143048da366283796a2c35",
+      "0x7844563e412dd61bcdd0f7f899b8bfdd56e98539bcdacfe5ec740dd5f5afcc97"
     ])
   })
 
@@ -213,21 +213,21 @@ describe("Kernel v4 protocol primitive vectors", () => {
         chainId: base.id,
         credential
       })
-    ).toBe("0x3D09f32b808b552e8fc3E1C758e0CB7D96E8a76b")
+    ).toBe("0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         index: 3n
       })
-    ).toBe("0x6e1ad9430Bec241407331309DB0E6e428e1f52f5")
+    ).toBe("0x932014802AA6AE31B6bA1659F7E97D6b849e3935")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x999b0CCaF47af08001EEF722A665569dfd7e5fee")
+    ).toBe("0x9B24bCA34dE5E2E7F1aCDEEF237250aACA74392C")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
@@ -235,13 +235,13 @@ describe("Kernel v4 protocol primitive vectors", () => {
         index: 3n,
         initConfig: recovery.initConfig
       })
-    ).toBe("0xafecbD8C517B3F4EB4E2809446dC32C45EF3444c")
+    ).toBe("0x138B810942F0C1Ce3A295882BdC7676c196193dd")
     // Each one worked out from the contracts' rules too.
     for (const [index, packages, address] of [
-      [0n, [], "0x3D09f32b808b552e8fc3E1C758e0CB7D96E8a76b"],
-      [3n, [], "0x6e1ad9430Bec241407331309DB0E6e428e1f52f5"],
-      [0n, recovery.initConfig, "0x999b0CCaF47af08001EEF722A665569dfd7e5fee"],
-      [3n, recovery.initConfig, "0xafecbD8C517B3F4EB4E2809446dC32C45EF3444c"]
+      [0n, [], "0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8"],
+      [3n, [], "0x932014802AA6AE31B6bA1659F7E97D6b849e3935"],
+      [0n, recovery.initConfig, "0x9B24bCA34dE5E2E7F1aCDEEF237250aACA74392C"],
+      [3n, recovery.initConfig, "0x138B810942F0C1Ce3A295882BdC7676c196193dd"]
     ] as const)
       expect(
         deriveTestAccountAddress({

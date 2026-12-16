@@ -25,7 +25,7 @@ contract WeightedOwnersKernelTest is WeightedOwnersFixture {
         _owners();
         policy = address(new DenySignaturePolicy());
         recorder = new CallRecorder();
-        _pushRoot(packages, address(validator), _config(BOB, 1));
+        packages.push(_rootInstall(address(validator), _config(BOB, 1)));
         account = _accountAddress(packages, 0);
     }
 
@@ -220,10 +220,7 @@ contract WeightedOwnersKernelTest is WeightedOwnersFixture {
         for (uint256 i; i < 2; i++) {
             Erc7562Trace.Report memory report =
                 Erc7562Trace.inspect(steps, account, i == 0 ? address(signer) : address(validator));
-            assertGt(report.steps, 0);
-            // The root's owners are in the account's own storage, so the validator touches none.
-            if (i == 0) assertGt(report.reads, 0);
-            else assertEq(report.reads + report.writes, 0);
+            assertGt(report.reads, 0);
             assertFalse(report.touchedUnassociatedStorage);
             assertFalse(report.usedBlockedOpcode);
             assertFalse(report.touchedEmptyAccount, vm.toString(report.emptyAccount));
@@ -312,9 +309,8 @@ contract WeightedOwnersKernelTest is WeightedOwnersFixture {
         op.signature = _rootSignature(op, BOB, 1, _configHash(BOB, 1));
         Vm.DebugStep[] memory steps = _traceValidation(op);
         Erc7562Trace.Report memory report = Erc7562Trace.inspect(steps, account, address(validator));
-        // The validator checks the root and stores its owners in the account's own storage: it touches none itself.
-        assertGt(report.steps, 0);
-        assertEq(report.reads + report.writes, 0);
+        assertGt(report.reads, 0);
+        assertGt(report.writes, 0);
         assertFalse(report.touchedUnassociatedStorage);
         assertFalse(report.usedBlockedOpcode);
         assertFalse(report.touchedEmptyAccount, vm.toString(report.emptyAccount));
@@ -351,7 +347,8 @@ contract WeightedOwnersKernelTest is WeightedOwnersFixture {
 
     function testGasAndApprovalSize() public {
         for (uint8 kind; kind < 3; kind++) {
-            KernelInstall[] memory installs = _rootInstalls(address(validator), _config(ALICE, kind));
+            KernelInstall[] memory installs = new KernelInstall[](1);
+            installs[0] = _rootInstall(address(validator), _config(ALICE, kind));
             address owner = kernelFactory.deploy(installs, kind + 10);
             PackedUserOperation memory op = _op(owner, 0, "", _record());
             op.signature = _rootSignature(op, ALICE, kind, _configHash(ALICE, kind));

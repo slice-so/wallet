@@ -160,12 +160,12 @@ contract ServiceAccountTest is GrantSigningFixture {
         account = _accountAddress(installs, 0);
         Grant memory grant = _grant();
         bytes memory old = _rootSignature(_permissionId(server), server, grant);
+        KernelInstall[] memory retired = new KernelInstall[](1);
         address[] memory owners = new address[](1);
         owners[0] = _keyId(LEAN, abi.encodePacked(RETIRED_KEY, bytes4(0)));
         uint24[] memory weights = new uint24[](1);
         weights[0] = 1;
-        KernelInstall[] memory retired =
-            _rootInstalls(address(validator), abi.encode(owners, weights, uint24(1), bytes32(0)));
+        retired[0] = _rootInstall(address(validator), abi.encode(owners, weights, uint24(1), bytes32(0)));
         vm.startPrank(parent);
         kernelFactory.deploy(installs, 0);
         _setRootThroughLink(retired, _permissionId(server));

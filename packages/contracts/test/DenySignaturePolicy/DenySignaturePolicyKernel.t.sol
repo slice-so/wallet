@@ -109,18 +109,20 @@ contract DenySignaturePolicyKernelTest is KernelV4Harness {
 
         KernelInstall[] memory grant = _grant(APP_ID, true);
         KernelInstall[] memory unguarded = _grant(UNGUARDED_ID, false);
-        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + grant.length + unguarded.length);
-        _placeRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
+        KernelInstall[] memory packages = new KernelInstall[](1 + grant.length + unguarded.length);
+        packages[0] = _rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY));
         for (uint256 i = 0; i < grant.length; i++) {
-            packages[ROOT_INSTALLS + i] = grant[i];
+            packages[1 + i] = grant[i];
         }
         for (uint256 i = 0; i < unguarded.length; i++) {
-            packages[ROOT_INSTALLS + grant.length + i] = unguarded[i];
+            packages[1 + grant.length + i] = unguarded[i];
         }
         account = kernelFactory.deploy(packages, 0);
         _addPasskeyOwner(address(rootValidator), account, SECOND_KEY);
 
-        fresh = kernelFactory.deploy(_rootInstalls(address(rootValidator), _passkeyRootData(ROOT_KEY)), 1);
+        KernelInstall[] memory rootOnly = new KernelInstall[](1);
+        rootOnly[0] = packages[0];
+        fresh = kernelFactory.deploy(rootOnly, 1);
         // EntryPoint v0.9 treats an operation as due only strictly after its validAfter.
         vm.warp(block.timestamp + 1);
     }

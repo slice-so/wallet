@@ -41,7 +41,6 @@ import {
   kernelPermissionExecuteSelector,
   kernelValidationManagementAbi
 } from "../../protocol/kernel"
-import { getSliceWalletRootInstalls } from "../../protocol/rootInstalls"
 import {
   getSlicePaymasterRpcUrl,
   handleSlicePaymasterRequest
@@ -138,10 +137,14 @@ const undeployedSenderAccountSnapshot: SliceSenderAccountSnapshot = {
 const canonicalKernelFactoryData = encodeFunctionData({
   abi: kernelFactoryAbi,
   args: [
-    getSliceWalletRootInstalls({
-      rootData: "0x1234",
-      rootValidator: sliceKernelRootValidatorAddress
-    }),
+    [
+      {
+        internalData: "0x",
+        module: sliceKernelRootValidatorAddress,
+        moduleData: "0x1234",
+        moduleType: 1n
+      }
+    ],
     0n
   ],
   functionName: "deploy"

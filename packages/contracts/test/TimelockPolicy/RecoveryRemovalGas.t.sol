@@ -36,11 +36,11 @@ contract RecoveryRemovalGasTest is KernelV4Harness {
             guardians[i] = address(uint160(0x100 + i));
             weights[i] = 1;
         }
-        KernelInstall[] memory installs = new KernelInstall[](ROOT_INSTALLS + 1);
-        _placeRoot(installs, address(root), _passkeyRootData(ROOT_KEY));
+        KernelInstall[] memory installs = new KernelInstall[](2);
+        installs[0] = _rootInstall(address(root), _passkeyRootData(ROOT_KEY));
         guardianData = abi.encode(guardians, weights, uint24(1), bytes32(0));
-        installs[ROOT_INSTALLS] = _signerInstall(PERMISSION_ID, address(signer), guardianData);
-        signerInstall = installs[ROOT_INSTALLS];
+        installs[1] = _signerInstall(PERMISSION_ID, address(signer), guardianData);
+        signerInstall = installs[1];
         account = kernelFactory.deploy(installs, 0);
     }
 

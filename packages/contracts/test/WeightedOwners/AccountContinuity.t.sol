@@ -3,7 +3,6 @@ pragma solidity ^0.8.30;
 
 import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
-import {AccountOwners} from "../../src/base/AccountOwners.sol";
 import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
 import {IERC7913SignatureVerifier} from "../../src/interfaces/IERC7913SignatureVerifier.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
@@ -12,9 +11,6 @@ import {CallRecorder} from "../utils/KernelV4Harness.sol";
 import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
 
 interface IKernelV4Root {
-    error ModuleInstallFailed();
-
-    function uninstallModule(uint256 moduleType, address module, bytes calldata initData) external payable;
     function setRoot(KernelInstall[] calldata packages, bool removeCurrent, bytes calldata uninstallData)
         external
         payable;
@@ -45,7 +41,7 @@ contract AccountContinuityTest is WeightedOwnersFixture {
         nextVerifier = new P256KeyVerifier();
         recorder = new CallRecorder();
         configuration = _configHash(BOB, 1);
-        _pushRoot(packages, address(validator), _config(BOB, 1));
+        packages.push(_rootInstall(address(validator), _config(BOB, 1)));
         account = _accountAddress(packages, 0);
     }
 
@@ -128,56 +124,17 @@ contract AccountContinuityTest is WeightedOwnersFixture {
         _replaceRoot(_initCode(packages, 0));
     }
 
-    /// @dev The owners are the account's, so a validator that keeps them the same way takes them over where they are:
-    ///      nobody adds them again, and the old one, which Kernel uninstalls last, can't remove them.
-    function test_aNewRootValidatorTakesOverTheOwners() public {
-        kernelFactory.deploy(packages, 0);
-        WeightedValidator next = new WeightedValidator();
-        KernelInstall[] memory whole = _rootInstalls(address(next), "");
-        KernelInstall[] memory root = new KernelInstall[](3);
-        (root[0], root[1], root[2]) = (whole[0], whole[1], whole[2]);
-        // Refused while the account answers for them: an install that names no owners takes none over by mistake.
-        bytes memory setRoot = abi.encodeCall(IKernelV4Root.setRoot, (root, true, ""));
-        vm.prank(account);
-        (bool taken, bytes memory reason) = account.call(setRoot);
-        assertFalse(taken);
-        assertEq(bytes4(reason), IKernelV4Root.ModuleInstallFailed.selector);
-        address[] memory targets = new address[](2);
-        bytes[] memory data = new bytes[](2);
-        (targets[0], targets[1]) = (account, account);
-        (data[0], data[1]) = (_uninstallHook(), setRoot);
-        _submit(_signed(_op(account, 0, "", _batch(targets, data)), P256_KEY_VERIFIER));
-
-        assertEq(next.installHash(account), configuration);
-        (uint24 weight,,) = next.owners(_passkeyOwner(BOB), account);
-        assertEq(weight, 1);
-        PackedUserOperation memory op = _op(account, 1, "", _record());
-        _refused(_signed(op, P256_KEY_VERIFIER));
-        op.signature = _one(BOB, 1, _finalDigest(address(next), false, _signingHash(op), op.nonce, configuration));
-        _submit(op);
-        // Only the new one changes them.
-        vm.prank(account);
-        vm.expectRevert(AccountOwners.OnlyValidator.selector);
-        validator.addOwner(_passkeyOwner(CAROL), 1);
-        vm.prank(account);
-        next.addOwner(_passkeyOwner(CAROL), 1);
-        (weight,,) = next.owners(_passkeyOwner(CAROL), account);
-        assertEq(weight, 1);
-    }
-
     function _replaceRoot(bytes memory initCode) private {
         WeightedValidator next = new WeightedValidator();
         assertNotEq(address(next), address(validator));
-        KernelInstall[] memory root = _rootInstalls(address(next), _config(CAROL, 1, bytes32(uint256(1))));
-        // The old root removes its owners while it can still reach the account's storage, and leaves its hook's place to
-        // the new one's, which takes over the account's `accountOwners`.
-        address[] memory targets = new address[](3);
-        bytes[] memory data = new bytes[](3);
-        (targets[0], targets[1], targets[2]) = (address(validator), account, account);
-        data[0] = abi.encodeCall(WeightedValidator.onUninstall, (""));
-        data[1] = _uninstallHook();
-        data[2] = abi.encodeCall(IKernelV4Root.setRoot, (root, true, ""));
-        _submit(_signed(_op(account, 0, initCode, _batch(targets, data)), P256_KEY_VERIFIER));
+        KernelInstall[] memory root = new KernelInstall[](1);
+        root[0] = _rootInstall(address(next), _config(CAROL, 1, bytes32(uint256(1))));
+        _submit(
+            _signed(
+                _op(account, 0, initCode, _single(account, 0, abi.encodeCall(IKernelV4Root.setRoot, (root, true, "")))),
+                P256_KEY_VERIFIER
+            )
+        );
         (uint24 left,,) = validator.owners(_passkeyOwner(BOB), account);
         assertEq(left, 0);
 
@@ -193,15 +150,6 @@ contract AccountContinuityTest is WeightedOwnersFixture {
         assertEq(recorder.callCount(), 1);
         assertEq(recorder.lastCaller(), account);
         assertEq(_accountAddress(packages, 0), account);
-    }
-
-    /// @dev Takes the old root's hook off `accountOwners`. The account's owners stay, and nothing reaches them until
-    ///      another hook is installed.
-    function _uninstallHook() private view returns (bytes memory) {
-        return abi.encodeCall(
-            IKernelV4Root.uninstallModule,
-            (11, address(validator), abi.encode(bytes(""), _rootInstalls(address(validator), "")[2].internalData))
-        );
     }
 
     function _onlyTheNextPasskeyActs(uint256 nonce) private {

@@ -31,9 +31,9 @@ import {
   getKernelStakerFactoryArgs,
   getKernelUserOperationSigningHash,
   kernelEntryPoint,
+  kernelModuleType,
   predictKernelAddress
 } from "../protocol/kernel"
-import { getSliceWalletRootInstalls } from "../protocol/rootInstalls"
 import { serializeKernelErc6492Signature } from "./erc6492Bootstrap"
 import {
   decodeKernelCalls,
@@ -150,13 +150,13 @@ export const createKernelV4Account = async ({
   rootValidator: SliceKernelValidator
   staker: Address | null
 }): Promise<SliceKernelAccount> => {
-  const packages: readonly SliceKernelInstall[] = [
-    ...getSliceWalletRootInstalls({
-      rootData: await rootValidator.getEnableData(),
-      rootValidator: rootValidator.address
-    }),
-    ...initialPackages
-  ]
+  const rootPackage = {
+    internalData: "0x",
+    module: rootValidator.address,
+    moduleData: await rootValidator.getEnableData(),
+    moduleType: kernelModuleType.validator
+  } as const satisfies SliceKernelInstall
+  const packages = [rootPackage, ...initialPackages]
   const accountAddress = getAddress(
     address ??
       predictKernelAddress({ factory, implementation, nonce, packages })
