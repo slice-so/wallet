@@ -157,6 +157,41 @@ const kernelPersonalSign = (message: SignableMessage) =>
   }) as const
 
 describe("Slice wallet ceremony account", () => {
+  it("keeps the original source and digest in a host, and opens the hosted route only on explicit fallback", async () => {
+    const ceremony = createRootCeremonyWindow()
+    const messages: string[] = []
+    const account = await createSliceWalletCeremonyKernelAccount({
+      address: accountAddress,
+      chainId: base.id,
+      client: createAccountClient("0x01"),
+      credential,
+      window: ceremony.window,
+      hostSign: async ({ hash, request, hosted }) => {
+        if (
+          request.purpose !== "typed_data" ||
+          request.source?.purpose !== "message"
+        )
+          throw new Error("Missing message.")
+        const { message } = request.source
+        messages.push(message)
+        expect(hash).toBe(hashTypedData(kernelPersonalSign(message)))
+        return message === "in panel" ? ceremonySignature : hosted()
+      }
+    })
+    await account.signMessage({ message: "in panel" })
+    expect(ceremony.requests).toEqual([])
+    await account.signMessage({ message: "in window" })
+    expect(messages).toEqual(["in panel", "in window"])
+    expect(ceremony.requests).toHaveLength(1)
+    expect(ceremony.requests[0]).toMatchObject({
+      source: {
+        message: "in window",
+        messageFormat: "text",
+        purpose: "message"
+      }
+    })
+  })
+
   it.each([
     ["text", "Slice Wallet Delegation", "Slice Wallet Delegation"],
     // `personal_sign` hands the provider the message's bytes.

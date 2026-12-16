@@ -7,8 +7,13 @@ import type {
   WalletCall
 } from "../protocol/index"
 import type {
+  SliceWalletPublicClient,
+  SliceWalletRootSignatureRequest
+} from "./account"
+import type {
   CreateSliceWalletCeremonyRootSignerParameters,
-  SliceWalletCeremonyMode
+  SliceWalletCeremonyMode,
+  SliceWalletConnectedAccount
 } from "./ceremony"
 import type {
   SliceWalletCeremonyExtensionInput,
@@ -159,7 +164,39 @@ export type SliceWalletProviderIntegrations = {
   prepareRootRequest?: CreateSliceWalletCeremonyRootSignerParameters["prepareRequest"]
 }
 
+/** Supplied only by a trusted wallet shell. The hosted callback is bound to
+ * the same request and may be run from an explicit fallback gesture. */
+export type SliceWalletHostCeremonies = {
+  connect: (request: {
+    chainId: number
+    extension?: SliceWalletCeremonyExtensionInput
+    signal?: AbortSignal
+    hosted: () => Promise<SliceWalletConnectedAccount>
+  }) => Promise<SliceWalletConnectedAccount>
+  session: (request: {
+    account: Address
+    extension: SliceWalletCeremonyExtensionInput
+    signal?: AbortSignal
+    hosted: () => Promise<SliceWalletProtocolValue>
+  }) => Promise<SliceWalletProtocolValue>
+  sign: (request: {
+    account: Address
+    chainId: number
+    client: SliceWalletPublicClient
+    hash: Hex
+    creationInstallHash?: Hex
+    request: SliceWalletRootSignatureRequest
+    hosted: () => Promise<Hex>
+  }) => Promise<Hex>
+  grant: (request: {
+    session: SliceWalletFrameSession
+    hosted: () => Promise<SliceWalletPermissionAuthorization>
+  }) => Promise<SliceWalletPermissionAuthorization>
+}
+
 export type SliceWalletProviderEnvironment = {
+  ceremonies?: SliceWalletHostCeremonies
+  fetch?: typeof fetch
   document: Document
   origin: string
   prepareRootRequest?: CreateSliceWalletCeremonyRootSignerParameters["prepareRequest"]

@@ -32,6 +32,7 @@ export const createSliceWalletCeremonyKernelAccount = async ({
   client,
   document,
   factoryVersion,
+  hostSign,
   index,
   initConfig,
   prepareRootRequest,
@@ -75,12 +76,24 @@ export const createSliceWalletCeremonyKernelAccount = async ({
     ...(factoryVersion === undefined ? {} : { factoryVersion }),
     ...(index === undefined ? {} : { index }),
     ...(initConfig === undefined ? {} : { initConfig }),
-    rootSigner: (hash, purpose, request) => {
+    rootSigner: (hash, purpose, request, creationInstallHash) => {
       const requestWithSource =
         request?.purpose === "typed_data" && pendingSource !== null
           ? { ...request, source: pendingSource }
           : request
-      return ceremonySigner(hash, purpose, requestWithSource)
+      const hosted = () => ceremonySigner(hash, purpose, requestWithSource)
+      if (!hostSign) return hosted()
+      if (!requestWithSource || requestWithSource.purpose !== purpose)
+        throw new Error("Missing root signature request.")
+      return hostSign({
+        account: address,
+        chainId,
+        client,
+        hash,
+        creationInstallHash,
+        request: requestWithSource,
+        hosted
+      })
     }
   })
   const signMessage: typeof account.signMessage = async (parameters) => {

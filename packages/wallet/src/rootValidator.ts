@@ -347,6 +347,7 @@ export const createSliceWalletLocalRootSigner =
     rootValidator?: Address
   } & (
     | { sign: SliceWalletOwnerSigner }
+    | { signLocal: (hash: Hex) => Promise<Hex> }
     | Pick<
         Parameters<typeof signSliceWalletLocalOwnerApproval>[0],
         "readSeed" | "wasm"
@@ -387,6 +388,7 @@ export const createSliceWalletLocalRootSigner =
         : {}),
       validator: rootValidator ?? root?.validator ?? creation.rootValidator
     })
+    if ("signLocal" in owner) return owner.signLocal(approvalHash)
     if ("readSeed" in owner)
       return signSliceWalletLocalOwnerApproval({
         ...owner,

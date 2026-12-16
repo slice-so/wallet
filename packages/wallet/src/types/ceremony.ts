@@ -18,6 +18,7 @@ import type {
   SliceWalletCeremonyBroker,
   SliceWalletPopupRequiredReason
 } from "./pendingCeremony"
+import type { SliceWalletHostCeremonies } from "./provider"
 import type { SliceWalletRegistryCredentialLookup } from "./registry"
 
 export type SliceWalletCeremonyMode = "auto" | "iframe" | "popup"
@@ -497,6 +498,7 @@ export type CreateSliceWalletCeremonyKernelAccountParameters =
       CreateSliceWalletRegisteredKernelAccountParameters,
       "rootSigner" | keyof SliceWalletCreationOwners
     > & {
+      hostSign?: SliceWalletHostCeremonies["sign"]
       afterBlock?: number
       ceremonyBroker?: SliceWalletCeremonyBroker
       ceremonyMode?: SliceWalletCeremonyMode

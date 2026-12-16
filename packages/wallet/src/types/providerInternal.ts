@@ -9,6 +9,7 @@ import type {
   SliceWalletCeremonyMode
 } from "./ceremony"
 import type {
+  SliceWalletHostCeremonies,
   SliceWalletParameters,
   SliceWalletPermissionGrant
 } from "./provider"
@@ -23,6 +24,7 @@ export type SliceWalletProviderChainConfig = {
 }
 
 export type SliceWalletProviderConfig = {
+  ceremonies?: SliceWalletHostCeremonies
   onConnectReady?: () => void
   appLogo?: string
   ceremonyMode?: SliceWalletCeremonyMode

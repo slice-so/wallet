@@ -56,6 +56,8 @@ export const createSliceWalletProviderForEnvironment = (
   createSliceWalletProviderInternal({
     ...resolveCanonicalSliceWalletConfig(parameters),
     document: environment.document,
+    ceremonies: environment.ceremonies,
+    fetch: environment.fetch,
     origin: normalizeApplicationOrigin(environment.origin),
     ...(environment.prepareRootRequest === undefined
       ? {}

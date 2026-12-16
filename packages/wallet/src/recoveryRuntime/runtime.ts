@@ -20,6 +20,7 @@ import {
   createSliceWalletRecoveryGuardians,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
+  getSliceWalletLocalOwner,
   getSliceWalletOwnerChallenge,
   getSliceWalletOwnerId,
   getSliceWalletRecoveryApprovalTypedData,
@@ -27,6 +28,7 @@ import {
   getSliceWalletRecoveryFinalizationTypedData,
   getSliceWalletRecoveryGuardianId,
   getSliceWalletRecoveryPermissionGeneration,
+  isSliceWalletLocalSigner,
   normalizeSliceWalletRecoveryGuardians,
   resolveSliceWalletRecoveryAccount,
   type SliceKernelInstall,
@@ -344,6 +346,11 @@ const isSigned = (userOperation: SliceWalletReplayableUserOperation) =>
  * proposal may be submitted by anyone with an EOA payer; the timelock and
  * cancellation window apply independently on each chain.
  */
+const recoveredCredentialHash = (id: string, key: Hex) =>
+  isSliceWalletLocalSigner(key)
+    ? getSliceWalletLocalOwner(key).credentialIdHash
+    : getSliceWalletCredentialIdHash(id)
+
 export const createSliceWalletRecoveryRuntime = async ({
   approve,
   authorizations,
@@ -351,6 +358,7 @@ export const createSliceWalletRecoveryRuntime = async ({
   createReplacementCredential,
   handoff,
   signOwner,
+  signLocalOwner,
   source,
   storage,
   walletChainId
@@ -1445,7 +1453,10 @@ export const createSliceWalletRecoveryRuntime = async ({
         })
         credential = {
           credentialId: created.id,
-          credentialIdHash: getSliceWalletCredentialIdHash(created.id),
+          credentialIdHash: recoveredCredentialHash(
+            created.id,
+            created.publicKey
+          ),
           credentialPublicKey: created.publicKey,
           rootSalt: createSliceWalletRootSalt()
         }
@@ -1561,6 +1572,11 @@ export const createSliceWalletRecoveryRuntime = async ({
    * the one the recovery installed, the passkey alone under its salt:
    * signing reads nothing before the passkey's prompt.
    */
+  const signReplacement = (root: SliceWalletRecoveredRoot, hash: Hex) => {
+    if (!signLocalOwner)
+      throw new Error("Unlock the replacement local key to finish recovery.")
+    return signLocalOwner(root.credentialId, root.credentialPublicKey, hash)
+  }
   const createRecoveredRootAccount = (
     chain: SliceWalletRecoveryChain,
     recoveredRoot: SliceWalletRecoveredRoot
@@ -1570,8 +1586,9 @@ export const createSliceWalletRecoveryRuntime = async ({
       chainId: chain.chainId,
       client: chain.publicClient,
       credential: {
-        credentialIdHash: getSliceWalletCredentialIdHash(
-          recoveredRoot.credentialId
+        credentialIdHash: recoveredCredentialHash(
+          recoveredRoot.credentialId,
+          recoveredRoot.credentialPublicKey
         ),
         publicKey: recoveredRoot.credentialPublicKey
       },
@@ -1585,10 +1602,14 @@ export const createSliceWalletRecoveryRuntime = async ({
           owners: [{ publicKey: recoveredRoot.credentialPublicKey }],
           salt: recoveredRoot.rootSalt
         }),
-        sign: signOwner(
-          recoveredRoot.credentialId,
-          recoveredRoot.credentialPublicKey
-        )
+        ...(isSliceWalletLocalSigner(recoveredRoot.credentialPublicKey)
+          ? { signLocal: (hash: Hex) => signReplacement(recoveredRoot, hash) }
+          : {
+              sign: signOwner(
+                recoveredRoot.credentialId,
+                recoveredRoot.credentialPublicKey
+              )
+            })
       })
     })
   /**
@@ -1609,18 +1630,21 @@ export const createSliceWalletRecoveryRuntime = async ({
     }
   ) => {
     const publicKey = recoveredRoot.credentialPublicKey
+    const approvalHash = getSliceWalletRootApprovalHash({
+      chainId: authorizationChain.chainId,
+      hash,
+      installHash,
+      nonce: userOperation.nonce,
+      validator: resolveSliceWalletDeployment({
+        chainId: authorizationChain.chainId,
+        factoryVersion
+      }).rootValidator
+    })
+    if (isSliceWalletLocalSigner(publicKey))
+      return signReplacement(recoveredRoot, approvalHash)
     const challenge = getSliceWalletOwnerChallenge({
       publicKey,
-      hash: getSliceWalletRootApprovalHash({
-        chainId: authorizationChain.chainId,
-        hash,
-        installHash,
-        nonce: userOperation.nonce,
-        validator: resolveSliceWalletDeployment({
-          chainId: authorizationChain.chainId,
-          factoryVersion
-        }).rootValidator
-      })
+      hash: approvalHash
     })
     return encodeSliceWalletRootApproval({
       ...(await signOwner(recoveredRoot.credentialId, publicKey)(challenge)),
@@ -1700,8 +1724,9 @@ export const createSliceWalletRecoveryRuntime = async ({
       )
       recordCompletion(recoveredRoot, {
         credentialId: recoveredRoot.credentialId,
-        credentialIdHash: getSliceWalletCredentialIdHash(
-          recoveredRoot.credentialId
+        credentialIdHash: recoveredCredentialHash(
+          recoveredRoot.credentialId,
+          recoveredRoot.credentialPublicKey
         ),
         credentialPublicKey: recoveredRoot.credentialPublicKey
       })
@@ -1712,7 +1737,10 @@ export const createSliceWalletRecoveryRuntime = async ({
       if (stored === null || pending === null)
         throw new Error("No local recovery proposal exists.")
       const replacement = {
-        credentialIdHash: getSliceWalletCredentialIdHash(pending.credentialId),
+        credentialIdHash: recoveredCredentialHash(
+          pending.credentialId,
+          pending.credentialPublicKey
+        ),
         publicKey: pending.credentialPublicKey,
         salt: pending.rootSalt
       }

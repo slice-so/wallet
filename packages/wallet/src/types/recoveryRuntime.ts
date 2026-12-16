@@ -575,6 +575,8 @@ export type CreateSliceWalletRecoveryRuntimeParameters = {
    * The replacement owner's approval, by both of its keys, in one prompt of
    * the passkey `credentialId`, whose owner key is `publicKey`.
    */
+  /** A replacement local owner signs the root digest in its host's vault. */
+  signLocalOwner?: (id: string, publicKey: Hex, hash: Hex) => Promise<Hex>
   signOwner: (credentialId: string, publicKey: Hex) => SliceWalletOwnerSigner
   source: SliceWalletRecoveryRuntimeSource
   storage: Storage

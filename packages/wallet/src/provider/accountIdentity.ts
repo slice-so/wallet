@@ -2,7 +2,8 @@ import { type Address, isAddressEqual } from "viem"
 import { readSliceWalletRoot } from "../protocol/authorization"
 import {
   getSliceWalletOwnerId,
-  predictSliceWalletKernelAccountAddressFromInitConfig
+  predictSliceWalletKernelAccountAddressFromInitConfig,
+  readSliceWalletCreationOwners
 } from "../protocol/index"
 import { isSliceWalletRootOwner } from "../protocol/weightedRoot"
 import { getSliceWalletRegistryRecoveryInitConfig } from "../recovery"
@@ -10,6 +11,16 @@ import type {
   SliceWalletPublicClient,
   SliceWalletRegistryCredential
 } from "../types"
+
+// A later owner can operate a deployed wallet, but never changes its factory input.
+export const registryCreationOwners = (
+  credential: SliceWalletRegistryCredential
+) =>
+  (credential.registrationKind === "added" ||
+    credential.registrationKind === "existing_account") &&
+  credential.creationOwners
+    ? credential.creationOwners
+    : readSliceWalletCreationOwners(credential)
 
 export const deriveSliceWalletRegistryAccountAddress = async ({
   chainId,
@@ -25,10 +36,7 @@ export const deriveSliceWalletRegistryAccountAddress = async ({
   return {
     address: predictSliceWalletKernelAccountAddressFromInitConfig({
       chainId: effectiveChainId,
-      credential: {
-        credentialIdHash: credential.credentialIdHash,
-        publicKey: credential.publicKey
-      },
+      owners: registryCreationOwners(credential),
       factoryVersion: credential.factoryVersion,
       index: BigInt(credential.accountIndex),
       ...(initConfig === undefined ? {} : { initConfig })

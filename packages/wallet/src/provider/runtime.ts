@@ -76,7 +76,8 @@ import { createSliceWalletAccountBundler } from "./accountBundler"
 import {
   assertSliceWalletDeployedCredentialIdentity,
   assertSliceWalletRegistryAccountIdentity,
-  readSliceWalletCredentialOwnership
+  readSliceWalletCredentialOwnership,
+  registryCreationOwners
 } from "./accountIdentity"
 import { createSliceWalletCallTracker } from "./callTracker"
 import {
@@ -400,7 +401,7 @@ const createSliceWalletChainRuntime = (
    * only, so its next root request just activates it.
    */
   const keepRootSurface = () => {
-    if (destroyed || activeWallet === null) return
+    if (destroyed || activeWallet === null || config.ceremonies) return
     if (config.isActiveChain?.() === false) {
       rootSurface.destroy()
       return
@@ -411,7 +412,7 @@ const createSliceWalletChainRuntime = (
   }
   /** Starts a root request's dialog before its bundler preparation. */
   const warmRootSurface = (wallet: ActiveWallet) => {
-    if (!destroyed)
+    if (!destroyed && !config.ceremonies)
       rootSurface.warm(rootSurfaceInput(wallet.rootAccount.address))
   }
   /**
@@ -445,10 +446,8 @@ const createSliceWalletChainRuntime = (
       ceremonyMode: config.ceremonyMode,
       chainId: config.chain.id,
       client: publicClient,
-      credential: {
-        credentialIdHash: credential.credentialIdHash,
-        publicKey: credential.publicKey
-      },
+      owners: registryCreationOwners(credential),
+      hostSign: config.ceremonies?.sign,
       document: browserDocument,
       factoryVersion: credential.factoryVersion,
       index: BigInt(credential.accountIndex),
@@ -718,24 +717,29 @@ const createSliceWalletChainRuntime = (
     // Extension popups can use their opener's signer as soon as the channel
     // connects. Preserve that contract; hosted dialogs use the readiness gate.
     if (extensionRoute !== undefined) await signerReady
-    const connected = await (
-      dependencies.connectAccount ?? connectSliceWalletAccount
-    )({
-      ...(allowWalletSelection ? { allowWalletSelection: true } : {}),
-      ...(appLogo === undefined ? {} : { appLogo }),
-      ceremonyBroker: config.ceremonyBroker,
-      ceremonyMode: config.ceremonyMode,
+    const hosted = () =>
+      (dependencies.connectAccount ?? connectSliceWalletAccount)({
+        ...(allowWalletSelection ? { allowWalletSelection: true } : {}),
+        ...(appLogo === undefined ? {} : { appLogo }),
+        ceremonyBroker: config.ceremonyBroker,
+        ceremonyMode: config.ceremonyMode,
+        chainId: config.chain.id,
+        signerReady,
+        surfaceCache,
+        signal,
+        onReady: config.onConnectReady,
+        document: browserDocument,
+        ...(extensionRoute === undefined ? {} : { extensionRoute }),
+        ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
+        ...(extension === undefined ? {} : { extension }),
+        window: browserWindow
+      })
+    const connected = await (config.ceremonies?.connect({
       chainId: config.chain.id,
-      signerReady,
-      surfaceCache,
+      extension,
       signal,
-      onReady: config.onConnectReady,
-      document: browserDocument,
-      ...(extensionRoute === undefined ? {} : { extensionRoute }),
-      ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
-      ...(extension === undefined ? {} : { extension }),
-      window: browserWindow
-    })
+      hosted
+    }) ?? hosted())
     // The registry's record builds the account, its factory recovery
     // included: the connection carries nothing else about recovery.
     const wallet = await toActiveWallet(connected)
@@ -822,23 +826,32 @@ const createSliceWalletChainRuntime = (
     void signerReady.catch(() => undefined)
     const extensionRoute = getExtensionRoute(config, browserWindow)
     if (extensionRoute !== undefined) await signerReady
-    return requestSliceWalletCeremonyExtension({
-      ...((extension.appLogo ?? config.appLogo) === undefined
-        ? {}
-        : { appLogo: extension.appLogo ?? config.appLogo }),
-      account: wallet.rootAccount.address,
-      signerReady,
-      signal,
-      onReady: config.onConnectReady,
-      ceremonyBroker: config.ceremonyBroker,
-      ceremonyMode: config.ceremonyMode,
-      chainId: config.chain.id,
-      document: browserDocument,
-      ...(extensionRoute === undefined ? {} : { extensionRoute }),
-      ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
-      extension,
-      window: browserWindow
-    })
+    const hosted = () =>
+      requestSliceWalletCeremonyExtension({
+        ...((extension.appLogo ?? config.appLogo) === undefined
+          ? {}
+          : { appLogo: extension.appLogo ?? config.appLogo }),
+        account: wallet.rootAccount.address,
+        signerReady,
+        signal,
+        onReady: config.onConnectReady,
+        ceremonyBroker: config.ceremonyBroker,
+        ceremonyMode: config.ceremonyMode,
+        chainId: config.chain.id,
+        document: browserDocument,
+        ...(extensionRoute === undefined ? {} : { extensionRoute }),
+        ...(config.fetch === undefined ? {} : { fetch: config.fetch }),
+        extension,
+        window: browserWindow
+      })
+    return (
+      config.ceremonies?.session({
+        account: wallet.rootAccount.address,
+        extension,
+        signal,
+        hosted
+      }) ?? hosted()
+    )
   }
 
   const hydrateGrant = async () => {
@@ -1651,7 +1664,7 @@ const createSliceWalletChainRuntime = (
       throw new Error("Slice signer frame did not create a permission session.")
     }
     const session = parseSliceWalletFrameSession(result)
-    const authorize = async () => {
+    const hosted = async () => {
       const [authorization] = await authorizeSliceWalletSessions({
         ceremonyBroker: config.ceremonyBroker,
         ceremonyMode: config.ceremonyMode,
@@ -1664,6 +1677,8 @@ const createSliceWalletChainRuntime = (
       }
       return authorization
     }
+    const authorize = () =>
+      config.ceremonies?.grant({ session, hosted }) ?? hosted()
     const discardPending = async () => {
       await frame.request({
         method: "discardSession",

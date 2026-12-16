@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test"
-import { toHex } from "viem"
-import type { SliceWalletRecoveryGuardians } from "../protocol/index"
+import { concat, toHex } from "viem"
+import {
+  getSliceWalletLocalOwner,
+  type SliceWalletRecoveryGuardians,
+  sliceWalletLeanSphincsCurrentVerifier
+} from "../protocol/index"
 import {
   getKernelPermissionNonceKey,
   sliceWalletKernelV4Ep09R1DeploymentProfileId
@@ -137,6 +141,30 @@ const createSession = (phase = phases[0]): SliceWalletRecoverySession => ({
 })
 
 describe("recovery session checkpoints", () => {
+  it("resumes a local replacement only with the identifier of its own public key", () => {
+    const local = getSliceWalletLocalOwner(
+      concat([
+        sliceWalletLeanSphincsCurrentVerifier,
+        toHex(new Uint8Array(36).fill(85))
+      ])
+    )
+    const entry = createSession().accounts[0]
+    const replacement = {
+      ...temporaryCredential,
+      credentialIdHash: local.credentialIdHash,
+      credentialPublicKey: local.publicKey
+    }
+    const session = {
+      ...createSession(),
+      accounts: [{ ...entry, temporaryCredential: replacement }]
+    }
+    expect(parseSliceWalletRecoverySession(JSON.stringify(session))).toEqual(
+      session
+    )
+    replacement.credentialIdHash = credentialIdHash
+    expect(parseSliceWalletRecoverySession(JSON.stringify(session))).toBeNull()
+  })
+
   it("round-trips every sibling phase boundary without persisting a secret", () => {
     for (const phase of phases) {
       const storage = createStorage()

@@ -473,6 +473,35 @@ describe("registry-outage account identity", () => {
     return { ...seed, accountAddress: derived.address }
   }
 
+  test("a second creation owner changes the address and each initial signer must belong to it", async () => {
+    const first = await createCredential()
+    const sibling = {
+      credentialIdHash: `0x${"96".repeat(32)}` as Hex,
+      publicKey: alternateRootPublicKey
+    }
+    const creationOwners = [
+      { credentialIdHash: first.credentialIdHash, publicKey: first.publicKey },
+      sibling
+    ]
+    const both = await createCredential({ creationOwners })
+    expect(both.accountAddress).not.toBe(first.accountAddress)
+    expect(
+      (await createCredential({ ...sibling, creationOwners })).accountAddress
+    ).toBe(both.accountAddress)
+    await expect(
+      assertSliceWalletRegistryAccountIdentity({
+        credential: { ...first, creationOwners },
+        client: offlineClient
+      })
+    ).rejects.toThrow("does not match")
+    await expect(
+      createCredential({
+        creationOwners,
+        credentialIdHash: `0x${"97".repeat(32)}`
+      })
+    ).rejects.toThrow("not a creation owner")
+  })
+
   test("accepts valid undeployed and deployed local snapshots", async () => {
     const credential = await createCredential()
     await expect(

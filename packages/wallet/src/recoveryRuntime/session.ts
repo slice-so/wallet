@@ -6,6 +6,7 @@ import {
   type SliceWalletRecoveryGuardians,
   sliceWalletOwnerKeyPattern
 } from "../protocol/index"
+import { isLocalOwnerCredential } from "../protocol/localOwner"
 import { parseSliceWalletRecoveryNonce } from "../recovery"
 import { parseSliceWalletReplayableUserOperation } from "../rotation/serialization"
 import type {
@@ -25,7 +26,11 @@ const isCredential = (value: Partial<SliceWalletRecoverySessionCredential>) =>
   isHex(value.credentialIdHash ?? "", { strict: true }) &&
   hexToBytes(value.credentialIdHash as Hex).length === 32 &&
   isHex(value.credentialPublicKey ?? "", { strict: true }) &&
-  sliceWalletOwnerKeyPattern.test(value.credentialPublicKey as Hex)
+  (sliceWalletOwnerKeyPattern.test(value.credentialPublicKey as Hex) ||
+    isLocalOwnerCredential({
+      publicKey: value.credentialPublicKey as Hex,
+      credentialIdHash: value.credentialIdHash as Hex
+    }))
 
 const isReplacementCredential = (
   value: Partial<SliceWalletRecoveryTemporaryCredential>
