@@ -1,12 +1,11 @@
-import type { Hex } from "viem"
 import { loadSliceWalletAccountActivity } from "../accountActivity"
-import { getSliceWalletRecoveryCredentialAt } from "../protocol/accountPrediction"
 import {
   predictSliceWalletKernelAccountAddressFromInitConfig,
   resolveSliceWalletRecoveryAccount,
   type SliceKernelInstall
 } from "../protocol/index"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
+import { recoveryCreationOwners } from "../recoveryCreation"
 import type { SliceWalletAccountActivity } from "../types/account"
 import type {
   SliceWalletRecoveryAccount,
@@ -36,37 +35,23 @@ const hasActivity = (activity: SliceWalletAccountActivity) => {
 const enumerate = async ({
   batchFetch,
   chainId,
-  credentialIdHash,
-  credentialPublicKey,
-  creationLocalSigner,
+  creation,
   factoryVersion,
   initConfig,
-  sourceIndex,
   showAll = false,
   tokens
 }: SliceWalletRecoveryAccountEnumeration & {
   chainId: number
-  credentialIdHash: Hex
-  credentialPublicKey: Hex
-  creationLocalSigner?: Hex
+  creation: Parameters<typeof recoveryCreationOwners>[0]
   factoryVersion: string
   initConfig: readonly SliceKernelInstall[]
-  sourceIndex: number
 }): Promise<SliceWalletRecoveryAccount[]> => {
   const accounts = Array.from(
     { length: sliceWalletRecoveryAccountCount },
     (_, accountIndex) => ({
       account: predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId,
-        credential: getSliceWalletRecoveryCredentialAt(
-          {
-            credentialIdHash,
-            creationLocalSigner,
-            publicKey: credentialPublicKey
-          },
-          sourceIndex,
-          BigInt(accountIndex)
-        ),
+        owners: recoveryCreationOwners(creation, accountIndex),
         factoryVersion,
         index: BigInt(accountIndex),
         initConfig
@@ -88,7 +73,7 @@ const enumerate = async ({
     : rows.filter(
         ({ accountIndex, activity: value }) =>
           accountIndex === 0 ||
-          accountIndex === sourceIndex ||
+          accountIndex === creation.accountIndex ||
           hasActivity(value)
       )
 }
@@ -103,19 +88,14 @@ export const enumerateSliceWalletRecoveryCodeAccounts = async ({
   ...enumeration
 }: SliceWalletRecoveryAccountEnumeration & { recoveryCode: string }) => {
   const payload = parseSliceWalletRecoveryCode(recoveryCode)
+  const owners = recoveryCreationOwners(payload)
   // Siblings share the profile that made the code's account.
   const { factoryVersion, initConfig } =
     await resolveSliceWalletRecoveryAccount({
       account: payload.account,
       accountIndex: payload.accountIndex,
       chainId: payload.chainId,
-      credential: {
-        credentialIdHash: payload.credentialIdHash,
-        ...(payload.creationLocalSigner
-          ? { creationLocalSigner: payload.creationLocalSigner }
-          : {}),
-        publicKey: payload.credentialPublicKey
-      },
+      owners,
       index: BigInt(payload.accountIndex),
       ...(payload.initConfig === undefined
         ? {}
@@ -124,14 +104,9 @@ export const enumerateSliceWalletRecoveryCodeAccounts = async ({
     })
   return enumerate({
     ...enumeration,
+    creation: payload,
     chainId: payload.chainId,
-    credentialIdHash: payload.credentialIdHash,
-    ...(payload.creationLocalSigner
-      ? { creationLocalSigner: payload.creationLocalSigner }
-      : {}),
-    credentialPublicKey: payload.credentialPublicKey,
     factoryVersion,
-    initConfig,
-    sourceIndex: payload.accountIndex
+    initConfig
   })
 }

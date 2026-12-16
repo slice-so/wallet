@@ -12,6 +12,7 @@ import {
   assertSliceWalletAccountIndex,
   encodeSliceWalletRecoveryGuardians,
   type RegisterSliceWalletCredentialInput,
+  type RegisterSliceWalletLocalOwnerInput,
   type SliceWalletCredentialProof,
   type SliceWalletCredentialRegistrationKind,
   type SliceWalletRecoveryGuardians
@@ -25,6 +26,9 @@ import type {
   SliceWalletRegistryCredentialLookup,
   SliceWalletRegistryOwnCredential
 } from "./types/registry"
+
+// Sixteen hex-encoded owner proofs plus the initial delegation and guardians.
+export const sliceWalletCredentialRegistrationBodyLimit = 256 * 1024
 
 const base64UrlToBytes = (value: string) => {
   const normalized = value.replaceAll("-", "+").replaceAll("_", "/")
@@ -251,7 +255,11 @@ export const createSliceWalletRegistryClient = ({
           method: "POST"
         })
       ),
-    registerCredential: <Input extends RegisterSliceWalletCredentialInput>(
+    registerCredential: <
+      Input extends
+        | RegisterSliceWalletCredentialInput
+        | RegisterSliceWalletLocalOwnerInput
+    >(
       input: Input
     ) =>
       readJson<SliceWalletRegistryCredential>(
@@ -273,6 +281,7 @@ export const getSliceWalletRegistryProofChallenge = ({
   chainId,
   credentialIdHash,
   accountIndex,
+  localOwnerKeys,
   publicKey,
   creationLocalSigner,
   recoveryGuardians,
@@ -282,6 +291,7 @@ export const getSliceWalletRegistryProofChallenge = ({
   accountIndex: number
   chainId: number
   credentialIdHash: Hex
+  localOwnerKeys?: readonly Hex[]
   publicKey: Hex
   creationLocalSigner?: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
@@ -309,9 +319,35 @@ export const getSliceWalletRegistryProofChallenge = ({
               : [keccak256(creationLocalSigner)]),
             recoveryGuardians === undefined
               ? "none"
-              : keccak256(encodeSliceWalletRecoveryGuardians(recoveryGuardians))
+              : keccak256(
+                  encodeSliceWalletRecoveryGuardians(recoveryGuardians)
+                ),
+            ...(localOwnerKeys?.length
+              ? [
+                  "Local creation owners",
+                  ...localOwnerKeys.map((key) => keccak256(key)).sort()
+                ]
+              : [])
           ].join("\n")
         )
       )
+    ])
+  )
+
+/** Every device approves the same account, ceremony nonce and complete creation set. */
+export const getSliceWalletLocalOwnerRegistrationHash = ({
+  accountAddress,
+  factoryVersion,
+  ...registration
+}: Parameters<typeof getSliceWalletRegistryProofChallenge>[0] & {
+  accountAddress?: Hex
+  factoryVersion?: string
+}) =>
+  sha256(
+    concat([
+      stringToHex("Slice ID local owner registration v1"),
+      getSliceWalletRegistryProofChallenge(registration),
+      accountAddress ?? "0x",
+      keccak256(stringToHex(factoryVersion ?? ""))
     ])
   )

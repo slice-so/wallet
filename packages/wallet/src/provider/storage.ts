@@ -11,7 +11,10 @@ import { accountNameValue } from "../ceremony/validation"
 import {
   assertSliceWalletAccountIndex,
   getSliceWalletSessionSignerId,
+  isSliceWalletLocalSigner,
+  parseSliceWalletCreationOwners,
   parseSliceWalletRecoveryGuardians,
+  readSliceWalletLocalOwnerKey,
   type SliceWalletRecoveryGuardians,
   sliceWalletGrantLatestEndSec,
   sliceWalletOwnerKeyPattern,
@@ -54,6 +57,8 @@ type StoredAccount = Pick<
   | "accountAddress"
   | "accountIndex"
   | "createdAt"
+  | "creationLocalSigner"
+  | "creationOwners"
   | "credentialIdHash"
   | "factoryVersion"
   | "publicKey"
@@ -144,6 +149,8 @@ export const readStoredSliceWalletAccount = (
       "accountAddress",
       "accountIndex",
       "createdAt",
+      "creationLocalSigner",
+      "creationOwners",
       "credentialIdHash",
       "factoryVersion",
       "name",
@@ -152,6 +159,11 @@ export const readStoredSliceWalletAccount = (
       "recoveryPermissionId",
       "registrationKind"
     ]) ||
+    (value.creationLocalSigner !== undefined &&
+      (value.creationOwners !== undefined ||
+        typeof value.creationLocalSigner !== "string" ||
+        !isHex(value.creationLocalSigner, { strict: true }) ||
+        !isSliceWalletLocalSigner(value.creationLocalSigner))) ||
     !isAccountName(value.name) ||
     typeof value.accountAddress !== "string" ||
     !isAddress(value.accountAddress) ||
@@ -167,7 +179,8 @@ export const readStoredSliceWalletAccount = (
     typeof value.factoryVersion !== "string" ||
     value.factoryVersion.length === 0 ||
     typeof value.publicKey !== "string" ||
-    !sliceWalletOwnerKeyPattern.test(value.publicKey) ||
+    (!sliceWalletOwnerKeyPattern.test(value.publicKey) &&
+      !sliceWalletSessionSignerPattern.test(value.publicKey)) ||
     (value.recoveryPermissionId !== null &&
       (typeof value.recoveryPermissionId !== "string" ||
         !/^0x[0-9a-fA-F]{8}$/.test(value.recoveryPermissionId))) ||
@@ -183,7 +196,24 @@ export const readStoredSliceWalletAccount = (
     remove(storage, accountStorageKey)
     return null
   }
+  let owners: StoredAccount["creationOwners"]
+  try {
+    if (
+      readSliceWalletLocalOwnerKey(value.publicKey as Hex) &&
+      keccak256(value.publicKey as Hex) !== value.credentialIdHash.toLowerCase()
+    )
+      throw new Error("Invalid local owner.")
+    if (value.creationOwners !== undefined)
+      owners = parseSliceWalletCreationOwners(value.creationOwners)
+  } catch {
+    remove(storage, accountStorageKey)
+    return null
+  }
   return {
+    ...(owners ? { creationOwners: owners } : {}),
+    ...(value.creationLocalSigner
+      ? { creationLocalSigner: value.creationLocalSigner }
+      : {}),
     accountAddress: value.accountAddress,
     accountIndex: assertSliceWalletAccountIndex(value.accountIndex),
     createdAt: value.createdAt,

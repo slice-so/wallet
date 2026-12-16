@@ -15,6 +15,7 @@ import {
 import { applySliceWalletAccountTargetChange } from "./accountTargetCalls"
 import {
   assertSliceWalletRootCredentialControlsAccount,
+  readSliceWalletRootSignatureKey,
   verifySliceWalletRootSignature
 } from "./protocol/authorization"
 import {
@@ -227,6 +228,16 @@ describe("a local owner", () => {
       }
       const args = { account, chainId, credentials: [added, ...credentials] }
       expect(await getSliceWalletRegistryAccountCreation(args)).toEqual(call)
+      if (owners.length > 1) {
+        const [owner] = credentials
+        if (!owner) throw new Error("Missing creation owner.")
+        expect(
+          await getSliceWalletRegistryAccountCreation({
+            ...args,
+            credentials: [{ ...owner, creationOwners: owners }]
+          })
+        ).toEqual(call)
+      }
       const relay = await getSliceWalletRelayCreation(args)
       expect(relay?.call).toEqual(call)
       expect(relay?.recovery).toEqual({
@@ -338,6 +349,9 @@ describe("a local owner", () => {
       ...root
     }
     expect(await verifySliceWalletRootSignature(signed)).toBe(true)
+    expect(
+      readSliceWalletRootSignatureKey({ ...signed, includeLocal: true })
+    ).toBe(credential.publicKey.toLowerCase() as Hex)
     expect(
       await verifySliceWalletRootSignature({
         ...signed,

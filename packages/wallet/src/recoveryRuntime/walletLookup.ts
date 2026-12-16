@@ -8,40 +8,30 @@ import {
   isAddressEqual,
   isHex
 } from "viem"
-import { predictSliceWalletKernelAccountAddressFromInitConfig } from "../protocol/accountPrediction"
+import {
+  predictSliceWalletKernelAccountAddressFromInitConfig,
+  readSliceWalletCreationOwners
+} from "../protocol/accountPrediction"
+import { parseSliceWalletCreationOwners } from "../protocol/accountTarget"
 import { resolveSliceWalletDeployment } from "../protocol/kernel/deploymentProfiles"
-import { sliceWalletOwnerKeyPattern } from "../protocol/ownerKey"
+import { readSliceWalletLocalOwnerKey } from "../protocol/localOwner"
+import {
+  getSliceWalletSignerId,
+  sliceWalletOwnerKeyPattern
+} from "../protocol/ownerKey"
 import {
   buildRecoveryPermissionInitConfig,
   parseSliceWalletRecoveryGuardians
 } from "../protocol/recovery"
+import { formatSliceWalletRecoveryWalletLookup } from "../protocol/recoveryGuardians"
+import { encodeSliceWalletSessionSigner } from "../protocol/sessionKey"
+import type { SliceWalletRegisteredRootCredential } from "../protocol/types/account"
 import type { SliceWalletRecoveryGuardians } from "../protocol/types/recovery"
+import { createSliceWalletRecoveryCodeSigner } from "../recoveryCodeKeys"
+import { openRecoveryPhrase } from "../recoveryPhrase"
 import type { SliceWalletRecoveryWalletAccount } from "../types/recoveryRuntime"
 
-/**
- * What a guardian wallet signs to list the accounts it was set up for when
- * they were created: proof that it controls the address, bound to one fresh
- * registry challenge and one network.
- */
-export const formatSliceWalletRecoveryWalletLookup = ({
-  chainId,
-  challenge,
-  guardianAddress
-}: {
-  chainId: number
-  challenge: Hex
-  guardianAddress: Address
-}) =>
-  [
-    "Slice ID Recovery",
-    "",
-    "List the Slice ID accounts this wallet can help recover.",
-    "",
-    "Version: 2",
-    `Wallet: ${guardianAddress.toLowerCase()}`,
-    `Chain ID: ${chainId}`,
-    `Challenge: ${challenge}`
-  ].join("\n")
+export { formatSliceWalletRecoveryWalletLookup }
 
 const readJson = async (response: Response) => {
   if (!response.ok)
@@ -54,6 +44,7 @@ const readJson = async (response: Response) => {
 type RegistryRecoveryRow = {
   accountAddress: Address
   accountIndex: number
+  creationOwners?: SliceWalletRegisteredRootCredential[]
   credentialIdHash: Hex
   factoryVersion: string
   creationLocalSigner?: Hex
@@ -79,11 +70,19 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
       (typeof row.creationLocalSigner !== "string" ||
         !isHex(row.creationLocalSigner, { strict: true }))) ||
     typeof row.publicKey !== "string" ||
-    !sliceWalletOwnerKeyPattern.test(row.publicKey)
+    !isHex(row.publicKey, { strict: true })
   )
     return null
   try {
+    if (
+      !sliceWalletOwnerKeyPattern.test(row.publicKey) &&
+      !readSliceWalletLocalOwnerKey(row.publicKey)
+    )
+      return null
     return {
+      ...(row.creationOwners !== undefined
+        ? { creationOwners: parseSliceWalletCreationOwners(row.creationOwners) }
+        : {}),
       accountAddress: row.accountAddress,
       accountIndex: row.accountIndex as number,
       credentialIdHash: row.credentialIdHash,
@@ -113,7 +112,7 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
  */
 export const lookupSliceWalletRecoveryWalletAccounts = async ({
   chainId,
-  fetch: fetchImpl = fetch,
+  fetch: fetchImpl,
   signMessage,
   signerAddress
 }: {
@@ -121,8 +120,34 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
   fetch?: typeof fetch
   signMessage: (message: string) => Promise<Hex>
   signerAddress: Address
+}) =>
+  lookupRecoveryAccounts({
+    chainId,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    guardianAddress: getAddress(signerAddress),
+    signChallenge: (challenge) =>
+      signMessage(
+        formatSliceWalletRecoveryWalletLookup({
+          chainId,
+          challenge,
+          guardianAddress: signerAddress
+        })
+      )
+  })
+
+const lookupRecoveryAccounts = async ({
+  chainId,
+  fetch: fetchImpl = fetch,
+  guardianAddress,
+  signChallenge,
+  signer
+}: {
+  chainId: number
+  fetch?: typeof fetch
+  guardianAddress: Address
+  signChallenge: (challenge: Hex) => Promise<Hex>
+  signer?: Hex
 }): Promise<SliceWalletRecoveryWalletAccount[]> => {
-  const guardianAddress = getAddress(signerAddress)
   const post = (path: string, body: object) =>
     fetchImpl(new URL(path, getSliceServiceOrigin("id")), {
       body: JSON.stringify(body),
@@ -135,21 +160,17 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
   })) as { challenge?: unknown }
   if (
     typeof issued.challenge !== "string" ||
-    !isHex(issued.challenge, { strict: true })
+    !isHex(issued.challenge, { strict: true }) ||
+    issued.challenge.length !== 66
   )
     throw new Error("The Slice ID registry issued no recovery challenge.")
   const challenge = issued.challenge
-  const signature = await signMessage(
-    formatSliceWalletRecoveryWalletLookup({
-      chainId,
-      challenge,
-      guardianAddress
-    })
-  )
+  const signature = await signChallenge(challenge)
   const answer = (await post("/v1/registry/recovery-accounts", {
     chainId,
     challenge,
     guardianAddress,
+    ...(signer ? { signer } : {}),
     signature
   })) as { accounts?: unknown }
   if (!Array.isArray(answer.accounts))
@@ -184,7 +205,7 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
       })
       const account = predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId,
-        credential,
+        owners: readSliceWalletCreationOwners(row),
         factoryVersion,
         index: BigInt(row.accountIndex),
         initConfig
@@ -195,6 +216,7 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
         account,
         creation: {
           accountIndex: row.accountIndex,
+          ...(row.creationOwners ? { creationOwners: row.creationOwners } : {}),
           credentialIdHash: credential.credentialIdHash,
           ...(credential.creationLocalSigner
             ? { creationLocalSigner: credential.creationLocalSigner }
@@ -210,4 +232,50 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
     }
   }
   return accounts
+}
+
+/** Look up the accounts for one recovery seed without transmitting the seed. */
+export const lookupSliceWalletRecoveryKeyAccounts = async ({
+  chainId,
+  fetch: fetchImpl,
+  ...input
+}: Parameters<typeof createSliceWalletRecoveryCodeSigner>[0] & {
+  chainId: number
+  fetch?: typeof fetch
+}) => {
+  const key = await createSliceWalletRecoveryCodeSigner(input)
+  const signer = encodeSliceWalletSessionSigner(
+    key.leanSphincsKey,
+    key.verifier
+  )
+  return lookupRecoveryAccounts({
+    chainId,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    signer,
+    guardianAddress: getSliceWalletSignerId(signer),
+    signChallenge: async (challenge) => key.signLookup(chainId, challenge)
+  })
+}
+
+/** Stop at twenty consecutive unused positions. A failed lookup interrupts the search. */
+export const lookupSliceWalletRecoveryPhraseAccounts = async ({
+  phrase,
+  signal,
+  ...options
+}: Omit<
+  Parameters<typeof lookupSliceWalletRecoveryKeyAccounts>[0],
+  "recoverySeed"
+> & { phrase: string; signal?: AbortSignal }) => {
+  const seed = await openRecoveryPhrase(phrase)
+  const found: (SliceWalletRecoveryWalletAccount & { position: number })[] = []
+  for (let position = 0, gap = 0; gap < 20; position++) {
+    signal?.throwIfAborted()
+    const accounts = await lookupSliceWalletRecoveryKeyAccounts({
+      ...options,
+      recoverySeed: await seed(position)
+    })
+    gap = accounts.length === 0 ? gap + 1 : 0
+    for (const account of accounts) found.push({ ...account, position })
+  }
+  return found
 }

@@ -656,6 +656,36 @@ describe("the weighted root", () => {
     ).toThrow()
   })
 
+  test("only accepts the production extension alongside the production RP", async () => {
+    const { keyPair, passkey } = await generatePasskey()
+    const challenge = keccak256(toHex("extension approval"))
+    for (const [id, accepted] of [
+      ["pjfjffopoeipiphfdpjgihgigfmjjnne", true],
+      ["jdcifdpmfidcblbghgolnhdilgkccfeo", false],
+      ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false]
+    ] as const) {
+      const assertion = await assert(
+        keyPair.privateKey,
+        challenge,
+        `","origin":"chrome-extension://${id}","crossOrigin":false}`
+      )
+      const approval = encodeSliceWalletKeyApproval({
+        signature: encodeSliceWalletPasskeySignature({
+          ...assertion,
+          challenge
+        }),
+        signer: concat([sliceWalletOwnerVerifiers.passkey, slice(passkey, 1)])
+      })
+      expect(
+        verifySliceWalletP256KeyApproval({
+          approval,
+          challenge,
+          idOrigin: "https://id.slice.so"
+        })
+      ).toBe(accepted)
+    }
+  })
+
   test("reads a client data tail that starts with a BOM byte for byte", async () => {
     const { keyPair, passkey } = await generatePasskey()
     const challenge = keccak256(toHex("approval"))

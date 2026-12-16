@@ -4,6 +4,7 @@ import {
   createSliceWalletRecoveryGuardians,
   createSliceWalletRecoveryKeyGuardians,
   encodeSliceWalletOwnerKey,
+  generateSliceWalletLocalOwner,
   getSliceWalletOwnerVerifiers,
   readSliceWalletOwnerKey
 } from "./protocol/index"
@@ -311,4 +312,40 @@ describe("Slice wallet recovery codes", () => {
       encodeSliceWalletRecoveryCode({ ...fixedPayload, chainId: 0x1_0000_0000 })
     ).toThrow("chain id")
   })
+})
+
+it("keeps all creation owners in a code for a mixed or local-only account", async () => {
+  const local = await generateSliceWalletLocalOwner({
+    saveSeed: async () => {}
+  })
+  const primary = {
+    credentialIdHash: fixedPayload.credentialIdHash,
+    publicKey: fixedPayload.credentialPublicKey
+  }
+  const mixed = { ...fixedPayload, creationOwners: [primary, local] }
+  const localOnly = {
+    ...fixedPayload,
+    credentialIdHash: local.credentialIdHash,
+    credentialPublicKey: local.publicKey
+  }
+  for (const payload of [mixed, localOnly]) {
+    expect(
+      parseSliceWalletRecoveryCode(encodeSliceWalletRecoveryCode(payload))
+    ).toEqual(payload)
+  }
+  expect(() =>
+    encodeSliceWalletRecoveryCode({
+      ...mixed,
+      creationOwners: [primary, primary]
+    })
+  ).toThrow()
+  expect(() =>
+    encodeSliceWalletRecoveryCode({ ...mixed, creationOwners: [local] })
+  ).toThrow()
+  expect(() =>
+    encodeSliceWalletRecoveryCode({
+      ...localOnly,
+      credentialIdHash: primary.credentialIdHash
+    })
+  ).toThrow()
 })

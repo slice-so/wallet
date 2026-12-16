@@ -33,6 +33,7 @@ import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerSigner
 } from "./protocol/ownerKey"
+import { getSliceWalletPasskeyOrigins } from "./protocol/passkeyOrigins"
 import { encodeSliceWalletKeyApproval } from "./protocol/weightedApproval"
 import {
   encodeSliceWalletRootApproval,
@@ -149,24 +150,27 @@ const encodeSliceWalletRootDummySignature = (origin: string, rpIdHash: Hex) => {
   })
 }
 
-const sliceWalletRootDummySignature = encodeSliceWalletRootDummySignature(
-  "https://id.slice.so",
-  "0x13085a59125258551c2c6c1a9a2dfe55b47f15da2771433e9280f0083916e2a4"
-)
-
-const sliceWalletDevelopmentRootDummySignature =
-  encodeSliceWalletRootDummySignature(
-    "http://localhost",
-    "0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763"
-  )
-
-/** The root's estimation approval on `chainId`. */
-export const getSliceWalletRootDummySignature = (chainId: number) =>
-  sliceWalletDevelopmentChainIds.includes(
+/** Size the estimate for the actual signing page, keeping the website RP hash. */
+export const getSliceWalletRootDummySignature = (
+  chainId: number,
+  callerOrigin = (globalThis as { location?: { origin: string } }).location
+    ?.origin
+) => {
+  const local = sliceWalletDevelopmentChainIds.includes(
     chainId as (typeof sliceWalletDevelopmentChainIds)[number]
   )
-    ? sliceWalletDevelopmentRootDummySignature
-    : sliceWalletRootDummySignature
+  const website = local ? "http://localhost" : "https://id.slice.so"
+  const origin =
+    callerOrigin && getSliceWalletPasskeyOrigins(website).includes(callerOrigin)
+      ? callerOrigin
+      : website
+  return encodeSliceWalletRootDummySignature(
+    origin,
+    local
+      ? "0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763"
+      : "0x13085a59125258551c2c6c1a9a2dfe55b47f15da2771433e9280f0083916e2a4"
+  )
+}
 
 export const toSliceWalletUnsignedUserOperation = (
   prepared: UserOperation<"0.9">

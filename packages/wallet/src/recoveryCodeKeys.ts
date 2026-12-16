@@ -2,6 +2,7 @@ import {
   type Address,
   bytesToHex,
   type Hex,
+  hashMessage,
   hashTypedData,
   hexToBytes,
   isHex,
@@ -11,9 +12,11 @@ import {
   requireSliceWalletLeanSphincsProfile,
   sliceWalletLeanSphincsCurrentVerifier
 } from "./protocol/leanSphincs"
-import type {
-  getSliceWalletRecoveryApprovalTypedData,
-  getSliceWalletRecoveryFinalizationTypedData
+import { getSliceWalletSignerId } from "./protocol/ownerKey"
+import {
+  formatSliceWalletRecoveryWalletLookup,
+  type getSliceWalletRecoveryApprovalTypedData,
+  type getSliceWalletRecoveryFinalizationTypedData
 } from "./protocol/recoveryGuardians"
 import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import type { SliceWalletLeanSphincsSigner } from "./protocol/types/leanSphincs"
@@ -86,32 +89,47 @@ export const createSliceWalletRecoveryCodeSigner = async ({
     )
   const leanSphincsKey = bytesToHex(publicKey)
   const signer = encodeSliceWalletSessionSigner(leanSphincsKey, verifier)
+  const sign = (hash: Hex) => {
+    const signature = leanSphincs.sign({
+      message: hexToBytes(hash),
+      publicKey,
+      seed
+    })
+    if (signature.length !== signatureBytes)
+      throw new Error(
+        "This leanSPHINCS signer isn't the recovery code's variant."
+      )
+    return bytesToHex(signature)
+  }
   return {
-    /**
-     * The code's approval of `typedData`, a recovery's `Proposal` or its
-     * `WeightedUserOperation`, in WeightedSigner's packed form: its
-     * leanSPHINCS key's signature of the typed data's hash.
-     */
+    /** Approve the exact recovery lookup message, outside the onchain approval domain. */
+    signLookup: (chainId: number, challenge: Hex) => {
+      if (
+        !Number.isSafeInteger(chainId) ||
+        chainId < 1 ||
+        !isHex(challenge, { strict: true }) ||
+        challenge.length !== 66
+      )
+        throw new Error("Invalid recovery lookup challenge.")
+      return sign(
+        hashMessage(
+          formatSliceWalletRecoveryWalletLookup({
+            chainId,
+            challenge,
+            guardianAddress: getSliceWalletSignerId(signer)
+          })
+        )
+      )
+    },
     approve: async (
       typedData:
         | ReturnType<typeof getSliceWalletRecoveryApprovalTypedData>
         | ReturnType<typeof getSliceWalletRecoveryFinalizationTypedData>
     ): Promise<Hex> =>
       encodeSliceWalletKeyApproval({
-        signature: (() => {
-          const signature = leanSphincs.sign({
-            message: hexToBytes(
-              hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
-            ),
-            publicKey,
-            seed
-          })
-          if (signature.length !== signatureBytes)
-            throw new Error(
-              "This leanSPHINCS signer isn't the recovery code's variant."
-            )
-          return bytesToHex(signature)
-        })(),
+        signature: sign(
+          hashTypedData(typedData as Parameters<typeof hashTypedData>[0])
+        ),
         signer
       }),
     /** The leanSPHINCS public key, of its verifier's size. */

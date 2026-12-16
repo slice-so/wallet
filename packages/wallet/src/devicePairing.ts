@@ -1,0 +1,221 @@
+import { ristretto255 } from "@cipherman/pake-js/cpace"
+import {
+  type Address,
+  bytesToHex,
+  type Hex,
+  hexToBytes,
+  isAddress,
+  isHex
+} from "viem"
+import { z } from "zod/mini"
+import {
+  sliceWalletPairingBoxSchema,
+  sliceWalletPairingCiphertextBytes
+} from "./protocol/devicePairing"
+import { readSliceWalletLocalOwnerKey } from "./protocol/localOwner"
+
+const utf8 = new TextEncoder()
+const context = "Slice ID device pairing v1"
+const address = z.custom<Address>(
+  (value) => typeof value === "string" && isAddress(value)
+)
+const local = z.custom<Hex>(
+  (value) =>
+    isHex(value, { strict: true }) &&
+    readSliceWalletLocalOwnerKey(value) !== null
+)
+const spares = z.array(local).check(z.maxLength(4))
+const offer = z.strictObject({
+  accounts: z.readonly(z.array(address).check(z.minLength(1), z.maxLength(16))),
+  spareKeys: spares
+})
+const reply = z.strictObject({
+  deviceName: z
+    .string()
+    .check(z.minLength(1), z.maxLength(64), z.regex(/^[^\p{Cc}\p{Cf}]+$/u)),
+  owners: z
+    .array(z.strictObject({ account: address, publicKey: local }))
+    .check(z.minLength(1), z.maxLength(16)),
+  spareKeys: spares
+})
+type Box = z.infer<typeof sliceWalletPairingBoxSchema>
+
+const distinct = (values: readonly string[]) => {
+  if (
+    new Set(values.map((value) => value.toLowerCase())).size !== values.length
+  )
+    throw new Error("Pairing requires distinct accounts and device keys.")
+}
+
+const verifyOffer = (message: z.infer<typeof offer>) => {
+  distinct(message.accounts)
+  distinct(message.spareKeys)
+  return message
+}
+const verifyReply = (
+  message: z.infer<typeof reply>,
+  invitation: z.infer<typeof offer>
+) => {
+  const { owners, spareKeys } = message
+  if (
+    !message.deviceName.trim() ||
+    owners.length !== invitation.accounts.length ||
+    owners.some(
+      ({ account }, index) =>
+        account.toLowerCase() !== invitation.accounts[index]?.toLowerCase()
+    )
+  )
+    throw new Error("The new device did not answer for the requested accounts.")
+  distinct([
+    ...invitation.spareKeys,
+    ...spareKeys,
+    ...owners.map((owner) => owner.publicKey)
+  ])
+  return message
+}
+
+/** One send and one receive, including failed attempts. Neither side offers a guessing oracle. */
+const channel = async (secret: Uint8Array, sessionId: Hex, host: boolean) => {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new Uint8Array(secret),
+    "HKDF",
+    false,
+    ["deriveKey"]
+  )
+  const params = (direction: "offer" | "reply") =>
+    utf8.encode(`${context} ${direction}`)
+  const key = (info: Uint8Array<ArrayBuffer>) =>
+    crypto.subtle.deriveKey(
+      {
+        name: "HKDF",
+        hash: "SHA-256",
+        info,
+        salt: new Uint8Array(hexToBytes(sessionId))
+      },
+      material,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    )
+  let sent = false
+  let received = false
+  let invitation: z.infer<typeof offer> | undefined
+  const send = async (
+    input: z.infer<typeof offer> | z.infer<typeof reply>
+  ): Promise<Box> => {
+    if (sent) throw new Error("No outgoing pairing message expected.")
+    sent = true
+    let message: typeof input
+    if (host) {
+      invitation = verifyOffer(offer.parse(input))
+      message = invitation
+    } else {
+      if (!invitation) throw new Error("Missing pairing offer.")
+      message = verifyReply(reply.parse(input), invitation)
+    }
+    const plaintext = utf8.encode(JSON.stringify(message))
+    if (plaintext.length + 16 > sliceWalletPairingCiphertextBytes)
+      throw new Error("Pairing message too large.")
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const additionalData = params(host ? "offer" : "reply")
+    const sealed = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData },
+      await key(additionalData),
+      plaintext
+    )
+    return {
+      ciphertext: bytesToHex(new Uint8Array(sealed)),
+      iv: bytesToHex(iv)
+    }
+  }
+  const receive = async (input: Box) => {
+    if (received || (host && !invitation))
+      throw new Error("No incoming pairing message expected.")
+    received = true
+    const { ciphertext, iv } = sliceWalletPairingBoxSchema.parse(input)
+    const additionalData = params(host ? "reply" : "offer")
+    const plaintext = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: new Uint8Array(hexToBytes(iv)), additionalData },
+      await key(additionalData),
+      new Uint8Array(hexToBytes(ciphertext))
+    )
+    const json = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(plaintext)
+    )
+    if (host && invitation) return verifyReply(reply.parse(json), invitation)
+    invitation = verifyOffer(offer.parse(json))
+    return invitation
+  }
+  return { receive, send }
+}
+
+const pairing = (
+  sessionId: Hex,
+  secret: Uint8Array,
+  typed: boolean,
+  host: boolean
+) => {
+  const sid = hexToBytes(sessionId)
+  const pace = typed
+    ? ristretto255.init({ PRS: secret, sid, CI: utf8.encode(context) })
+    : null
+  if (typed) secret.fill(0)
+  const share = pace ? bytesToHex(pace.share) : null
+  let used = false
+  return {
+    sessionId,
+    share,
+    connect: async (peerShare: Hex | null) => {
+      if (used) throw new Error("The pairing attempt has ended.")
+      used = true
+      let shared = secret
+      try {
+        if (pace) {
+          if (
+            !peerShare ||
+            !isHex(peerShare, { strict: true }) ||
+            peerShare.length !== 66 ||
+            peerShare.toLowerCase() === share
+          )
+            throw new Error("Invalid pairing share.")
+          shared = ristretto255.deriveIskInitiatorResponder({
+            ephemeralSecret: pace.ephemeralSecret,
+            ownShare: pace.share,
+            peerShare: hexToBytes(peerShare),
+            sid,
+            role: host ? "initiator" : "responder"
+          })
+        } else if (peerShare !== null)
+          throw new Error("QR pairing takes no password exchange.")
+        return await channel(shared, sessionId, host)
+      } finally {
+        shared.fill(0)
+        pace?.ephemeralSecret.fill(0)
+      }
+    }
+  }
+}
+
+/** The first part locates the relay session. Only the devices see the secret following it. */
+export const openSliceWalletDevicePairing = (mode: "typed" | "qr") => {
+  const sessionId = bytesToHex(crypto.getRandomValues(new Uint8Array(8)))
+  const typed = mode === "typed"
+  const secret = crypto.getRandomValues(new Uint8Array(typed ? 4 : 32))
+  const code = typed
+    ? `${sessionId.slice(2)}-${bytesToHex(secret).slice(2)}`
+    : `slice-id:pair:v1:${sessionId.slice(2)}:${bytesToHex(secret).slice(2)}`
+  return { code, ...pairing(sessionId, secret, typed, true) }
+}
+
+export const joinSliceWalletDevicePairing = (code: string) => {
+  const qr = /^slice-id:pair:v1:([a-f0-9]{16}):([a-f0-9]{64})$/.exec(code)
+  const match = qr ?? /^([a-f0-9]{16})-([a-f0-9]{8})$/i.exec(code)
+  if (!match) throw new Error("Invalid device pairing code.")
+  return pairing(
+    `0x${match[1]?.toLowerCase()}`,
+    hexToBytes(`0x${match[2]}`),
+    !qr,
+    false
+  )
+}

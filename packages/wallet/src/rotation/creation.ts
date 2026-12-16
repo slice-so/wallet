@@ -5,7 +5,10 @@ import {
   getAddress,
   isAddressEqual
 } from "viem"
-import { encodeSliceWalletRootValidatorData } from "../protocol/accountPrediction"
+import {
+  encodeSliceWalletRootValidatorData,
+  readSliceWalletCreationOwners
+} from "../protocol/accountPrediction"
 import { sliceWalletAccountTargetOwnerLimit } from "../protocol/accountTarget"
 import {
   getKernelFactoryArgs,
@@ -15,7 +18,6 @@ import {
   resolveSliceWalletDeployment,
   sliceWalletDeploymentProfiles
 } from "../protocol/kernel"
-import { getSliceWalletCreationOwners } from "../protocol/ownerKey"
 import {
   buildRecoveryPermissionInitConfig,
   isSameSliceWalletRecoveryGuardians
@@ -196,6 +198,7 @@ export const getSliceWalletRelayCreation = async ({
     SliceWalletRegistryCredential,
     | "accountIndex"
     | "credentialIdHash"
+    | "creationOwners"
     | "factoryVersion"
     | "publicKey"
     | "creationLocalSigner"
@@ -234,13 +237,20 @@ export const getSliceWalletRelayCreation = async ({
         )
       )
         continue
+      // A bounded relay inventory can include only part of the creation.
+      // Every returned creation row must belong to the same original set.
       const owners =
         rows.length === 1
-          ? getSliceWalletCreationOwners(first)
-          : rows.map(({ credentialIdHash, publicKey }) => ({
+          ? readSliceWalletCreationOwners(first)
+          : (first.creationOwners ??
+            rows.map(({ credentialIdHash, publicKey }) => ({
               credentialIdHash,
               publicKey
-            }))
+            })))
+      if (first.creationOwners) {
+        for (const row of rows)
+          readSliceWalletCreationOwners({ ...row, creationOwners: owners })
+      }
       const recovery =
         recoveryGuardians === null
           ? null

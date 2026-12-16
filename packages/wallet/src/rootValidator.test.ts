@@ -67,6 +67,21 @@ describe("Slice wallet root validator state", () => {
     expect(clientData).toContain('"other_keys_can_be_added_here"')
   })
 
+  it("budgets the production extension origin in the estimated approval", () => {
+    const extension = "chrome-extension://pjfjffopoeipiphfdpjgihgigfmjjnne"
+    const website = "https://id.slice.so"
+    const baseline = getSliceWalletRootDummySignature(base.id, website)
+    expect(size(getSliceWalletRootDummySignature(base.id, extension))).toBe(
+      size(baseline) + extension.length - website.length
+    )
+    expect(
+      getSliceWalletRootDummySignature(
+        base.id,
+        "chrome-extension://jdcifdpmfidcblbghgolnhdilgkccfeo"
+      )
+    ).toBe(baseline)
+  })
+
   it("estimates the root with one approval as long as an owner's, by no key a root holds", () => {
     for (const [chainId, origin, rpIdHash] of [
       [

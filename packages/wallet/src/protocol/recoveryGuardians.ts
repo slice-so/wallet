@@ -457,3 +457,28 @@ export const readSliceWalletRecoveryConfigurationHash = ({
     args: [pad(permissionId, { dir: "right", size: 32 }), account],
     functionName: "configurationHash"
   })
+
+/**
+ * What a guardian wallet signs to list the accounts it was set up for when
+ * they were created: proof that it controls the address, bound to one fresh
+ * registry challenge and one network.
+ */
+export const formatSliceWalletRecoveryWalletLookup = ({
+  chainId,
+  challenge,
+  guardianAddress
+}: {
+  chainId: number
+  challenge: Hex
+  guardianAddress: Address
+}) =>
+  [
+    "Slice ID Recovery",
+    "",
+    "List the Slice ID accounts this wallet can help recover.",
+    "",
+    "Version: 2",
+    `Wallet: ${guardianAddress.toLowerCase()}`,
+    `Chain ID: ${chainId}`,
+    `Challenge: ${challenge}`
+  ].join("\n")

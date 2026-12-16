@@ -134,6 +134,37 @@ const readOwner = (
   return credential
 }
 
+/** Creation metadata crosses the registry, browser storage and recovery boundaries. */
+export const parseSliceWalletCreationOwners = <T>(value: T) => {
+  const list = readList(
+    value,
+    sliceWalletAccountTargetOwnerLimit,
+    "Creation owners"
+  )
+  if (list.length < 2) throw new Error("Missing creation owners.")
+  const ids = new Set<string>()
+  const signers = new Set<bigint>()
+  return list.map((entry) => {
+    const row = readRecord(
+      entry,
+      ["credentialIdHash", "publicKey"],
+      "A creation owner"
+    )
+    const owner = readOwner(
+      row.credentialIdHash,
+      row.publicKey,
+      "A creation owner"
+    )
+    const id = owner.credentialIdHash.toLowerCase()
+    const signer = ownerIdOf(owner)
+    if (ids.has(id) || signers.has(signer))
+      throw new Error("Duplicate creation owner.")
+    ids.add(id)
+    signers.add(signer)
+    return owner
+  })
+}
+
 const readRecovery = (value: unknown): SliceWalletAccountTargetRecovery => {
   const record = readRecord(
     value,

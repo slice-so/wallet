@@ -46,6 +46,7 @@ import {
   isSliceWalletP256LowSSignature,
   normalizeSliceWalletP256Scalars
 } from "./p256Server"
+import { getSliceWalletPasskeyOrigins } from "./passkeyOrigins"
 import type { SliceWalletLeanSphincsOptions } from "./types/leanSphincs"
 import {
   encodeSliceWalletKeyApproval,
@@ -439,7 +440,7 @@ export const verifySliceWalletP256KeyApproval = ({
         typeIndex: clientDataJSON.indexOf('"type":"webauthn.get"'),
         userVerificationRequired: true
       },
-      origin,
+      origin: getSliceWalletPasskeyOrigins(origin),
       publicKey: PublicKey.fromHex(parts.publicKey),
       rpId: new URL(origin).hostname,
       signature: {

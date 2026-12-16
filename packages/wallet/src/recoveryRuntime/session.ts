@@ -2,6 +2,7 @@ import { type Address, type Hex, hexToBytes, isAddress, isHex } from "viem"
 import {
   isSameSliceWalletRecoveryGuardians,
   parseSliceWalletRecoveryGuardians,
+  readSliceWalletLocalOwnerKey,
   type SliceWalletRecoveryGuardians,
   sliceWalletOwnerKeyPattern
 } from "../protocol/index"
@@ -157,9 +158,12 @@ export const parseSliceWalletRecoverySession = (
           !isHex(parsed.credentialIdHash ?? "", { strict: true }) ||
           hexToBytes(parsed.credentialIdHash as Hex).length !== 32 ||
           !isHex(parsed.credentialPublicKey ?? "", { strict: true }) ||
-          !sliceWalletOwnerKeyPattern.test(
+          (!sliceWalletOwnerKeyPattern.test(
             parsed.credentialPublicKey as Hex
-          )) ||
+          ) &&
+            !readSliceWalletLocalOwnerKey(
+              parsed.credentialPublicKey as Hex
+            ))) ||
       !isAddress(parsed.guardianAddress ?? "") ||
       (parsed.signer !== undefined &&
         parsed.signer !== "wallet" &&

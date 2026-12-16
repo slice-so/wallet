@@ -40,6 +40,7 @@ import {
 import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import {
   isLocalOwnerCredential,
+  readLocalApprovalSigner,
   readSliceWalletLocalOwnerKey
 } from "./localOwner"
 import {
@@ -51,6 +52,7 @@ import {
   decodeSliceWalletWebAuthnAssertion,
   isSliceWalletP256LowSSignature
 } from "./p256Server"
+import { getSliceWalletPasskeyOrigins } from "./passkeyOrigins"
 import { buildSliceWalletPermissionEnableTypedData } from "./permission"
 import type {
   SliceWalletIndexedRootReader,
@@ -370,7 +372,7 @@ export const verifySliceWalletWebAuthnAssertion = ({
       typeIndex,
       userVerificationRequired: true
     },
-    origin,
+    origin: getSliceWalletPasskeyOrigins(origin),
     publicKey: PublicKey.fromHex(readSliceWalletOwnerKey(publicKey).passkey),
     rpId: new URL(origin).hostname,
     signature: {
@@ -510,10 +512,12 @@ export const verifySliceWalletRootSignature = async ({
  * hand, `verifySliceWalletRootSignature` checks it all.
  */
 export const readSliceWalletRootSignatureKey = ({
+  includeLocal = false,
   hash,
   idOrigin,
   signature
 }: {
+  includeLocal?: boolean
   /** What the account was asked about: `isValidSignature`'s first argument. */
   hash: Hex
   idOrigin: string
@@ -532,6 +536,10 @@ export const readSliceWalletRootSignatureKey = ({
         hash.toLowerCase()
     )
       return null
+    if (includeLocal) {
+      const local = readLocalApprovalSigner(slice(rootSignature, 1))
+      if (local) return local
+    }
     // The owner's approval, whose passkey's assertion names the origin.
     const { passkey: approval, publicKey } = decodeSliceWalletRootApproval(
       slice(rootSignature, 1)
@@ -545,7 +553,8 @@ export const readSliceWalletRootSignatureKey = ({
     const authenticatorData = hexToBytes(approval.authenticatorData)
     const flags = authenticatorData[32] ?? 0
     return clientData.type === "webauthn.get" &&
-      clientData.origin === origin &&
+      typeof clientData.origin === "string" &&
+      getSliceWalletPasskeyOrigins(origin).includes(clientData.origin) &&
       authenticatorData.length >= 37 &&
       bytesToHex(authenticatorData.slice(0, 32)) ===
         sha256(stringToHex(new URL(origin).hostname)) &&

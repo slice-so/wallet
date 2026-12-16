@@ -756,6 +756,12 @@ const createSliceWalletChainRuntime = (
       accountAddress: connected.accountAddress,
       accountIndex: connected.accountIndex,
       createdAt: connected.createdAt,
+      ...(connected.creationLocalSigner
+        ? { creationLocalSigner: connected.creationLocalSigner }
+        : {}),
+      ...(connected.creationOwners
+        ? { creationOwners: connected.creationOwners }
+        : {}),
       credentialIdHash: connected.credentialIdHash,
       factoryVersion: connected.factoryVersion,
       name: connected.name,

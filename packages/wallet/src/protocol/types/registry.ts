@@ -26,6 +26,8 @@ export type RegisterSliceWalletCredentialInput = {
   credentialProof: SliceWalletCredentialProof
   factoryVersion?: string
   creationLocalSigner?: Hex
+  /** Additional local devices also proving possession at creation. */
+  localOwners?: readonly { publicKey: Hex; approval: Hex }[]
   publicKey: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
   /**
@@ -37,3 +39,26 @@ export type RegisterSliceWalletCredentialInput = {
   registrationKind: SliceWalletCredentialRegistrationKind
   rootSignature?: Hex
 }
+
+/** A local owner proves possession without a WebAuthn credential. */
+export type RegisterSliceWalletLocalOwnerInput = Pick<
+  RegisterSliceWalletCredentialInput,
+  "accountIndex" | "chainId" | "challenge" | "publicKey"
+> & { approval: Hex } & (
+    | {
+        registrationKind: "initial"
+        recoveryGuardians: SliceWalletRecoveryGuardians
+        recoveryGuardianSigners: readonly Hex[]
+        localOwners?: RegisterSliceWalletCredentialInput["localOwners"]
+        accountAddress?: never
+        factoryVersion?: never
+      }
+    | {
+        registrationKind: "added"
+        accountAddress: Address
+        factoryVersion: string
+        localOwners?: never
+        recoveryGuardians?: never
+        recoveryGuardianSigners?: never
+      }
+  )

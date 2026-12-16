@@ -59,6 +59,7 @@ export type SliceWalletRecoveryCodePayload = {
   accountIndex: number
   chainId: number
   credentialIdHash: Hex
+  creationOwners?: readonly SliceWalletRegisteredRootCredential[]
   /** The key of the owner the account was created with, in any form. */
   credentialPublicKey: Hex
   creationLocalSigner?: Hex

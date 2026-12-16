@@ -11,10 +11,14 @@ import { loadLeanSphincsSigner } from "./leanSphincsLoader"
 import {
   encodeSliceWalletSessionSigner,
   readSliceWalletSessionSigner,
+  sliceWalletSessionSignaturePattern,
   sliceWalletSessionSignerPattern
 } from "./sessionKey"
 import type { SliceWalletRegisteredRootCredential } from "./types"
-import { encodeSliceWalletKeyApproval } from "./weightedApproval"
+import {
+  encodeSliceWalletKeyApproval,
+  readSliceWalletKeyApproval
+} from "./weightedApproval"
 
 /**
  * A local owner's public key is its full ERC-7913 signer. A passkey owner's
@@ -27,6 +31,18 @@ export const readSliceWalletLocalOwnerKey = (publicKey: Hex) => {
   if (hexToBigInt(key.publicKey) === 0n)
     throw new Error("A local owner needs a nonzero leanSPHINCS key.")
   return key
+}
+
+/**
+ * Recognize an already verified local approval when attributing a grant.
+ * This only identifies its signer and cannot verify its signature.
+ */
+export const readLocalApprovalSigner = (approval: Hex) => {
+  const { signer, signature } = readSliceWalletKeyApproval(approval)
+  return readSliceWalletLocalOwnerKey(signer) &&
+    sliceWalletSessionSignaturePattern.test(signature)
+    ? (signer.toLowerCase() as Hex)
+    : null
 }
 
 /**

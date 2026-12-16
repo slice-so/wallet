@@ -28,6 +28,10 @@ export * from "./ceremony/rootSignerClient"
 export * from "./ceremony/rootSurface"
 export * from "./ceremony/sessionUnlock"
 export * from "./credential"
+export {
+  joinSliceWalletDevicePairing,
+  openSliceWalletDevicePairing
+} from "./devicePairing"
 export * from "./executionSafety"
 export {
   acquireSliceWalletSignerFrame,
@@ -66,6 +70,10 @@ export {
   decodeSliceWalletRecoveryFinishes,
   encodeSliceWalletRecoveryFinishes
 } from "./recoveryFinishBundle"
+export {
+  createSliceWalletRecoveryPhrase,
+  deriveSliceWalletRecoveryPhraseSeed
+} from "./recoveryPhrase"
 export * from "./recoveryRequest"
 export * from "./recoveryStop"
 export * from "./recoveryStopLimits"
@@ -73,6 +81,7 @@ export {
   formatSliceWalletCredentialListAuthorization,
   formatSliceWalletExistingCredentialAuthorization,
   getSliceWalletCredentialIdHash,
+  getSliceWalletLocalOwnerRegistrationHash,
   getSliceWalletRegistryDiscoveryChallenge,
   getSliceWalletRegistryProofChallenge,
   SliceWalletRegistryRequestError

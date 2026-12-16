@@ -12,7 +12,8 @@ import type { UserOperation } from "viem/account-abstraction"
 import type {
   SliceKernelInstall,
   SliceWalletLeanSphincsSigner,
-  SliceWalletRecoveryGuardians
+  SliceWalletRecoveryGuardians,
+  SliceWalletRegisteredRootCredential
 } from "../protocol/index"
 import type {
   SliceWalletAccountActivity,
@@ -664,6 +665,7 @@ export type SliceWalletRecoveryWalletSigner = {
  */
 export type SliceWalletRecoveryAccountCreation = {
   creationLocalSigner?: Hex
+  creationOwners?: readonly SliceWalletRegisteredRootCredential[]
   accountIndex: number
   credentialIdHash: Hex
   credentialPublicKey: Hex

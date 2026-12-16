@@ -19,6 +19,7 @@ import {
   sliceWalletCurrentDeploymentProfileId
 } from "../protocol/kernel"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
+import { recoveryCreationOwners } from "../recoveryCreation"
 import { getSliceWalletAccountCreation } from "../rotation/creation"
 import type {
   CreateSliceWalletRecoveryRuntimeParameters,
@@ -208,13 +209,7 @@ export const unlockSliceWalletRecoveryWallet = async ({
       getSliceWalletAccountCreation({
         account,
         chainId: runtime.authorizations.chainId,
-        credential: {
-          credentialIdHash: creation.credentialIdHash,
-          ...(creation.creationLocalSigner
-            ? { creationLocalSigner: creation.creationLocalSigner }
-            : {}),
-          publicKey: creation.credentialPublicKey
-        },
+        owners: recoveryCreationOwners(creation),
         factoryVersion,
         index: BigInt(creation.accountIndex),
         initConfig: creation.initConfig

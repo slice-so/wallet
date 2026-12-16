@@ -59,6 +59,7 @@ import {
 import { signSliceWalletRecoveryPasskeyTypedData } from "../recoveryApprovals"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
 import { createSliceWalletRecoveryCodeSigner } from "../recoveryCodeKeys"
+import { recoveryCreationOwners } from "../recoveryCreation"
 import { getSliceWalletRecoveryRequestOperations } from "../recoveryRequest"
 import { getSliceWalletCredentialIdHash } from "../registry"
 import {
@@ -375,6 +376,7 @@ export const createSliceWalletRecoveryRuntime = async ({
    * a wallet or a passkey guardian recovers it by its address alone.
    */
   let origin: {
+    owners: ReturnType<typeof recoveryCreationOwners>
     credential: { credentialIdHash: Hex; publicKey: Hex }
     initConfig: readonly SliceKernelInstall[]
   } | null
@@ -429,6 +431,7 @@ export const createSliceWalletRecoveryRuntime = async ({
         factoryVersion: source.creation.factoryVersion
       }).profile.id
       origin = {
+        owners: recoveryCreationOwners(source.creation),
         credential: {
           credentialIdHash: source.creation.credentialIdHash,
           ...(source.creation.creationLocalSigner
@@ -472,11 +475,12 @@ export const createSliceWalletRecoveryRuntime = async ({
     // The code carries its account's whole guardian set, itself among them,
     // and its creation, which names the profile that made it: the released
     // one whose creation derives the code's account.
+    const owners = recoveryCreationOwners(code)
     const resolved = await resolveSliceWalletRecoveryAccount({
       account: code.account,
       accountIndex: code.accountIndex,
       chainId: code.chainId,
-      credential,
+      ...(code.creationLocalSigner ? { credential } : { owners }),
       index: BigInt(accountIndex),
       ...(code.initConfig === undefined ? {} : { initConfig: code.initConfig }),
       recoveryGuardians: code.recoveryGuardians
@@ -485,6 +489,7 @@ export const createSliceWalletRecoveryRuntime = async ({
     creationProfile = resolved.factoryVersion
     recoveryGuardians = code.recoveryGuardians
     origin = {
+      owners: recoveryCreationOwners(code, accountIndex),
       credential: getSliceWalletRecoveryCredentialAt(
         credential,
         code.accountIndex,
@@ -570,7 +575,7 @@ export const createSliceWalletRecoveryRuntime = async ({
       return getSliceWalletAccountCreation({
         account,
         chainId: authorizations.chainId,
-        credential: known.credential,
+        owners: known.owners,
         factoryVersion,
         index: BigInt(accountIndex),
         initConfig: known.initConfig

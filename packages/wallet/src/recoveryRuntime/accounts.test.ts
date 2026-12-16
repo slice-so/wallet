@@ -3,6 +3,7 @@ import { base } from "viem/chains"
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryKeyGuardians,
+  generateSliceWalletLocalOwner,
   predictSliceWalletKernelAccountAddress
 } from "../protocol/index"
 import {
@@ -126,4 +127,34 @@ describe("recovery account enumeration", () => {
     })
     expect(active.map(({ accountIndex }) => accountIndex)).toEqual([0, 3])
   })
+})
+
+it("recovers a mixed account from its code when it has never deployed", async () => {
+  const chainId = base.id
+  const creationOwners = [
+    credential,
+    await generateSliceWalletLocalOwner({ saveSeed: async () => {} })
+  ]
+  const account = await predictSliceWalletKernelAccountAddress({
+    chainId,
+    owners: creationOwners,
+    index: 2n,
+    recoveryGuardians
+  })
+  const recoveryCode = encodeSliceWalletRecoveryCode({
+    account,
+    accountIndex: 2,
+    chainId,
+    credentialIdHash: credential.credentialIdHash,
+    credentialPublicKey,
+    creationOwners,
+    recoveryGuardians,
+    recoverySeed
+  })
+  const accounts = await enumerateSliceWalletRecoveryCodeAccounts({
+    batchFetch: batchFetch(),
+    recoveryCode
+  })
+  expect(accounts.map((row) => row.accountIndex)).toEqual([0, 2])
+  expect(accounts[1]?.account).toBe(account)
 })

@@ -29,6 +29,35 @@ import {
   sliceWalletRootCreationSalt
 } from "./weightedRoot"
 
+/** An undeployed signer must belong to the immutable creation, even when a lookup returns a full set. */
+export const readSliceWalletCreationOwners = ({
+  credentialIdHash,
+  publicKey,
+  creationLocalSigner,
+  creationOwners
+}: SliceWalletRegisteredRootCredential & {
+  creationOwners?: readonly SliceWalletRegisteredRootCredential[]
+}) => {
+  if (!creationOwners)
+    return getSliceWalletCreationOwners({
+      credentialIdHash,
+      publicKey,
+      creationLocalSigner
+    })
+  if (creationLocalSigner !== undefined)
+    throw new Error("Ambiguous creation owners.")
+  if (
+    !creationOwners.some(
+      (owner) =>
+        owner.credentialIdHash.toLowerCase() ===
+          credentialIdHash.toLowerCase() &&
+        owner.publicKey.toLowerCase() === publicKey.toLowerCase()
+    )
+  )
+    throw new Error("The signing key was not a creation owner.")
+  return creationOwners
+}
+
 /** Install the creation owners at weight one each, in canonical signer order. */
 export const encodeSliceWalletRootValidatorData = (
   input:

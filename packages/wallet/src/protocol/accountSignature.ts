@@ -27,6 +27,7 @@ import {
 } from "./kernel/deploymentProfiles"
 import { predictKernelAddress } from "./kernel/factory"
 import { readKernelTypedDataSignTail } from "./kernel/typedDataSign"
+import { readLocalApprovalSigner } from "./localOwner"
 import { readSliceWalletOwnerKey } from "./ownerKey"
 import type { SliceKernelInstall } from "./types/kernel"
 import { splitSliceWalletWeightedApprovals } from "./weightedApproval"
@@ -218,7 +219,10 @@ export const readSliceWalletAccountSignature = ({
  * check, so a verifier can refuse a passkey it knows was removed before the
  * chain answers. Empty for anything else.
  */
-export const readSliceWalletRootSignaturePasskeys = (signature: Hex): Hex[] => {
+export const readSliceWalletRootSignaturePasskeys = (
+  signature: Hex,
+  includeLocal = false
+): Hex[] => {
   const keys = new Set<Hex>()
   const tail = readKernelTypedDataSignTail(signature)
   for (const candidate of tail === null
@@ -233,6 +237,17 @@ export const readSliceWalletRootSignaturePasskeys = (signature: Hex): Hex[] => {
       continue
     }
     for (const approval of approvals) {
+      if (includeLocal) {
+        try {
+          const signer = readLocalApprovalSigner(approval)
+          if (signer) {
+            keys.add(signer)
+            continue
+          }
+        } catch {
+          // A plain passkey need not use the key approval encoding.
+        }
+      }
       const passkey = readApprovalPasskey(approval)
       if (passkey !== null) keys.add(passkey.toLowerCase() as Hex)
     }

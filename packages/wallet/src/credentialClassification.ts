@@ -8,6 +8,7 @@ import {
 } from "viem"
 import { getChainId, multicall } from "viem/actions"
 import { getAction } from "viem/utils"
+import { readSliceWalletCreationOwners } from "./protocol/accountPrediction"
 import {
   getSliceWalletOwnerId,
   predictSliceWalletKernelAccountAddress
@@ -47,10 +48,7 @@ export const classifySliceWalletCredentialRow = async ({
   try {
     const derived = await predictSliceWalletKernelAccountAddress({
       chainId,
-      credential: {
-        credentialIdHash: credential.credentialIdHash,
-        publicKey: credential.publicKey
-      },
+      owners: readSliceWalletCreationOwners(credential),
       index: BigInt(credential.accountIndex),
       factoryVersion: resolveSliceWalletDeployment({
         chainId,

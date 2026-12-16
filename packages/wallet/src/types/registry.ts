@@ -2,13 +2,16 @@ import type { Address, Hex } from "viem"
 import type {
   SliceWalletCredentialRegistrationKind,
   SliceWalletNetworkFeeSetting,
-  SliceWalletRecoveryGuardians
+  SliceWalletRecoveryGuardians,
+  SliceWalletRegisteredRootCredential
 } from "../protocol/index"
 
 export type SliceWalletRegistryCredential = {
   accountAddress: Address
   accountIndex: number
   createdAt: string
+  /** Original keys of a multi-owner creation, including since-removed owners. */
+  creationOwners?: readonly SliceWalletRegisteredRootCredential[]
   credentialIdHash: Hex
   factoryVersion: string
   /**
@@ -16,8 +19,9 @@ export type SliceWalletRegistryCredential = {
    * (`kind: "key"`) from the one it was registered with.
    */
   ownerKey?: Hex
-  /** The key the passkey was registered with, which the account's creation derives from. */
+  /** The extension owner enrolled alongside the original passkey. */
   creationLocalSigner?: Hex
+  /** The key the passkey was registered with, which the account's creation derives from. */
   publicKey: Hex
   recoveryGuardians: SliceWalletRecoveryGuardians | null
   recoveryPermissionId: Hex | null
