@@ -7,9 +7,12 @@ import {
 import { entryPoint09Abi } from "viem/account-abstraction"
 import {
   sliceWalletAuthorizationContractAddresses,
-  sliceWalletChainManifests
+  sliceWalletChainManifests,
+  sliceWalletSupersededContractAddresses
 } from "./chains"
 import { sliceWalletKernelAddresses } from "./constants"
+import { sliceWalletDeploymentProfiles } from "./kernel/deploymentProfiles"
+import type { SliceWalletContractDeployments } from "./types/chains"
 
 /**
  * Every function of the wallet's own contracts, as `forge inspect
@@ -17,7 +20,8 @@ import { sliceWalletKernelAddresses } from "./constants"
  * immutable ECDSA account and Staker (zerodevapp/kernel 437075d), ZeroDev's
  * modules in the manifest, and every Slice contract in
  * packages/contracts/wallet.
- * EntryPoint v0.9's come from viem's ABI.
+ * EntryPoint v0.9's come from viem's ABI. A later release adds its functions
+ * and removes none: accounts keep the modules they installed.
  */
 const walletContractFunctionSignatures = [
   "AUDIENCE_SCOPE_TYPEHASH()",
@@ -152,24 +156,53 @@ const walletContractFunctionSignatures = [
 ] as const
 
 /**
- * The wallet's own contracts: every contract in every chain manifest (the
- * local one included), so Kernel, EntryPoint, the Staker and every module,
- * and the authorization chain's revocation registry and delegation verifier,
- * at one address on every chain.
+ * Each address of `manifests`' contracts, current and superseded, of
+ * `profiles`' and of `others`, once.
  */
-export const sliceWalletInfrastructureAddresses: readonly Address[] = [
+export const listSliceWalletContractAddresses = ({
+  manifests,
+  others,
+  profiles
+}: {
+  manifests: readonly {
+    readonly contracts: Partial<SliceWalletContractDeployments>
+  }[]
+  others: readonly Address[]
+  profiles: readonly { readonly addresses: Readonly<Record<string, Address>> }[]
+}): readonly Address[] => [
   ...new Map(
     [
-      ...Object.values(sliceWalletChainManifests).flatMap((manifest) =>
-        Object.values(manifest.contracts).flatMap(({ address }) =>
-          address === null ? [] : [address]
-        )
+      ...manifests.flatMap(({ contracts }) =>
+        Object.values(contracts).flatMap((contract) => [
+          ...(contract.address === null ? [] : [contract.address]),
+          ...("superseded" in contract
+            ? contract.superseded.map(({ address }) => address)
+            : [])
+        ])
       ),
-      ...Object.values(sliceWalletKernelAddresses),
-      ...Object.values(sliceWalletAuthorizationContractAddresses)
+      ...profiles.flatMap(({ addresses }) => Object.values(addresses)),
+      ...others
     ].map((address) => [address.toLowerCase(), address])
   ).values()
 ]
+
+/**
+ * The wallet's own contracts: every contract in every chain manifest (the
+ * local one included), so Kernel, EntryPoint, the Staker and every module,
+ * and the authorization chain's revocation registry and delegation verifier,
+ * at one address on every chain, in this release and every earlier one: an
+ * account keeps the modules it installed.
+ */
+export const sliceWalletInfrastructureAddresses =
+  listSliceWalletContractAddresses({
+    manifests: Object.values(sliceWalletChainManifests),
+    others: [
+      ...Object.values(sliceWalletKernelAddresses),
+      ...Object.values(sliceWalletAuthorizationContractAddresses),
+      ...sliceWalletSupersededContractAddresses
+    ],
+    profiles: sliceWalletDeploymentProfiles
+  })
 
 /** The selectors those contracts answer to. */
 export const sliceWalletInfrastructureSelectors: ReadonlySet<Hex> = new Set(

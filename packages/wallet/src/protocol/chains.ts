@@ -1002,6 +1002,14 @@ export const sliceWalletAuthorizationContractAddresses = Object.freeze({
   delegationVerifier: "0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0"
 } as const)
 
+/**
+ * The addresses the wallet's contracts, the authorization chain's included,
+ * had in earlier releases. An account keeps the modules it installed, so
+ * they stay the wallet's own.
+ */
+export const sliceWalletSupersededContractAddresses: readonly Hex[] =
+  Object.freeze([] as const)
+
 export const sliceWalletSupportedChainIds = Object.freeze(
   deployments
     .filter((deployment) => deployment.admitted)

@@ -76,6 +76,13 @@ const authorizationContractAddresses = Object.fromEntries(
     return [name, contract.address]
   })
 )
+// The addresses the contracts had in earlier releases, kept by
+// deploy-wallet-contracts.sh when one that was deployed changes.
+const supersededAddresses =
+  (deployments as { supersededAddresses?: readonly string[] })
+    .supersededAddresses ?? []
+if (supersededAddresses.some((address) => !/^0x[0-9a-fA-F]{40}$/.test(address)))
+  throw new Error("Wallet deployment facts hold an invalid earlier address.")
 // The Staker's salt is a deployment input, not a manifest fact.
 const { salt: _stakerSalt, ...sliceStaker } = deployments.contracts.sliceStaker
 const walletContracts = Object.fromEntries(
@@ -418,6 +425,13 @@ export const sliceWalletChainManifests = Object.freeze({
  * same, and no app call or grant's call rule may reach them.
  */
 export const sliceWalletAuthorizationContractAddresses = Object.freeze(${JSON.stringify(authorizationContractAddresses, null, 2)} as const)
+
+/**
+ * The addresses the wallet's contracts, the authorization chain's included,
+ * had in earlier releases. An account keeps the modules it installed, so
+ * they stay the wallet's own.
+ */
+export const sliceWalletSupersededContractAddresses: readonly Hex[] = Object.freeze(${JSON.stringify(supersededAddresses)} as const)
 
 export const sliceWalletSupportedChainIds = Object.freeze(
   deployments

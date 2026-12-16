@@ -14,7 +14,8 @@ import {
 import {
   getSliceWalletChainPolicy,
   sliceWalletAuthorizationContractAddresses,
-  sliceWalletChainManifests
+  sliceWalletChainManifests,
+  sliceWalletSupersededContractAddresses
 } from "./protocol/chains"
 import {
   createSliceCheckoutPolicyDescriptor,
@@ -25,6 +26,7 @@ import {
   kernelValidationManagementAbi,
   kernelValidatorLifecycleAbi
 } from "./protocol/kernel/abi"
+import { sliceWalletDeploymentProfiles } from "./protocol/kernel/deploymentProfiles"
 import {
   encodeSliceWalletAppGrantSignerData,
   encodeSliceWalletCosignedSessionSignerData,
@@ -53,6 +55,7 @@ import type {
 import {
   isSliceWalletInfrastructureCall,
   isSliceWalletInfrastructureTarget,
+  listSliceWalletContractAddresses,
   sliceWalletInfrastructureAddresses,
   sliceWalletInfrastructureSelectors
 } from "./protocol/walletInfrastructure"
@@ -178,6 +181,47 @@ describe("the wallet's infrastructure", () => {
         ).toBe(true)
       }
     }
+  })
+
+  test("names the contracts of every released profile and every superseded one", () => {
+    for (const target of [
+      ...sliceWalletDeploymentProfiles.flatMap(({ addresses }) =>
+        Object.values(addresses)
+      ),
+      ...sliceWalletSupersededContractAddresses
+    ])
+      expect(isSliceWalletInfrastructureTarget({ account, target })).toBe(true)
+  })
+
+  test("a replaced module keeps its place: its earlier address, a profile's and a superseded one, each once", () => {
+    const address = (byte: string) => `0x${byte.repeat(20)}` as Address
+    const { cosignedSessionSigner, weightedSigner } = manifest.contracts
+    expect(
+      listSliceWalletContractAddresses({
+        manifests: [
+          {
+            contracts: {
+              cosignedSessionSigner: {
+                ...cosignedSessionSigner,
+                address: address("c2")
+              },
+              weightedSigner: {
+                ...weightedSigner,
+                address: address("a2"),
+                superseded: [{ address: address("a1"), deploymentBlock: 1 }]
+              }
+            }
+          }
+        ],
+        others: [address("c1"), address("C2")],
+        profiles: [
+          { addresses: { weightedSigner: address("a2") } },
+          { addresses: { rootValidator: address("b1") } }
+        ]
+      })
+        .map((listed) => listed.toLowerCase())
+        .sort()
+    ).toEqual(["a1", "a2", "b1", "c1", "c2"].map(address))
   })
 
   test("names the authorization chain's contracts, which no manifest lists", () => {
