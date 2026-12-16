@@ -15,6 +15,7 @@ import type {
 import { readSliceWalletUserOperationEvents } from "./batch"
 import { sliceWalletRelayLimits } from "./limits"
 import {
+  readSimulatedHandleOpsFailure,
   readSliceWalletRelaySimulatedGas,
   simulateSliceWalletRelayCalls
 } from "./simulateCalls"
@@ -141,8 +142,19 @@ export const simulateSliceWalletRelay = async ({
   const gasUsed: bigint[] = []
   for (const index of transactions.keys()) {
     const result = results[answerAt(index)]
-    if (result?.status !== "0x1")
+    if (result?.status !== "0x1") {
+      const step = steps[index]
+      if (
+        result &&
+        step?.kind === "operation" &&
+        step.operation.userOperation.paymaster != null
+      ) {
+        const failure = readSimulatedHandleOpsFailure(result)
+        if (failure?.index === 0 && failure.code === "AA31")
+          return { failed: index, ok: false, reason: "paymaster_deposit" }
+      }
       return { failed: index, ok: false, reason: "call_failed" }
+    }
     gasUsed.push(readSliceWalletRelaySimulatedGas(chainId, result))
   }
   const stateAt = (index: number) => {

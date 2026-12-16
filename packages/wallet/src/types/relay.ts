@@ -216,7 +216,7 @@ export type SliceWalletRelaySimulation =
       /** The step that failed, or whose effect the state does not show. */
       failed: number
       ok: false
-      reason: "call_failed" | "effect_missing"
+      reason: "call_failed" | "effect_missing" | "paymaster_deposit"
     }
 
 /**

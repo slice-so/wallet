@@ -14,12 +14,12 @@ import {
   getSliceWalletRelayOperationBatchGas,
   getSliceWalletRelayOperationHash,
   getSliceWalletRelayWorth,
-  readSliceWalletHandleOpsFailure,
   readSliceWalletUserOperationEvents
 } from "./batch"
 import { chargesSliceWalletRelayL1Gas } from "./dataFee"
 import { getSliceWalletRelayPaidMaxFee } from "./fees"
 import {
+  readSimulatedHandleOpsFailure,
   readSliceWalletRelaySimulatedGas,
   simulateSliceWalletRelayCalls
 } from "./simulateCalls"
@@ -95,16 +95,8 @@ const simulateBatch = async ({
   if (result === undefined)
     throw new Error(`Chain ${chainId} answered another simulation.`)
   if (result.status !== "0x1") {
-    const revert =
-      result.returnData !== undefined && result.returnData !== "0x"
-        ? result.returnData
-        : result.error?.data !== undefined &&
-            /^0x[0-9a-f]*$/i.test(result.error.data)
-          ? result.error.data
-          : undefined
     return {
-      failure:
-        revert === undefined ? null : readSliceWalletHandleOpsFailure(revert),
+      failure: readSimulatedHandleOpsFailure(result),
       ok: false
     }
   }

@@ -1,5 +1,19 @@
 import { type Address, getAddress, type Hex, toHex } from "viem"
 import type { SliceWalletPublicClient } from "../types/account"
+import { readSliceWalletHandleOpsFailure } from "./batch"
+
+export const readSimulatedHandleOpsFailure = (
+  result: Awaited<ReturnType<typeof simulateSliceWalletRelayCalls>>[number]
+) => {
+  const revert =
+    result.returnData !== undefined && result.returnData !== "0x"
+      ? result.returnData
+      : result.error?.data !== undefined &&
+          /^0x[0-9a-f]*$/i.test(result.error.data)
+        ? result.error.data
+        : undefined
+  return revert === undefined ? null : readSliceWalletHandleOpsFailure(revert)
+}
 
 /**
  * Runs `calls` in one block on the chain as it stands, without sending
