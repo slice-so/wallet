@@ -15,8 +15,8 @@ import type {
 import type {
   SliceKernelAccount,
   SliceKernelInstall,
-  SliceWalletKernelTypedData,
-  SliceWalletRegisteredRootCredential
+  SliceWalletCreationOwners,
+  SliceWalletKernelTypedData
 } from "../protocol/index"
 import type { SliceWalletUnsignedUserOperation } from "./frame"
 export type SliceWalletActivityTokenDescriptor = {
@@ -119,7 +119,9 @@ export type SliceWalletOwnerSigner = (challenge: Hex) => Promise<{
 export type SliceWalletRootSigner = (
   hash: Hex,
   purpose: SliceWalletRootSignaturePurpose,
-  request?: SliceWalletRootSignatureRequest
+  request?: SliceWalletRootSignatureRequest,
+  /** The creation root of the account whose validator is signing. */
+  creationInstallHash?: Hex
 ) => Promise<Hex>
 
 export type CreateSliceWalletKernelAccountParameters = {
@@ -143,13 +145,13 @@ export type CreateSliceWalletKernelAccountParameters = {
   rpId?: ToWebAuthnAccountParameters["rpId"]
 }
 
-export type CreateSliceWalletRegisteredKernelAccountParameters = {
-  address?: `0x${string}`
-  chainId: number
-  client: SliceWalletPublicClient
-  credential: SliceWalletRegisteredRootCredential
-  factoryVersion?: string
-  index?: bigint
-  initConfig?: readonly SliceKernelInstall[]
-  rootSigner?: SliceWalletRootSigner
-}
+export type CreateSliceWalletRegisteredKernelAccountParameters =
+  SliceWalletCreationOwners & {
+    address?: `0x${string}`
+    chainId: number
+    client: SliceWalletPublicClient
+    factoryVersion?: string
+    index?: bigint
+    initConfig?: readonly SliceKernelInstall[]
+    rootSigner?: SliceWalletRootSigner
+  }

@@ -29,6 +29,7 @@ import {
   getKernelPermissionInstalls,
   splitKernelNonce
 } from "./protocol/kernel"
+import { readSliceWalletLocalOwnerKey } from "./protocol/localOwner"
 import { getSliceWalletOwnerId } from "./protocol/ownerKey"
 import { sliceWalletChainRotationNonceKey } from "./protocol/rotationNonce"
 import {
@@ -55,7 +56,7 @@ const sameHex = (left: Hex, right: Hex) =>
 const ownerIdOf = ({ publicKey }: { publicKey: Hex }) =>
   getSliceWalletOwnerId(publicKey).toLowerCase() as Address
 
-const samePasskey = (
+const sameOwner = (
   left: SliceWalletRegisteredRootCredential,
   right: SliceWalletRegisteredRootCredential
 ) =>
@@ -515,7 +516,7 @@ export const buildSliceWalletAccountChangeCopyCalls = ({
 /**
  * The target `change` leads to from `current` (the stored target, or null
  * for an account's first, which starts from its `creation`), at the next
- * version. An added passkey becomes an owner; a removed one leaves the
+ * version. An added key becomes an owner; a removed one leaves the
  * owners and joins `removed` at the new version, beside `removed` as the
  * caller trimmed it (`selectSliceWalletAccountTargetRemoved`; the current
  * target's when not given); a passkey's new key takes its old key's place
@@ -555,14 +556,16 @@ export const applySliceWalletAccountTargetChange = ({
       case "enroll":
       case "add": {
         const additions =
-          change.kind === "add" ? [change.passkey] : change.owners
+          change.kind === "enroll"
+            ? change.owners
+            : ["owner" in change ? change.owner : change.passkey]
         if (!additions.length)
           throw new Error("Enrollment requires at least one owner.")
         const owners = [...base.owners]
         for (const owner of additions) {
-          if (owners.some((held) => samePasskey(held, owner)))
+          if (owners.some((held) => sameOwner(held, owner)))
             throw new Error("The passkey is an owner already.")
-          if (base.removed.some((entry) => samePasskey(entry, owner)))
+          if (base.removed.some((entry) => sameOwner(entry, owner)))
             throw new Error("A removed passkey is never added back.")
           owners.push(owner)
         }
@@ -577,21 +580,24 @@ export const applySliceWalletAccountTargetChange = ({
         }
       }
       case "remove": {
-        const owners = base.owners.filter(
-          (owner) => !samePasskey(owner, change.passkey)
-        )
+        const key = "owner" in change ? change.owner : change.passkey
+        const owners = base.owners.filter((owner) => !sameOwner(owner, key))
         if (owners.length === base.owners.length)
-          throw new Error("The passkey is no owner.")
+          throw new Error("The key is no owner.")
         if (owners.length === 0)
-          throw new Error("The last passkey can't be removed.")
+          throw new Error(
+            readSliceWalletLocalOwnerKey(key.publicKey)
+              ? "The last owner can't be removed."
+              : "The last passkey can't be removed."
+          )
         return {
           ...base,
           owners,
           removed: [
             ...kept,
             {
-              credentialIdHash: change.passkey.credentialIdHash,
-              publicKey: change.passkey.publicKey,
+              credentialIdHash: key.credentialIdHash,
+              publicKey: key.publicKey,
               version
             }
           ]
@@ -602,6 +608,11 @@ export const applySliceWalletAccountTargetChange = ({
           sameHex(owner.credentialIdHash, change.passkey.credentialIdHash)
         )
         if (held === undefined) throw new Error("The passkey is no owner.")
+        if (
+          readSliceWalletLocalOwnerKey(held.publicKey) ||
+          readSliceWalletLocalOwnerKey(change.passkey.publicKey)
+        )
+          throw new Error("A local key can only be added or removed.")
         if (ownerIdOf(held) === ownerIdOf(change.passkey))
           throw new Error("The passkey's key is in place already.")
         if (

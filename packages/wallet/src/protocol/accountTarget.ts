@@ -28,12 +28,8 @@ import { decodeKernelNonce } from "./kernel/nonce"
 import { getKernelChainAgnosticUserOperationHash } from "./kernel/userOperationHash"
 import { sliceWalletLeanSphincsKeyBytes } from "./leanSphincs"
 import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
-import {
-  getSliceWalletLocalOwner,
-  getSliceWalletOwnerId,
-  isSliceWalletLocalSigner,
-  sliceWalletOwnerKeyPattern
-} from "./ownerKey"
+import { isLocalOwnerCredential } from "./localOwner"
+import { getSliceWalletOwnerId, sliceWalletOwnerKeyPattern } from "./ownerKey"
 import {
   getSliceWalletRecoveryPermissionGeneration,
   parseSliceWalletRecoveryGuardians
@@ -116,29 +112,26 @@ const readAddress = (value: unknown, name: string): Address => {
   return getAddress(value)
 }
 
-const readPasskey = (
+const readOwner = (
   credentialIdHash: unknown,
   publicKey: unknown,
-  name: string,
-  allowLocal = false
+  name: string
 ): SliceWalletRegisteredRootCredential => {
   const key = readHex(publicKey, null, `${name}'s key`)
-  if (allowLocal && isSliceWalletLocalSigner(key)) {
-    const owner = getSliceWalletLocalOwner(key)
-    if (owner.credentialIdHash !== readHex(credentialIdHash, 32, name))
-      throw new Error("A local owner must name its signer hash.")
-    return owner
+  const credential = {
+    credentialIdHash: readHex(credentialIdHash, 32, `${name}'s credential`),
+    publicKey: key
   }
-  if (!sliceWalletOwnerKeyPattern.test(key))
+  if (
+    !isLocalOwnerCredential(credential) &&
+    !sliceWalletOwnerKeyPattern.test(key)
+  )
     throw new Error(
       key.startsWith("0x04")
         ? `${name}'s key is not ${65 + sliceWalletLeanSphincsKeyBytes} bytes: a passkey's and a leanSPHINCS key.`
         : `${name}'s key is not an uncompressed P-256 key.`
     )
-  return {
-    credentialIdHash: readHex(credentialIdHash, 32, `${name}'s credential`),
-    publicKey: key
-  }
+  return credential
 }
 
 const readRecovery = (value: unknown): SliceWalletAccountTargetRecovery => {
@@ -201,10 +194,10 @@ const ownerIdOf = ({ publicKey }: { publicKey: Hex }) =>
 /**
  * A target read from JSON, in its canonical form, with every bound checked.
  * It throws on anything else: another key anywhere, a version that is not
- * an integer from 1, no owner or more than 16, an owner that is not a
- * passkey, a recovery whose id is no setup of its guardians, more than 16
- * removed passkeys, a removal dated after the target, two owners of one
- * passkey, or the same key listed twice (an owner's key removed included).
+ * an integer from 1, no owner or more than 16, an invalid owner key,
+ * a recovery whose id is no setup of its guardians, more than 16 removed
+ * owners, a removal dated after the target, two owners of one credential,
+ * or the same key listed twice (an owner's key removed included).
  * A removed entry may name an owner's passkey under the key it replaced.
  *
  * It says the target is well formed, not that anyone signed it:
@@ -235,11 +228,10 @@ export const parseSliceWalletAccountTarget = (
         ["credentialIdHash", "publicKey"],
         "A target's owner"
       )
-      return readPasskey(
+      return readOwner(
         owner.credentialIdHash,
         owner.publicKey,
-        "A target's owner",
-        true
+        "A target's owner"
       )
     })
     .sort((left, right) => compare(ownerIdOf(left), ownerIdOf(right)))
@@ -264,11 +256,10 @@ export const parseSliceWalletAccountTarget = (
       if (removedAt > version)
         throw new Error("A passkey is removed by a later target.")
       return {
-        ...readPasskey(
+        ...readOwner(
           removal.credentialIdHash,
           removal.publicKey,
-          "A removed passkey",
-          true
+          "A removed passkey"
         ),
         version: removedAt
       }
@@ -483,7 +474,7 @@ export const parseSliceWalletAccountTargetProof = (
     "A target proof's signer"
   )
   const signer: SliceWalletAccountTargetSigner = {
-    ...readPasskey(
+    ...readOwner(
       signerRecord.credentialIdHash,
       signerRecord.publicKey,
       "A target proof's signer"

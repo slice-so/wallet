@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 import { encodeFunctionData } from "viem"
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import { isSliceWalletRip7212Available } from "../p256"
+import { encodeSliceWalletRootValidatorData } from "../protocol/accountPrediction"
 import { buildSliceWalletAccountTargetMarkerCalls } from "../protocol/accountTargetMarkers"
+import { sliceWalletKernelAddresses } from "../protocol/constants"
 import { maxAcceptedSliceCallsPerBatch } from "../protocol/execution/utils/sliceUserOperationLimits"
 import {
   encodeKernelInstallPackagesCall,
@@ -256,6 +258,30 @@ describe("an owner's approval's verification gas", () => {
     expect(
       getSliceWalletRootVerificationGas({ chainId: 31337, creation: null })
     ).toBe(605_000n)
+  })
+
+  test("budgets every creation owner when deploying through the root or a change", () => {
+    const creation = [
+      {
+        module: sliceWalletKernelAddresses.weightedValidator,
+        moduleData: encodeSliceWalletRootValidatorData([
+          passkey(1),
+          passkey(2),
+          passkey(3)
+        ])
+      }
+    ]
+    expect(getSliceWalletRootVerificationGas({ chainId: 8453, creation })).toBe(
+      900_000n
+    )
+    expect(
+      getSliceWalletAccountChangeGas({
+        chainId: 8453,
+        calls: [added, ...markers],
+        deploys: { guardians: 0, owners: 3 },
+        owners: 3
+      }).verificationGasLimit
+    ).toBe(900_000n)
   })
 
   test("adds the account's creation where it deploys it, and its recovery's install by guardian count", () => {

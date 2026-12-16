@@ -1,5 +1,6 @@
 import { type Address, isAddressEqual } from "viem"
 import { assertSliceWalletAccountIndex } from "./accountIndex"
+import { sliceWalletAccountTargetOwnerLimit } from "./accountTarget"
 import { kernelModuleType } from "./kernel/constants"
 import {
   resolveSliceWalletDeployment,
@@ -11,9 +12,13 @@ import {
   getKernelProxyInitCodeHash,
   predictKernelAddress
 } from "./kernel/factory"
+import { isLocalOwnerCredential } from "./localOwner"
 import { getSliceWalletCreationOwners } from "./ownerKey"
 import { buildRecoveryPermissionInitConfig } from "./recovery"
-import type { SliceWalletRegisteredRootCredential } from "./types/account"
+import type {
+  SliceWalletCreationOwners,
+  SliceWalletRegisteredRootCredential
+} from "./types/account"
 import type { SliceKernelInstall } from "./types/kernel"
 import type {
   PredictSliceWalletKernelAccountAddressParameters,
@@ -24,24 +29,37 @@ import {
   sliceWalletRootCreationSalt
 } from "./weightedRoot"
 
-/**
- * The root's install data an account is created with: the passkey that
- * creates it and its optional extension owner, under the creation salt.
- */
+/** Install the creation owners at weight one each, in canonical signer order. */
 export const encodeSliceWalletRootValidatorData = (
-  credential: SliceWalletRegisteredRootCredential
-) =>
-  encodeSliceWalletRootInstallData({
-    owners: getSliceWalletCreationOwners(credential),
+  input:
+    | SliceWalletRegisteredRootCredential
+    | readonly SliceWalletRegisteredRootCredential[]
+) => {
+  const owners =
+    "publicKey" in input ? getSliceWalletCreationOwners(input) : input
+  if (owners.length > sliceWalletAccountTargetOwnerLimit)
+    throw new Error("Too many creation owners.")
+  const credentials = new Set<string>()
+  const keys = owners.map((owner) => {
+    isLocalOwnerCredential(owner)
+    const id = owner.credentialIdHash.toLowerCase()
+    if (credentials.has(id)) throw new Error("Duplicate creation credential.")
+    credentials.add(id)
+    // Only keys enter the root. Never forward a row's other fields as a signer.
+    return { publicKey: owner.publicKey }
+  })
+  return encodeSliceWalletRootInstallData({
+    owners: keys,
     salt: sliceWalletRootCreationSalt
   })
+}
 
 export const sliceWalletKernelProxyInitCodeHash = getKernelProxyInitCodeHash(
   resolveSliceWalletDeployment({ chainId: 8453 }).implementation
 )
 
 const getRootInstall = (
-  credential: SliceWalletRegisteredRootCredential,
+  credential: Parameters<typeof encodeSliceWalletRootValidatorData>[0],
   rootValidator: `0x${string}`
 ): SliceKernelInstall => ({
   internalData: "0x",
@@ -53,12 +71,12 @@ const getRootInstall = (
 export const predictSliceWalletKernelAccountAddressFromInitConfig = ({
   chainId,
   credential,
+  owners,
   factoryVersion,
   index = 0n,
   initConfig = []
-}: {
+}: SliceWalletCreationOwners & {
   chainId: number
-  credential: SliceWalletRegisteredRootCredential
   factoryVersion?: string
   index?: bigint
   initConfig?: readonly SliceKernelInstall[]
@@ -70,7 +88,7 @@ export const predictSliceWalletKernelAccountAddressFromInitConfig = ({
     implementation: deployment.implementation,
     nonce: index,
     packages: [
-      getRootInstall(credential, deployment.rootValidator),
+      getRootInstall(owners ?? credential, deployment.rootValidator),
       ...initConfig
     ]
   })
@@ -78,10 +96,10 @@ export const predictSliceWalletKernelAccountAddressFromInitConfig = ({
 
 export const deriveSliceWalletRecoveryBootstrap = async ({
   chainId,
-  credential,
   factoryVersion,
   index = 0n,
-  recoveryGuardians
+  recoveryGuardians,
+  ...creation
 }: PredictSliceWalletKernelAccountAddressParameters) => {
   assertSliceWalletAccountIndex(Number(index))
   const recovery = await buildRecoveryPermissionInitConfig({
@@ -92,7 +110,7 @@ export const deriveSliceWalletRecoveryBootstrap = async ({
   return {
     account: predictSliceWalletKernelAccountAddressFromInitConfig({
       chainId,
-      credential,
+      ...creation,
       factoryVersion,
       index,
       initConfig: recovery.initConfig
@@ -102,10 +120,11 @@ export const deriveSliceWalletRecoveryBootstrap = async ({
 }
 
 export const predictSliceWalletKernelAccountAddress = async (
-  parameters: Omit<
-    PredictSliceWalletKernelAccountAddressParameters,
-    "recoveryGuardians"
-  > & { recoveryGuardians: SliceWalletRecoveryGuardians | null }
+  parameters: SliceWalletCreationOwners &
+    Omit<
+      PredictSliceWalletKernelAccountAddressParameters,
+      "recoveryGuardians" | keyof SliceWalletCreationOwners
+    > & { recoveryGuardians: SliceWalletRecoveryGuardians | null }
 ) =>
   parameters.recoveryGuardians === null
     ? predictSliceWalletKernelAccountAddressFromInitConfig(parameters)
@@ -132,7 +151,7 @@ export const getSliceWalletRecoveryCredentialAt = (
 
 // Recovery may be installed at creation or later, or replaced with another key.
 // Explicit genesis installs preserve that original lineage; otherwise infer
-// recovery-at-creation or root-only creation from the code's original passkey.
+// recovery-at-creation or root-only creation from the original owners.
 // accountIndex belongs to the encoded source account; parameters.index is the
 // requested destination/sibling index (default 0), not an alias of accountIndex.
 const resolveUnderProfile = async ({
@@ -167,12 +186,18 @@ const resolveUnderProfile = async ({
     return null
   return {
     account: predictSliceWalletKernelAccountAddressFromInitConfig({
-      ...parameters,
-      credential: getSliceWalletRecoveryCredentialAt(
-        parameters.credential,
-        accountIndex,
-        parameters.index ?? 0n
-      ),
+      chainId: parameters.chainId,
+      factoryVersion: parameters.factoryVersion,
+      index: parameters.index,
+      ...(parameters.credential
+        ? {
+            credential: getSliceWalletRecoveryCredentialAt(
+              parameters.credential,
+              accountIndex,
+              parameters.index ?? 0n
+            )
+          }
+        : { owners: parameters.owners }),
       initConfig
     }),
     initConfig

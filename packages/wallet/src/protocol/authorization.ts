@@ -39,6 +39,10 @@ import {
 } from "./kernel/typedDataSign"
 import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
 import {
+  isLocalOwnerCredential,
+  readSliceWalletLocalOwnerKey
+} from "./localOwner"
+import {
   getSliceWalletOwnerId,
   readSliceWalletOwnerKey,
   sliceWalletOwnerKeyPattern
@@ -67,7 +71,10 @@ import {
 const assertRootCredentialShape = (
   credential: SliceWalletRegisteredRootCredential
 ) => {
-  if (!sliceWalletOwnerKeyPattern.test(credential.publicKey)) {
+  if (
+    !isLocalOwnerCredential(credential) &&
+    !sliceWalletOwnerKeyPattern.test(credential.publicKey)
+  ) {
     throw new Error("An owner's key is a passkey's and a leanSPHINCS key.")
   }
   if (hexToBytes(credential.credentialIdHash).length !== 32) {
@@ -113,6 +120,7 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
   credential: SliceWalletRegisteredRootCredential
   readIndexedRoot?: SliceWalletIndexedRootReader
 }): Promise<{ installHash: Hex; validator: Address }> => {
+  assertRootCredentialShape(credential)
   const indexed =
     readIndexedRoot === undefined
       ? null
@@ -154,7 +162,6 @@ export const assertSliceWalletRootCredentialControlsAccount = async ({
     }
   }
 
-  assertRootCredentialShape(credential)
   const owner = getSliceWalletOwnerId(credential.publicKey)
   const owned = (owners: readonly Address[]) =>
     owners.some((held) => isAddressEqual(held, owner))
@@ -385,8 +392,8 @@ const isHexBytes = (value: string, length?: number): value is Hex =>
 /**
  * Whether `signature` is `account`'s root signature, on `chainId`, of the
  * typed data whose EIP-712 hash is `hash`, made by the owner `publicKey`,
- * its passkey at Slice ID's origin, under the root's install hash
- * `installHash`. It answers true for one layout only, the one the root signs
+ * under the root's install hash `installHash`. A passkey assertion must be
+ * from Slice ID's origin. It accepts only the layout the root signs
  * typed data in (`signKernelTypedData`):
  *
  * `0x00 ‖ approval ‖ APP_DOMAIN_SEPARATOR ‖ contents ‖ contentsDescription ‖
@@ -452,7 +459,8 @@ export const verifySliceWalletRootSignature = async ({
       chainId <= 0 ||
       !isHexBytes(installHash, 32) ||
       !isHexBytes(hash, 32) ||
-      !sliceWalletOwnerKeyPattern.test(publicKey) ||
+      (!sliceWalletOwnerKeyPattern.test(publicKey) &&
+        !readSliceWalletLocalOwnerKey(publicKey)) ||
       !isHexBytes(signature)
     )
       return false

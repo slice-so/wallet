@@ -29,7 +29,11 @@ import {
   decodeKernelNonce,
   isKernelReplayableValidationMode
 } from "./kernel/nonce"
-import { SliceWalletLeanSphincsLoadError } from "./leanSphincsLoader"
+import {
+  SliceWalletLeanSphincsLoadError,
+  verifySliceWalletLeanSphincs
+} from "./leanSphincsLoader"
+import { readSliceWalletLocalOwnerKey } from "./localOwner"
 import {
   getSliceWalletOwnerCompositeKey,
   getSliceWalletOwnerId,
@@ -53,10 +57,9 @@ import {
 
 /*
  * WeightedValidator, the account's root: weighted key owners and a
- * threshold. Every owner of a Slice account (a device) is one owner there,
- * its composite key of its passkey and its leanSPHINCS key, both of which
- * must sign (`getSliceWalletOwnerId`), at weight 1 under the threshold 1:
- * any owner signs for the account alone, with both of its keys.
+ * threshold. A local key signs alone. A passkey owner signs with both its
+ * passkey and its leanSPHINCS key. Each owner has weight 1 and can reach
+ * the threshold of 1 alone.
  *
  * Install data carries a salt, and every approval signs the install hash,
  * the keccak of the root's last install data (its creation's, or a
@@ -493,9 +496,8 @@ export const encodeSliceWalletRootApproval = ({
   })
 
 /**
- * What an owner's keys sign for its approval of the root's `hash`
- * (`getSliceWalletRootApprovalHash`): the composite digest of `hash` under
- * the CompositeKeyVerifier the owner's key names.
+ * A local owner signs the root's hash directly. Both keys of a passkey
+ * owner sign its composite digest under their CompositeKeyVerifier.
  */
 export const getSliceWalletOwnerChallenge = ({
   hash,
@@ -505,13 +507,15 @@ export const getSliceWalletOwnerChallenge = ({
   /** The owner's key. */
   publicKey: Hex
 }) =>
-  getSliceWalletCompositeKeyDigest({
-    hash,
-    verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
-  })
+  readSliceWalletLocalOwnerKey(publicKey)
+    ? hash
+    : getSliceWalletCompositeKeyDigest({
+        hash,
+        verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
+      })
 
 /**
- * An owner's approval's parts (`encodeSliceWalletRootApproval`): the
+ * A passkey owner's approval's parts (`encodeSliceWalletRootApproval`): the
  * owner's key, its passkey's signature's parts
  * (`decodeSliceWalletPasskeySignature`) and its leanSPHINCS key's
  * signature. It checks no signature, and throws for anything but an owner's
@@ -548,7 +552,7 @@ export const decodeSliceWalletRootApproval = (approval: Hex) => {
 
 /**
  * Whether `approval` is exactly `publicKey`'s approval of the root's `hash`
- * (`encodeSliceWalletRootApproval`), its passkey's made at `idOrigin`: what
+ * with any passkey assertion made at `idOrigin`. It checks what
  * the root and the verifiers check on chain, and the origin they can't. It
  * reads no chain, and says nothing of whether the owner holds a root
  * anywhere. Its leanSPHINCS signature is checked by its verifier's signer
@@ -571,17 +575,24 @@ export const verifySliceWalletRootApproval = async ({
 }) => {
   try {
     const { signature, signer } = readSliceWalletKeyApproval(approval)
-    return (
-      signer.toLowerCase() === getSliceWalletOwnerSigner(publicKey) &&
-      (await verifySliceWalletCompositeSignature({
-        hash,
-        idOrigin,
-        key: getSliceWalletOwnerCompositeKey(publicKey),
-        ...(leanSphincs === undefined ? {} : { leanSphincs }),
+    if (signer.toLowerCase() !== getSliceWalletOwnerSigner(publicKey))
+      return false
+    const local = readSliceWalletLocalOwnerKey(publicKey)
+    if (local)
+      return await verifySliceWalletLeanSphincs({
+        ...local,
+        message: hash,
         signature,
-        verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
-      }))
-    )
+        ...(leanSphincs === undefined ? {} : { leanSphincs })
+      })
+    return await verifySliceWalletCompositeSignature({
+      hash,
+      idOrigin,
+      key: getSliceWalletOwnerCompositeKey(publicKey),
+      ...(leanSphincs === undefined ? {} : { leanSphincs }),
+      signature,
+      verifier: readSliceWalletOwnerKey(publicKey).verifiers.composite
+    })
   } catch (error) {
     if (error instanceof SliceWalletLeanSphincsLoadError) throw error
     return false

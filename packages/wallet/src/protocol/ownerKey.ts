@@ -20,10 +20,11 @@ import {
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletKernelV4Ep09R1DeploymentProfileId
 } from "./kernel/deploymentProfiles"
+import { requireSliceWalletLeanSphincsProfile } from "./leanSphincs"
 import {
-  getSliceWalletLeanSphincsProfile,
-  requireSliceWalletLeanSphincsProfile
-} from "./leanSphincs"
+  isLocalOwnerCredential,
+  readSliceWalletLocalOwnerKey
+} from "./localOwner"
 import type { SliceWalletRegisteredRootCredential } from "./types/account"
 import type {
   SliceWalletOwnerKeyParts,
@@ -84,7 +85,7 @@ export const sliceWalletOwnerVerifiers = verifiersOf(
 )
 
 /**
- * Matches an owner's key in either form: short (its passkey's then its
+ * Matches a passkey owner's key in either form: short (its passkey's then its
  * leanSPHINCS key), or its signer (a verifier, then a composite key of two
  * members, a passkey's and a leanSPHINCS key's, and a salt of 0 or 32
  * bytes). `readSliceWalletOwnerKey` checks what the pattern can't.
@@ -114,7 +115,12 @@ const sameVerifiers = (
 export const isSliceWalletOwnerKeyUnder = (
   publicKey: Hex,
   verifiers: SliceWalletOwnerVerifiers
-) => sameVerifiers(readSliceWalletOwnerKey(publicKey).verifiers, verifiers)
+) => {
+  const local = readSliceWalletLocalOwnerKey(publicKey)
+  return local
+    ? isAddressEqual(local.verifier, verifiers.leanSphincs)
+    : sameVerifiers(readSliceWalletOwnerKey(publicKey).verifiers, verifiers)
+}
 
 /**
  * Checks an owner's parts: a passkey's uncompressed key, a leanSPHINCS key
@@ -280,20 +286,24 @@ export const getSliceWalletOwnerCompositeKey = (publicKey: Hex): Hex => {
 }
 
 /**
- * An owner's ERC-7913 signer, in lowercase hex: its key's CompositeKeyVerifier,
- * then its composite key (`getSliceWalletOwnerCompositeKey`).
+ * An owner's ERC-7913 signer in lowercase hex. A local key is already its
+ * signer. A passkey needs its verifier and composite key.
  */
-export const getSliceWalletOwnerSigner = (publicKey: Hex): Hex =>
-  concat([
+export const getSliceWalletOwnerSigner = (publicKey: Hex): Hex => {
+  if (readSliceWalletLocalOwnerKey(publicKey))
+    return publicKey.toLowerCase() as Hex
+  return concat([
     readSliceWalletOwnerKey(publicKey).verifiers.composite,
     getSliceWalletOwnerCompositeKey(publicKey)
   ]).toLowerCase() as Hex
+}
 
 /**
  * The owner's key whose signer `signer` is (`getSliceWalletOwnerSigner`):
  * what an owner's approval names. It throws for any other signer.
  */
 export const readSliceWalletOwnerSigner = (signer: Hex): Hex => {
+  if (readSliceWalletLocalOwnerKey(signer)) return signer.toLowerCase() as Hex
   const error = () => new Error("Not an owner's signer.")
   if (size(signer) <= verifierBytes) throw error()
   const { members, salt } = (() => {
@@ -340,21 +350,18 @@ export const readSliceWalletOwnerSigner = (signer: Hex): Hex => {
 
 /** An owner's id, as WeightedValidator holds it: its signer's. */
 export const getSliceWalletOwnerId = (publicKey: Hex): Address =>
-  getSliceWalletSignerId(
-    isSliceWalletLocalSigner(publicKey)
-      ? publicKey
-      : getSliceWalletOwnerSigner(publicKey)
-  )
+  getSliceWalletSignerId(getSliceWalletOwnerSigner(publicKey))
 
 /** A standalone ERC-7913 leanSPHINCS signer. This is never a WebAuthn key. */
 export const isSliceWalletLocalSigner = (key: Hex) => {
-  if (!/^0x[0-9a-f]{112}$/i.test(key)) return false
-  const profile = getSliceWalletLeanSphincsProfile(slice(key, 0, verifierBytes))
-  const raw = slice(key, verifierBytes)
-  return profile?.keyBytes === size(raw) && hexToBigInt(raw) !== 0n
+  try {
+    return readSliceWalletLocalOwnerKey(key) !== null
+  } catch {
+    return false
+  }
 }
 
-/** Targets index a local owner by the full signer hash. No credential row is created. */
+/** Targets index a local owner by the full signer hash. The signer is independent of a passkey. */
 export const getSliceWalletLocalOwner = (signer: Hex) => {
   if (!isSliceWalletLocalSigner(signer))
     throw new Error("Invalid local leanSPHINCS owner.")
@@ -370,9 +377,14 @@ export const getSliceWalletCreationOwners = ({
   publicKey,
   creationLocalSigner
 }: SliceWalletRegisteredRootCredential) => {
+  const credential = { credentialIdHash, publicKey }
+  if (isLocalOwnerCredential(credential)) {
+    if (creationLocalSigner)
+      throw new Error("A second local owner requires the full owner set.")
+    return [credential]
+  }
   readSliceWalletOwnerKey(publicKey)
-  const passkey = { credentialIdHash, publicKey }
   return creationLocalSigner === undefined
-    ? [passkey]
-    : [passkey, getSliceWalletLocalOwner(creationLocalSigner)]
+    ? [credential]
+    : [credential, getSliceWalletLocalOwner(creationLocalSigner)]
 }

@@ -19,6 +19,11 @@ export {
   verifySliceWalletLeanSphincs
 } from "./leanSphincsLoader"
 export * from "./leanSphincsSigner"
+export {
+  generateSliceWalletLocalOwner,
+  readSliceWalletLocalOwnerKey,
+  signSliceWalletLocalOwnerApproval
+} from "./localOwner"
 export { SliceWalletOperationValidationError } from "./operationValidationError"
 export * from "./ownerKey"
 export * from "./p256Server"

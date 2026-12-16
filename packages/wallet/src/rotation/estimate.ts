@@ -9,6 +9,7 @@ import { kernelValidationManagementAbi } from "../protocol/kernel"
 import { sliceWalletLeanSphincsProfile } from "../protocol/leanSphincs"
 import { decodeSliceWalletRecoveryGuardians } from "../protocol/recovery"
 import type { SliceKernelCall } from "../protocol/types/kernel"
+import { readSliceWalletRootInstallData } from "../protocol/weightedRoot"
 import { sliceWalletRelayLimits } from "../relay/limits"
 
 /**
@@ -176,8 +177,8 @@ const callGasOf = (
  * What an account's creation costs within the validation of the operation
  * that deploys it, or the relayer's deployment of it: Slice's Staker
  * forwarding KernelFactory's deployment of the proxy and Kernel's install
- * of the root, and of the recovery method it is created with, by its
- * `guardians` (0 for none).
+ * of the root by its initial owner count and of its recovery method by
+ * its `guardians` (0 for none).
  */
 export const getSliceWalletAccountCreationGas = (
   guardians: number,
@@ -199,7 +200,7 @@ export const getSliceWalletAccountCreationGas = (
 export const getSliceWalletRootVerificationGas = ({
   chainId,
   creation,
-  owners = 1
+  owners
 }: {
   owners?: number
   chainId: number
@@ -207,12 +208,19 @@ export const getSliceWalletRootVerificationGas = ({
 }) => {
   const { leanSphincs, precompile, solidity } =
     sliceWalletAccountChangeGas.verificationGasLimit
+  const root = creation?.[0]
+  const count =
+    owners ??
+    (root
+      ? readSliceWalletRootInstallData(root.moduleData)?.owners.length
+      : undefined) ??
+    1
   return (
     leanSphincs +
     (isSliceWalletRip7212Available(chainId) ? precompile : solidity) +
     (creation === null
       ? 0n
-      : getSliceWalletAccountCreationGas(0, owners) +
+      : getSliceWalletAccountCreationGas(0, count) +
         (recoveryInstallGasOf(creation) ?? 0n))
   )
 }

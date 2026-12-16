@@ -75,7 +75,7 @@ export type SliceWalletAccountTargetCreation = {
 /**
  * One account change, the move from one target to the next:
  * - `enroll`: add owners and optionally set up recovery in one target version.
- * - `add`: a passkey becomes an owner of the root, at weight 1;
+ * - `add`: a passkey or local key becomes an owner of the root, at weight 1;
  * - `remove`: an owner is removed for good, never the last one;
  * - `recovery`: the recovery method set up, replaced or turned off (null);
  * - `key`: an owner's key replaced by another of the same passkey (its
@@ -88,6 +88,7 @@ export type SliceWalletAccountTargetChange =
       owners: readonly SliceWalletRegisteredRootCredential[]
       recovery?: SliceWalletAccountTargetRecovery
     }
+  | { kind: "add" | "remove"; owner: SliceWalletRegisteredRootCredential }
   | { kind: "add"; passkey: SliceWalletRegisteredRootCredential }
   | { kind: "key"; passkey: SliceWalletRegisteredRootCredential }
   | { kind: "remove"; passkey: SliceWalletRegisteredRootCredential }

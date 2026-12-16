@@ -14,7 +14,7 @@ export type SliceWalletAccountTargetRecovery = {
 }
 
 /**
- * A passkey removed from the root, and the target version that removed it.
+ * An owner removed from the root, and the target version that removed it.
  * A chain that still holds it as an owner takes its removal from its own
  * state; once no chain does, the entry leaves the target.
  */
@@ -33,7 +33,7 @@ export type SliceWalletAccountTargetRemoved =
  */
 export type SliceWalletAccountTarget = {
   account: Address
-  /** Every passkey of the account: the root's owners, each at weight 1. */
+  /** Every local key and passkey of the account: the root's owners, each at weight 1. */
   owners: readonly SliceWalletRegisteredRootCredential[]
   /** The recovery method, or null for none. */
   recovery: SliceWalletAccountTargetRecovery | null
@@ -42,7 +42,7 @@ export type SliceWalletAccountTarget = {
 }
 
 /**
- * The passkey that signed a target's change, an owner of the root, and the
+ * The key that signed a target's change, an owner of the root, and the
  * root's install hash its approval binds: the creation's until a recovery
  * installs another.
  */
@@ -75,7 +75,7 @@ export type SliceWalletAccountTargetUserOperation = {
 }
 
 /**
- * What proves a passkey signed a target: one operation of the change that
+ * What proves an owner signed a target: one operation of the change that
  * set it, whose calls end with the target's two markers, and who signed it.
  */
 export type SliceWalletAccountTargetProof = {

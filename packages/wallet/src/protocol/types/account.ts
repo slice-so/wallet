@@ -1,11 +1,20 @@
 import type { Address, Hex } from "viem"
 
+/** A passkey's registered id and composite key, or a local signer's hash and signer. */
 export type SliceWalletRegisteredRootCredential = {
   /** Additional independent owner at genesis only. Never inferred from the current target. */
   creationLocalSigner?: Hex
   credentialIdHash: Hex
   publicKey: Hex
 }
+
+/** The complete set that determines an account's address, independent of later owner changes. */
+export type SliceWalletCreationOwners =
+  | { credential: SliceWalletRegisteredRootCredential; owners?: never }
+  | {
+      credential?: never
+      owners: readonly SliceWalletRegisteredRootCredential[]
+    }
 
 /**
  * What Slice's index holds of an account's root on one chain: whether the

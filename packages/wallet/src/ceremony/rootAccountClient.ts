@@ -30,7 +30,6 @@ export const createSliceWalletCeremonyKernelAccount = async ({
   ceremonyMode = "popup",
   chainId,
   client,
-  credential,
   document,
   factoryVersion,
   index,
@@ -39,7 +38,8 @@ export const createSliceWalletCeremonyKernelAccount = async ({
   readManagementOffer,
   signGrantRevocationProofs,
   surfaceCache,
-  window
+  window,
+  ...creation
 }: CreateSliceWalletCeremonyKernelAccountParameters) => {
   if (address === undefined) {
     throw new Error("A registry-backed ceremony account requires an address.")
@@ -71,7 +71,7 @@ export const createSliceWalletCeremonyKernelAccount = async ({
     address,
     chainId,
     client,
-    credential,
+    ...creation,
     ...(factoryVersion === undefined ? {} : { factoryVersion }),
     ...(index === undefined ? {} : { index }),
     ...(initConfig === undefined ? {} : { initConfig }),

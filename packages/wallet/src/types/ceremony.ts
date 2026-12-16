@@ -1,5 +1,6 @@
 import type { Address, Hex, SignableMessage } from "viem"
 import type {
+  SliceWalletCreationOwners,
   SliceWalletFrameSession,
   SliceWalletPermissionAuthorization,
   SliceWalletProtocolValue,
@@ -490,20 +491,22 @@ export type CreateSliceWalletCeremonyRootSignerParameters = {
   window: Window
 }
 
-export type CreateSliceWalletCeremonyKernelAccountParameters = Omit<
-  CreateSliceWalletRegisteredKernelAccountParameters,
-  "rootSigner"
-> & {
-  afterBlock?: number
-  ceremonyBroker?: SliceWalletCeremonyBroker
-  ceremonyMode?: SliceWalletCeremonyMode
-  document?: Document
-  prepareRootRequest?: CreateSliceWalletCeremonyRootSignerParameters["prepareRequest"]
-  readManagementOffer?: CreateSliceWalletCeremonyRootSignerParameters["readManagementOffer"]
-  signGrantRevocationProofs?: CreateSliceWalletCeremonyRootSignerParameters["signGrantRevocationProofs"]
-  surfaceCache?: SliceWalletRootSurfaceCache
-  window: Window
-}
+export type CreateSliceWalletCeremonyKernelAccountParameters =
+  SliceWalletCreationOwners &
+    Omit<
+      CreateSliceWalletRegisteredKernelAccountParameters,
+      "rootSigner" | keyof SliceWalletCreationOwners
+    > & {
+      afterBlock?: number
+      ceremonyBroker?: SliceWalletCeremonyBroker
+      ceremonyMode?: SliceWalletCeremonyMode
+      document?: Document
+      prepareRootRequest?: CreateSliceWalletCeremonyRootSignerParameters["prepareRequest"]
+      readManagementOffer?: CreateSliceWalletCeremonyRootSignerParameters["readManagementOffer"]
+      signGrantRevocationProofs?: CreateSliceWalletCeremonyRootSignerParameters["signGrantRevocationProofs"]
+      surfaceCache?: SliceWalletRootSurfaceCache
+      window: Window
+    }
 
 export type ManageSliceWalletDeviceParameters = {
   account: Address

@@ -24,7 +24,8 @@ import {
   encodeSliceWalletOwnerKey,
   getSliceWalletOwnerSigner,
   getSliceWalletSignerId,
-  readSliceWalletOwnerKey
+  readSliceWalletOwnerKey,
+  sliceWalletOwnerKeyPattern
 } from "./ownerKey"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type {
@@ -265,10 +266,13 @@ export const parseSliceWalletRecoveryGuardians = (
  */
 export const getSliceWalletRecoveryGuardianSigner = (
   key: Exclude<SliceWalletRecoveryGuardianKey, { kind: "wallet" }>
-): Hex =>
-  key.kind === "passkey"
-    ? getSliceWalletOwnerSigner(key.publicKey)
-    : encodeSliceWalletSessionSigner(key.leanSphincs, key.verifier)
+): Hex => {
+  if (key.kind === "recovery-code")
+    return encodeSliceWalletSessionSigner(key.leanSphincs, key.verifier)
+  if (!sliceWalletOwnerKeyPattern.test(key.publicKey))
+    throw new Error("A passkey guardian needs a passkey owner's key.")
+  return getSliceWalletOwnerSigner(key.publicKey)
+}
 
 /**
  * A guardian's id in WeightedSigner: its signer's

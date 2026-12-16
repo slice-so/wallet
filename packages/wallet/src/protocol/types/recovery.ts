@@ -1,5 +1,5 @@
 import type { Address, Hex } from "viem"
-import type { SliceWalletRegisteredRootCredential } from "./account"
+import type { SliceWalletCreationOwners } from "./account"
 import type { SliceKernelPolicy } from "./kernel"
 
 export type SliceTimelockPolicyParameters = {
@@ -89,10 +89,10 @@ export type SliceWalletRecoveryApprovalOperation = {
   sender: Address
 }
 
-export type PredictSliceWalletKernelAccountAddressParameters = {
-  chainId: number
-  credential: SliceWalletRegisteredRootCredential
-  factoryVersion?: string
-  index?: bigint
-  recoveryGuardians: SliceWalletRecoveryGuardians
-}
+export type PredictSliceWalletKernelAccountAddressParameters =
+  SliceWalletCreationOwners & {
+    chainId: number
+    factoryVersion?: string
+    index?: bigint
+    recoveryGuardians: SliceWalletRecoveryGuardians
+  }

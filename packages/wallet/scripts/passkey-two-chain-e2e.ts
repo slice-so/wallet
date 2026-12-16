@@ -23,14 +23,20 @@ import {
   parseEventLogs
 } from "viem"
 import {
+  createBundlerClient,
   entryPoint09Abi,
   toPackedUserOperation
 } from "viem/account-abstraction"
 import { privateKeyToAccount } from "viem/accounts"
 import { getSliceWalletAccountTargetScope } from "../src/accountTarget"
-import { applySliceWalletAccountTargetChange } from "../src/accountTargetCalls"
+import {
+  applySliceWalletAccountTargetChange,
+  getSliceWalletAccountTargetChangeCalls
+} from "../src/accountTargetCalls"
 import { readSliceWalletRoot } from "../src/protocol/authorization"
 import {
+  generateSliceWalletLocalOwner,
+  predictSliceWalletKernelAccountAddress,
   type SliceWalletAccountTarget,
   type SliceWalletAccountTargetUserOperation,
   sliceWalletEntryPoint
@@ -363,4 +369,114 @@ for (const chain of chains) {
 }
 console.log(
   "Passkey e2e: the first passkey is removed on both chains, after one prompt; its message no longer verifies."
+)
+
+// The same two creation owners on both chains. Each signs before deployment,
+// deploys on a different chain and removes the other owner there.
+const passkey = await newPasskey(0xc1)
+let seed = new Uint8Array()
+const local = await generateSliceWalletLocalOwner({
+  saveSeed: async (bytes) => {
+    seed = bytes.slice()
+  }
+})
+const owners = [passkey.credential, local]
+const address = await predictSliceWalletKernelAccountAddress({
+  chainId: chains[0].chainId,
+  owners,
+  recoveryGuardians: null
+})
+for (const chain of chains) {
+  const { client, chainId, wallet } = chain
+  const byDevice = chain === chains[0]
+  const accounts = await Promise.all(
+    owners.map((credential) =>
+      createSliceWalletRegisteredKernelAccount({
+        chainId,
+        client,
+        owners,
+        rootSigner: createSliceWalletLocalRootSigner({
+          chainId,
+          client,
+          publicKey: credential.publicKey,
+          ...(credential === local
+            ? { readSeed: async () => seed.slice() }
+            : { sign: testOwnerSigner(passkey.owner, idOrigin) })
+        })
+      })
+    )
+  )
+  const deployer = accounts[byDevice ? 1 : 0] ?? fail("missing signer")
+  const removed = byDevice ? passkey.credential : local
+  const signatures: Hex[] = []
+  for (const owner of accounts) {
+    if (!isAddressEqual(owner.address, address))
+      fail("different address for the same creation")
+    const signature = await owner.signMessage({ message })
+    const inner = parseErc6492Signature(signature)
+    if (
+      !inner.address ||
+      !(await client.verifyMessage({ address, message, signature }))
+    )
+      fail(`an owner cannot sign before deployment on ${chainId}`)
+    signatures.push(inner.signature)
+  }
+  await client.waitForTransactionReceipt({
+    hash: await wallet.sendTransaction({
+      to: address,
+      value: parseEther("0.05")
+    })
+  })
+  const bundler = createBundlerClient({
+    account: deployer,
+    chain: client.chain,
+    client,
+    transport: http(urlArgument(byDevice ? 4 : 5))
+  })
+  const execute = async (
+    calls: ReturnType<typeof getSliceWalletAccountTargetChangeCalls>
+  ) => {
+    const price = await readSliceWalletRelayFees(chain.node, chainId)
+    if (price.status !== "priced") return fail("a chain can't be priced.")
+    const hash = await bundler.sendUserOperation({ calls, ...price.fees })
+    const result = await bundler.waitForUserOperationReceipt({ hash })
+    if (!result.success || !isAddressEqual(result.sender, address))
+      fail(`the mixed account's operation failed on ${chainId}`)
+  }
+  await execute([{ to: broadcaster.address, value: 0n, data: "0x" }])
+  for (const signature of signatures) {
+    if (!(await client.verifyMessage({ address, message, signature })))
+      fail("deployment lost a creation owner")
+  }
+  const previous = { owners, recovery: null }
+  const next = applySliceWalletAccountTargetChange({
+    account: address,
+    change: { kind: "remove", owner: removed },
+    creation: previous,
+    current: null
+  })
+  await execute(
+    getSliceWalletAccountTargetChangeCalls({
+      account: address,
+      chainId,
+      previous,
+      next
+    })
+  )
+  const revoked = signatures[byDevice ? 0 : 1] ?? fail("missing signature")
+  if (await client.verifyMessage({ address, message, signature: revoked }))
+    fail("removed owner still signs")
+  const after = "signed after removal"
+  if (
+    !(await client.verifyMessage({
+      address,
+      message: after,
+      signature: await deployer.signMessage({ message: after })
+    }))
+  )
+    fail("remaining owner lost control after removal")
+}
+seed.fill(0)
+console.log(
+  "Passkey e2e: either creation owner signs before deployment, deploys and keeps control after removing the other."
 )

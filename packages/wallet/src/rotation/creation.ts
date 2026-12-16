@@ -6,6 +6,7 @@ import {
   isAddressEqual
 } from "viem"
 import { encodeSliceWalletRootValidatorData } from "../protocol/accountPrediction"
+import { sliceWalletAccountTargetOwnerLimit } from "../protocol/accountTarget"
 import {
   getKernelFactoryArgs,
   kernelFactoryAbi,
@@ -14,10 +15,15 @@ import {
   resolveSliceWalletDeployment,
   sliceWalletDeploymentProfiles
 } from "../protocol/kernel"
-import { buildRecoveryPermissionInitConfig } from "../protocol/recovery"
-import type { SliceWalletRegisteredRootCredential } from "../protocol/types/account"
+import { getSliceWalletCreationOwners } from "../protocol/ownerKey"
+import {
+  buildRecoveryPermissionInitConfig,
+  isSameSliceWalletRecoveryGuardians
+} from "../protocol/recovery"
+import type { SliceWalletCreationOwners } from "../protocol/types/account"
 import type { SliceKernelInstall } from "../protocol/types/kernel"
 import type { SliceWalletRegistryCredential } from "../types/registry"
+import type { SliceWalletRelayCreation } from "../types/relay"
 import type { SliceWalletAccountCreation } from "../types/rotation"
 
 /**
@@ -29,14 +35,13 @@ export const getSliceWalletAccountCreation = ({
   account,
   chainId,
   credential,
+  owners,
   factoryVersion,
   index,
   initConfig = []
-}: {
+}: SliceWalletCreationOwners & {
   account?: Address
   chainId: number
-  /** The initial passkey and optional extension owner. */
-  credential: SliceWalletRegisteredRootCredential
   factoryVersion?: string
   index: bigint
   initConfig?: readonly SliceKernelInstall[]
@@ -46,7 +51,7 @@ export const getSliceWalletAccountCreation = ({
     {
       internalData: "0x",
       module: deployment.rootValidator,
-      moduleData: encodeSliceWalletRootValidatorData(credential),
+      moduleData: encodeSliceWalletRootValidatorData(owners ?? credential),
       moduleType: kernelModuleType.validator
     },
     ...initConfig
@@ -175,21 +180,19 @@ export const assertSliceWalletAccountCreation = ({
 }
 
 /**
- * How the account was created, from the ID registry's rows of its passkeys
- * and with no chain read: the row of the passkey it was created with holds
- * its key, index and the guardians it was created with. No row is trusted:
- * each is tried, and only a creation that derives the account's own address
- * (`assertSliceWalletAccountCreation`) is returned. Null when none does.
+ * Rebuild the deployment and its starting settings from the registry.
+ * Initial rows describe one creation together. Legacy lookups without a
+ * registration kind also include later owners, so try their rows alone
+ * if the whole set does not derive the account. Never search subsets.
  */
-export const getSliceWalletRegistryAccountCreation = async ({
+export const getSliceWalletRelayCreation = async ({
   account,
   chainId,
   credentials
 }: {
   account: Address
   chainId: number
-  /** The registry's rows for the account's passkeys, in any order. */
-  credentials: readonly Pick<
+  credentials: readonly (Pick<
     SliceWalletRegistryCredential,
     | "accountIndex"
     | "credentialIdHash"
@@ -197,31 +200,81 @@ export const getSliceWalletRegistryAccountCreation = async ({
     | "publicKey"
     | "creationLocalSigner"
     | "recoveryGuardians"
-  >[]
-}): Promise<SliceWalletAccountCreation | null> => {
-  for (const credential of credentials) {
+  > &
+    Partial<Pick<SliceWalletRegistryCredential, "registrationKind">>)[]
+}): Promise<SliceWalletRelayCreation | null> => {
+  const initial = credentials.filter(
+    ({ registrationKind }) =>
+      registrationKind === "initial" || registrationKind === "sub_account"
+  )
+  const candidates = [initial]
+  if (initial.length === 0) {
+    const legacy = credentials.filter(
+      ({ registrationKind }) => registrationKind === undefined
+    )
+    if (legacy.length > 1) candidates.push(legacy)
+    for (const row of legacy) candidates.push([row])
+  }
+  for (const rows of candidates) {
+    const first = rows[0]
+    if (!first || rows.length > sliceWalletAccountTargetOwnerLimit) continue
+    const { accountIndex, factoryVersion, recoveryGuardians } = first
     try {
+      if (
+        rows.some(
+          (row) =>
+            row.accountIndex !== accountIndex ||
+            row.factoryVersion !== factoryVersion ||
+            (recoveryGuardians === null || row.recoveryGuardians === null
+              ? recoveryGuardians !== row.recoveryGuardians
+              : !isSameSliceWalletRecoveryGuardians(
+                  recoveryGuardians,
+                  row.recoveryGuardians
+                ))
+        )
+      )
+        continue
+      const owners =
+        rows.length === 1
+          ? getSliceWalletCreationOwners(first)
+          : rows.map(({ credentialIdHash, publicKey }) => ({
+              credentialIdHash,
+              publicKey
+            }))
       const recovery =
-        credential.recoveryGuardians === null
-          ? undefined
+        recoveryGuardians === null
+          ? null
           : await buildRecoveryPermissionInitConfig({
               chainId,
-              factoryVersion: credential.factoryVersion,
-              recoveryGuardians: credential.recoveryGuardians
+              factoryVersion,
+              recoveryGuardians
             })
-      const creation = getSliceWalletAccountCreation({
+      const call = getSliceWalletAccountCreation({
         account,
         chainId,
-        credential,
-        factoryVersion: credential.factoryVersion,
-        index: BigInt(credential.accountIndex),
-        ...(recovery === undefined ? {} : { initConfig: recovery.initConfig })
+        owners,
+        factoryVersion,
+        index: BigInt(accountIndex),
+        ...(recovery === null ? {} : { initConfig: recovery.initConfig })
       })
-      assertSliceWalletAccountCreation({ account, chainId, creation })
-      return creation
+      assertSliceWalletAccountCreation({ account, chainId, creation: call })
+      return {
+        call,
+        owners,
+        recovery:
+          recovery === null || recoveryGuardians === null
+            ? null
+            : { permissionId: recovery.permissionId, recoveryGuardians }
+      }
     } catch {
-      // Another passkey's row: it creates no account, or another one.
+      // No creation under these owners and settings derives this account.
     }
   }
   return null
 }
+
+/** The verified KernelFactory call, without the relay's starting settings. */
+export const getSliceWalletRegistryAccountCreation = async (
+  parameters: Parameters<typeof getSliceWalletRelayCreation>[0]
+): Promise<SliceWalletAccountCreation | null> =>
+  (await getSliceWalletRelayCreation(parameters))?.call ?? null

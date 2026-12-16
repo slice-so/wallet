@@ -9,20 +9,14 @@ import type {
   SliceWalletAccountTargetRow,
   SliceWalletRegisteredRootCredential
 } from "../protocol/index"
-import {
-  getSliceWalletCreationOwners,
-  getSliceWalletOwnerId
-} from "../protocol/ownerKey"
-import { buildRecoveryPermissionInitConfig } from "../protocol/recovery"
+import { getSliceWalletOwnerId } from "../protocol/ownerKey"
 import {
   sliceWalletChainRotationNonceKey,
   sliceWalletReplayableRotationNonceKey
 } from "../protocol/rotationNonce"
 import { getSliceWalletRecoveryNonceKey } from "../recovery"
 import { getSliceWalletRecoveryStopNonceKey } from "../recoveryStop"
-import { getSliceWalletRegistryAccountCreation } from "../rotation/creation"
 import type { SliceWalletRecoveryStop } from "../types/recoveryStop"
-import type { SliceWalletRegistryCredential } from "../types/registry"
 import type {
   SliceWalletRelayCreation,
   SliceWalletRelayPasskey
@@ -38,60 +32,7 @@ const sorted = <Value extends bigint | string>(values: Iterable<Value>) =>
     left < right ? -1 : left > right ? 1 : 0
   )
 
-/**
- * How the account is created on `chainId`, from the ID registry's rows of
- * its passkeys and with no chain read: KernelFactory's call, and the owners
- * and recovery method the account stands with where it has no code. No row
- * is trusted: each is tried, and only one whose creation derives the
- * account's own address (`assertSliceWalletAccountCreation`) answers. Null
- * when none does.
- */
-export const getSliceWalletRelayCreation = async ({
-  account,
-  chainId,
-  credentials
-}: {
-  account: Address
-  chainId: number
-  /** The registry's rows for the account's passkeys, in any order. */
-  credentials: readonly Pick<
-    SliceWalletRegistryCredential,
-    | "accountIndex"
-    | "credentialIdHash"
-    | "factoryVersion"
-    | "publicKey"
-    | "creationLocalSigner"
-    | "recoveryGuardians"
-  >[]
-}): Promise<SliceWalletRelayCreation | null> => {
-  for (const credential of credentials) {
-    const call = await getSliceWalletRegistryAccountCreation({
-      account,
-      chainId,
-      credentials: [credential]
-    })
-    if (call === null) continue
-    const { recoveryGuardians } = credential
-    return {
-      call,
-      owners: getSliceWalletCreationOwners(credential),
-      recovery:
-        recoveryGuardians === null
-          ? null
-          : {
-              permissionId: (
-                await buildRecoveryPermissionInitConfig({
-                  chainId,
-                  factoryVersion: credential.factoryVersion,
-                  recoveryGuardians
-                })
-              ).permissionId,
-              recoveryGuardians
-            }
-    }
-  }
-  return null
-}
+export { getSliceWalletRelayCreation } from "../rotation/creation"
 
 /**
  * What a relay knows of the account's creation, as the target's own
