@@ -118,6 +118,51 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
         }
     }
 
+    /// @dev Whoever signs an execution last, it charges the account nothing. Guardian A asked and B approved, and
+    ///      their execution ran on one chain. On another, C completes B's same approval with a fee of its own: it is
+    ///      refused, the account keeps its ETH and A's execution runs. So too where one guardian is enough.
+    function testNoGuardianFinishesARecoveryAtTheAccountsExpense() public {
+        _finishBeforeTheOthers(2);
+        _finishBeforeTheOthers(1);
+    }
+
+    function _finishBeforeTheOthers(uint24 threshold) private {
+        bytes memory guardians = _threeGuardians(threshold, bytes32(0));
+        _create(guardians);
+        (PackedUserOperation memory propose, PackedUserOperation memory execute) = _recovery(true);
+        (, PackedUserOperation memory charging) = _recovery(true);
+        _withFees(charging, 100 gwei, 100 gwei);
+        _signLast(propose, threshold, GUARDIAN_A, keccak256(guardians));
+        _signLast(execute, threshold, GUARDIAN_A, keccak256(guardians));
+        _signLast(charging, threshold, GUARDIAN_C, keccak256(guardians));
+
+        uint256 snapshot = vm.snapshotState();
+        vm.chainId(1);
+        _submit(propose);
+        vm.warp(block.timestamp + 3 days + 1);
+        _submit(execute);
+        vm.revertToState(snapshot);
+
+        vm.chainId(8453);
+        vm.deal(account, 1 ether);
+        _submit(propose);
+        vm.warp(block.timestamp + 3 days + 1);
+        vm.expectRevert(abi.encodeWithSelector(IEntryPoint.FailedOp.selector, 0, "AA24 signature error"));
+        _submit(charging);
+        _submit(execute);
+        assertEq(validator.configurationHash(account), _configHash(CAROL, 1));
+        assertEq(account.balance, 1 ether);
+    }
+
+    /// @dev `last` signs `op` last, after B's approval where the threshold takes two.
+    function _signLast(PackedUserOperation memory op, uint24 threshold, uint256 last, bytes32 configuration)
+        private
+        view
+    {
+        if (threshold == 2) _approveAndFinalize(op, GUARDIAN_B, last, configuration);
+        else _finalize(op, last, configuration);
+    }
+
     /// @dev One guardian's weight below the threshold proposes nothing, alone or approving twice
     ///      under the final signature: the final signer counts once.
     function testOneGuardianBelowTheThresholdCannotPropose() public {

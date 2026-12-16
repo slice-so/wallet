@@ -554,8 +554,8 @@ export const buildRecoveryNoOpCallData = () =>
 
 /**
  * Every recovery operation's gas, the same on every chain. No fee: the
- * operation charges the account nothing (TimelockPolicy refuses a proposal
- * that would) and whoever sends it to EntryPoint pays for the transaction.
+ * operation charges the account nothing (TimelockPolicy refuses one that
+ * would) and whoever sends it to EntryPoint pays for the transaction.
  * Limits that cover every chain's worst case, at no cost, so an operation
  * signed now still runs after the delay: verification for ten approvals,
  * each a composite key's check by the current deployment's leanSPHINCS
@@ -768,6 +768,11 @@ export const proposeRecovery = ({
     paymaster
   })
 
+/**
+ * Runs a proposed recovery through a bundler, once its delay has passed.
+ * `paymaster`, or the client's own, pays a bundler's fee: TimelockPolicy
+ * refuses an execution that charges the account.
+ */
 export const executeRecovery = ({
   account,
   bundlerClient,

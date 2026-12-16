@@ -14,6 +14,8 @@
 // - Proposal creation also passes when it charges the account nothing (a zero
 //   maxFeePerGas, no paymaster), so the recovery signer can submit it to
 //   EntryPoint itself and pay for the transaction.
+// - A proposal's execution passes only when it charges the account nothing, as
+//   its creation does: a paymaster pays, or maxFeePerGas is zero.
 // - Proposal creation may deploy the account through any initCode except an
 //   EIP-7702 one, whose EntryPoint hash overrides the initCode hash.
 // - Proposal and configuration lifecycle events are self-contained for
@@ -288,8 +290,8 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
 
     /**
      * @notice Check user operation against timelock policy
-     * @dev Called by the smart account during validation. Canonical creation calldata that charges
-     *      the account nothing records a one-use commitment; all other calldata must match a pending proposal.
+     * @dev Called by the smart account during validation. Every operation must charge the account nothing.
+     *      Canonical creation calldata records a one-use commitment; all other calldata must match a pending proposal.
      * @param id The policy ID
      * @param userOp The user operation to validate
      * @return validationData Packed validation data (ERC-4337 format)
@@ -485,12 +487,12 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
     {
         TimelockConfig memory config = _configs[id][account];
         if (config.delay == 0) return SIG_VALIDATION_FAILED_UINT;
-        if (userOp.sender != account) return SIG_VALIDATION_FAILED_UINT;
+        if (userOp.sender != account || _chargesAccount(userOp)) return SIG_VALIDATION_FAILED_UINT;
 
         (bool creation, bytes32 creationId, bytes32 proposalCallDataHash, uint256 proposalNonce) =
             _decodeProposalCreation(userOp.callData);
         if (creation) {
-            if (creationId != id || _chargesAccount(userOp)) return SIG_VALIDATION_FAILED_UINT;
+            if (creationId != id) return SIG_VALIDATION_FAILED_UINT;
             if (_isEip7702InitCode(userOp.initCode)) return SIG_VALIDATION_FAILED_UINT;
             bytes32 userOpKey = keccak256(abi.encode(account, proposalCallDataHash, proposalNonce));
             if (_proposals[userOpKey][id][account].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
@@ -509,8 +511,8 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         return paymasterAndData.length >= 52 && address(bytes20(paymasterAndData[0:20])) != address(0);
     }
 
-    /// @dev Creation must not charge the account: a paymaster pays, or a zero maxFeePerGas makes
-    ///      the operation cost nothing (its submitter pays for the transaction).
+    /// @dev Neither a proposal's creation nor its execution charges the account: a paymaster pays, or a
+    ///      zero maxFeePerGas makes the operation cost nothing (its submitter pays for the transaction).
     function _chargesAccount(PackedUserOperation calldata userOp) internal pure returns (bool) {
         return !_hasPaymaster(userOp.paymasterAndData) && uint128(uint256(userOp.gasFees)) != 0;
     }

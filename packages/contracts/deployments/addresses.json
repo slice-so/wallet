@@ -53,7 +53,7 @@
       "address": "0x000000000000D01eA45F9eFD5c54f037Fa57Ea1a"
     },
     "timelockPolicy": {
-      "address": "0x1B700990b2Cab6E1a7C933074f055A9ac2EF454d"
+      "address": "0x7dD71260813856eafFfF5D7C7E98cFfEB77074B2"
     },
     "slicerRegistryHook": {
       "address": "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7"

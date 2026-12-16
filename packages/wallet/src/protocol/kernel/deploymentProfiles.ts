@@ -38,7 +38,7 @@ const kernelV4Ep09R1Profile = Object.freeze({
     parentExecutor: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6",
     rootValidator: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866",
     scopedCallPolicy: "0x9a6C5d80B4e17A81e178f0acCF5cEE5c3CB8c182",
-    timelockPolicy: "0x1B700990b2Cab6E1a7C933074f055A9ac2EF454d",
+    timelockPolicy: "0x7dD71260813856eafFfF5D7C7E98cFfEB77074B2",
     weightedSigner: "0x477c2f1670Efec2f150f196ee92017c192f97404"
   }),
   contractKeys: kernelV4Ep09R1ContractKeys,

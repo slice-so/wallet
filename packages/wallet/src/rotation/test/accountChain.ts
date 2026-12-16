@@ -651,8 +651,9 @@ const createAccountModel = (account: Address, chainId: number) => {
     })
     if (operation.signature !== signGuardianAccountChange(hash, id))
       revert("AA24 signature error")
-    // The timelock: a proposal's creation charges the account nothing; any
-    // other operation must be a pending proposal's.
+    // The timelock: an operation charges the account nothing, and is a
+    // proposal's creation or a pending proposal's.
+    if (operation.maxFeePerGas !== 0n) revert("AA24 signature error")
     const [call] = decodeKernelCalls(operation.callData)
     let creates = false
     try {
@@ -663,10 +664,7 @@ const createAccountModel = (account: Address, chainId: number) => {
     } catch {
       // An execution.
     }
-    if (creates) {
-      if (operation.maxFeePerGas !== 0n) revert("AA24 signature error")
-      return
-    }
+    if (creates) return
     const proposal = proposals.get(
       proposalKey(account, operation.callData, operation.nonce, id32(id))
     )

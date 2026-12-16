@@ -342,6 +342,20 @@ contract TimelockPolicyTest is Test {
         assertEq(_validate(_execution(PROPOSED_CALL_DATA, PROPOSED_NONCE)), 1);
     }
 
+    /// @dev Refused, it leaves the proposal pending: one a paymaster pays for still runs it.
+    function testExecutionThatChargesTheAccountIsRefused() public {
+        _propose(PROPOSED_CALL_DATA, PROPOSED_NONCE);
+        PackedUserOperation memory execution = _execution(PROPOSED_CALL_DATA, PROPOSED_NONCE);
+        execution.gasFees = bytes32(uint256(1 gwei) << 128 | 2 gwei);
+
+        assertEq(_validate(execution), 1);
+        _assertStatus(PROPOSED_CALL_DATA, PROPOSED_NONCE, TimelockPolicy.ProposalStatus.Pending);
+
+        execution.paymasterAndData = abi.encodePacked(address(0xbeef), uint128(100_000), uint128(50_000));
+        assertNotEq(_validate(execution), 1);
+        _assertStatus(PROPOSED_CALL_DATA, PROPOSED_NONCE, TimelockPolicy.ProposalStatus.Executed);
+    }
+
     function testExecutionOfAnythingUnproposedFails() public {
         _propose(PROPOSED_CALL_DATA, PROPOSED_NONCE);
 
