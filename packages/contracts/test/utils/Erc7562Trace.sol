@@ -44,6 +44,8 @@ library Erc7562Trace {
 
     /// @dev What one module did, and the first rule it broke, if any.
     struct Report {
+        /// @dev The opcodes it ran: none when the trace holds no frame of it.
+        uint256 steps;
         uint256 reads;
         uint256 writes;
         bool touchedUnassociatedStorage;
@@ -62,6 +64,7 @@ library Erc7562Trace {
         bytes32[] memory bases = _associatedBases(steps, account);
         for (uint256 i = 0; i < steps.length; i++) {
             if (steps[i].contractAddr != module) continue;
+            report.steps++;
             uint8 opcode = steps[i].opcode;
             if (opcode == SLOAD || opcode == SSTORE || opcode == TLOAD || opcode == TSTORE) {
                 if (opcode == SSTORE || opcode == TSTORE) report.writes++;

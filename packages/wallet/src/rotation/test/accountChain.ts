@@ -402,7 +402,16 @@ const createAccountModel = (account: Address, chainId: number) => {
         if (info.installed) revert("OccupiedValidationId")
         info.installed = true
         info.nonce += 1
-        installRoot(moduleData)
+        // The account keeps no owners before the root's other installs.
+        if (moduleData !== "0x") revert("InvalidSelector")
+        continue
+      }
+      // The rest of the root's installs, the last of which carries its owners
+      // (`getSliceWalletRootInstalls`).
+      if (
+        isAddressEqual(module, sliceWalletKernelAddresses.weightedValidator)
+      ) {
+        if (moduleData !== "0x") installRoot(moduleData)
         continue
       }
       if (moduleType === kernelModuleType.executor) {

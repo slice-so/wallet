@@ -75,7 +75,7 @@ describe("weighted approvals", () => {
   })
 
   it("leaves the chain out of a replayable operation's approvals and needs it otherwise", () => {
-    const module = "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+    const module = "0x477c2f1670Efec2f150f196ee92017c192f97404"
     const operation = {
       callData: "0x" as const,
       nonce: 1n,

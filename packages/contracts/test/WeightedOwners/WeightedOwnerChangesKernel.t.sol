@@ -21,7 +21,7 @@ contract WeightedOwnerChangesKernelTest is WeightedOwnersFixture {
         _deployKernelV4();
         _owners();
         recorder = new CallRecorder();
-        packages.push(_rootInstall(address(validator), _config(BOB, 1)));
+        _pushRoot(packages, address(validator), _config(BOB, 1));
         account = _accountAddress(packages, 0);
         kernelFactory.deploy(packages, 0);
         vm.deal(account, 1 ether);
@@ -144,7 +144,9 @@ contract WeightedOwnerChangesKernelTest is WeightedOwnersFixture {
         l1.signature = _operations(root, sibling, l1Proposal, _one(BOB, 1, _operationsDigest(root)));
         Vm.DebugStep[] memory steps = _traceValidation(l1);
         Erc7562Trace.Report memory report = Erc7562Trace.inspect(steps, account, address(validator));
-        assertGt(report.reads, 0);
+        // The owners are in the account's own storage, so the validator reads none of its own.
+        assertGt(report.steps, 0);
+        assertEq(report.reads, 0);
         assertFalse(report.touchedUnassociatedStorage);
         assertFalse(report.usedBlockedOpcode);
         _submit(l1);

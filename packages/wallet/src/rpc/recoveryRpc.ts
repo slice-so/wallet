@@ -12,11 +12,11 @@ import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
 import { sliceWalletChainManifests } from "../protocol/chains"
 import { sliceWalletKernelAddresses } from "../protocol/constants"
 import { kernelFactoryAbi } from "../protocol/kernel/abi"
-import { kernelModuleType } from "../protocol/kernel/constants"
+import { readSliceWalletRootInstalls } from "../protocol/rootInstalls"
 
 /** A recovery operation bundle is small; anything larger is not one. */
 const maximumRawTransactionBytes = 64 * 1024
-/** A Slice account's creation: its root and recovery, a few installs. */
+/** A Slice account's creation: its root's four installs and recovery's three. */
 const maximumDeployPackages = 8
 const maximumDeployCallBytes = 8 * 1024
 /** A payer submits one operation per transaction. */
@@ -80,13 +80,10 @@ export const isSliceWalletAccountDeployCall = (data: Hex) => {
   try {
     const call = decodeFunctionData({ abi: kernelFactoryAbi, data })
     if (call.functionName !== "deploy") return false
-    const [packages] = call.args
-    const root = packages[0]
+    const root = readSliceWalletRootInstalls(call.args[0])
     return (
-      root !== undefined &&
-      root.moduleType === kernelModuleType.validator &&
-      root.internalData === "0x" &&
-      rootValidators.has(root.module.toLowerCase()) &&
+      root !== null &&
+      rootValidators.has(root.rootValidator.toLowerCase()) &&
       encodeFunctionData({
         abi: kernelFactoryAbi,
         args: call.args,

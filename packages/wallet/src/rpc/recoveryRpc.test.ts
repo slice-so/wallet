@@ -17,6 +17,7 @@ import {
   kernelValidationInfoAbi
 } from "../protocol/kernel/abi"
 import { getKernelPermissionValidationId } from "../protocol/kernel/permission"
+import { getSliceWalletRootInstalls } from "../protocol/rootInstalls"
 import { parseJsonRpcPayload } from "./readPayload"
 import { isSliceWalletRecoveryRawTransaction } from "./recoveryRpc"
 
@@ -82,14 +83,10 @@ describe("recovery transactions through Slice's RPC", () => {
   })
 
   it("relays a value-free KernelFactory deploy of a Slice account", async () => {
-    const packages = [
-      {
-        internalData: "0x",
-        module: sliceWalletKernelAddresses.weightedValidator,
-        moduleData: "0x1234",
-        moduleType: 1n
-      }
-    ] as const
+    const packages = getSliceWalletRootInstalls({
+      rootData: "0x1234",
+      rootValidator: sliceWalletKernelAddresses.weightedValidator
+    })
     const deploy = encodeFunctionData({
       abi: kernelFactoryAbi,
       args: [packages, 0n],
@@ -110,7 +107,22 @@ describe("recovery transactions through Slice's RPC", () => {
       {
         data: encodeFunctionData({
           abi: kernelFactoryAbi,
-          args: [[{ ...packages[0], module: account }], 0n],
+          args: [
+            getSliceWalletRootInstalls({
+              rootData: "0x1234",
+              rootValidator: account
+            }),
+            0n
+          ],
+          functionName: "deploy"
+        }),
+        to: factory
+      },
+      // A root without the installs that give the account its owners.
+      {
+        data: encodeFunctionData({
+          abi: kernelFactoryAbi,
+          args: [[packages[0]], 0n],
           functionName: "deploy"
         }),
         to: factory

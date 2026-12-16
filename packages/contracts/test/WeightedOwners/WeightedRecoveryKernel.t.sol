@@ -232,11 +232,11 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
             GuardianSignatures.proposalDigest(
                 module, address(0xacc0), bytes32(bytes4(0x5ec0e7ed)), hex"e9ae5c53", nonce, configuration
             ),
-            0xe4e6b8f83699541ed251e6d454d9eeb1c5e7b7772f5b8629e9f1c3a53c835e0e
+            0x9dbb8951a516eb1abd2a8df26d2e66ded8d1f15125f87edaab29fe177af67be4
         );
         assertEq(
             GuardianSignatures.finalDigest(module, keccak256("operation"), configuration, true),
-            0x709e3e1e11a0e68e35bf6d72599b558f42429a39e63728d750a8b7afb5a531af
+            0x0a95cc7446f99757897c9f0123cf35ff6a9d75644f8e75c312f7babb7282148b
         );
     }
 
@@ -244,7 +244,7 @@ contract WeightedRecoveryKernelTest is WeightedOwnersFixture {
     ///      guardians as its recovery.
     function _create(bytes memory guardianConfig) private {
         delete packages;
-        packages.push(_rootInstall(address(validator), _config(BOB, 1)));
+        _pushRoot(packages, address(validator), _config(BOB, 1));
         KernelInstall[3] memory recovery =
             _recoveryPackages(address(calls), address(timelock), address(signer), guardianConfig);
         for (uint256 i; i < recovery.length; i++) {

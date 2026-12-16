@@ -12,13 +12,11 @@ import {
   zeroHash
 } from "viem"
 import { kernelSetRootAbi } from "./protocol/kernel/abi"
-import {
-  kernelModuleType,
-  kernelSingleExecutionMode
-} from "./protocol/kernel/constants"
+import { kernelSingleExecutionMode } from "./protocol/kernel/constants"
 import { resolveSliceWalletDeploymentProfile } from "./protocol/kernel/deploymentProfiles"
 import { sliceWalletLeanSphincsCurrentVerifier } from "./protocol/leanSphincs"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
+import { readSliceWalletRootInstalls } from "./protocol/rootInstalls"
 import {
   encodeSliceWalletSessionSigner,
   generateSliceWalletSessionKey
@@ -176,12 +174,10 @@ describe("replacing a service account", () => {
     )
     expect(replaced).toBe(true)
     expect(data).toBe(uninstall)
-    expect(packages).toHaveLength(1)
-    expect(packages[0]?.module).toBe(addresses.rootValidator)
-    expect(packages[0]?.moduleType).toBe(kernelModuleType.validator)
-    expect(
-      readSliceWalletRootInstallData(packages[0]?.moduleData ?? "0x")
-    ).toEqual({
+    const root = readSliceWalletRootInstalls(packages)
+    expect(root?.initConfig).toEqual([])
+    expect(root?.rootValidator).toBe(addresses.rootValidator)
+    expect(readSliceWalletRootInstallData(root?.rootData ?? "0x")).toEqual({
       owners: [
         getSliceWalletSignerId(
           encodeSliceWalletSessionSigner(sliceWalletRetiredServiceAccountKey)

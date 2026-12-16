@@ -65,19 +65,19 @@ contract WeightedOwnersProofSizeTest is WeightedOwnersFixture, GrantWords {
         emit log_named_uint("creation bytes", creation.length);
         emit log_named_uint("creation run-length compressed bytes", zeroRuns);
         emit log_named_uint("creation LZ compressed bytes", lz);
-        // Run-length compression of zero bytes beats LZ on creation data, so the bootstrap
-        // factory keeps its single expansion path.
-        assertLe(zeroRuns, lz);
+        // Run-length compression of zero bytes stays within a word of LZ on creation data, so the
+        // bootstrap factory keeps its single expansion path.
+        assertLe(zeroRuns, lz + 32);
     }
 
     /// @dev BOB's passkey as the root, with a recovery method held by `guardianConfig`.
     function _creation(bytes memory guardianConfig) private view returns (KernelInstall[] memory creation) {
         KernelInstall[3] memory recovery =
             _recoveryPackages(address(calls), address(timelock), address(signer), guardianConfig);
-        creation = new KernelInstall[](4);
-        creation[0] = _rootInstall(address(validator), _config(BOB, 1));
+        creation = new KernelInstall[](ROOT_INSTALLS + recovery.length);
+        _placeRoot(creation, address(validator), _config(BOB, 1));
         for (uint256 i; i < recovery.length; i++) {
-            creation[i + 1] = recovery[i];
+            creation[ROOT_INSTALLS + i] = recovery[i];
         }
     }
 

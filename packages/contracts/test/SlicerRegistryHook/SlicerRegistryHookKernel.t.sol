@@ -120,8 +120,7 @@ contract SlicerRegistryHookKernelTest is WeightedOwnersFixture {
         MockSliceCore(SLICE_CORE).register(7, address(slicer));
 
         // The release rule names the account, so the permission is installed once the account exists.
-        KernelInstall[] memory root = new KernelInstall[](1);
-        root[0] = _rootInstall(address(validator), _config(BOB, 1));
+        KernelInstall[] memory root = _rootInstalls(address(validator), _config(BOB, 1));
         account = kernelFactory.deploy(root, 0);
         vm.startPrank(account);
         IKernelV4Account(account).installModule(_management(PERMISSION, sessionKey));

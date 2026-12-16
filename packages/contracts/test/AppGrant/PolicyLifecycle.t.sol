@@ -52,6 +52,13 @@ contract PolicyLifecycleTest is Test {
         );
     }
 
+    /// @dev ScopedCallPolicy keeps no such count: it would be one more slot an account's creation
+    ///      pays for, and nothing reads it.
+    function testTheUpstreamPoliciesCountAnAccountsLiveIds() public {
+        _assertCounted(IPolicyLifecycle(address(timestampPolicy)), abi.encode(uint48(100), uint48(200)));
+        _assertCounted(IPolicyLifecycle(address(rateLimitPolicy)), abi.encodePacked(uint48(60), uint48(2), uint48(100)));
+    }
+
     /// @dev All three answer for a live id only: a removed id never serves again, whatever rules
     ///      it still has stored.
     function testARemovedIdIsAnsweredByNone() public {
@@ -70,7 +77,7 @@ contract PolicyLifecycleTest is Test {
 
         vm.startPrank(WALLET);
         vm.expectRevert(bytes(""));
-        callPolicy.checkUserOpPolicy(ID, op);
+        IPolicyLifecycle(address(callPolicy)).checkUserOpPolicy(ID, op);
         vm.expectRevert(bytes(""));
         timestampPolicy.checkUserOpPolicy(ID, op);
         vm.expectRevert(bytes(""));
@@ -131,10 +138,10 @@ contract PolicyLifecycleTest is Test {
         _check(SELECTOR, address(0x9876), 10);
         vm.prank(OTHER_WALLET);
         vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
-        callPolicy.checkUserOpPolicy(ID, _operation(SELECTOR, TARGET, 10));
+        IPolicyLifecycle(address(callPolicy)).checkUserOpPolicy(ID, _operation(SELECTOR, TARGET, 10));
         vm.prank(WALLET);
         vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
-        callPolicy.checkUserOpPolicy(OTHER_ID, _operation(SELECTOR, TARGET, 10));
+        IPolicyLifecycle(address(callPolicy)).checkUserOpPolicy(OTHER_ID, _operation(SELECTOR, TARGET, 10));
     }
 
     function testACallRuleIsListedOncePerTargetAndSelector() public {
@@ -153,16 +160,12 @@ contract PolicyLifecycleTest is Test {
 
         _install(address(policy), WALLET, ID, configuration);
         assertEq(policy.status(ID, WALLET), LIVE);
-        assertEq(policy.usedIds(WALLET), 1);
-        assertTrue(policy.isInitialized(WALLET));
         vm.expectRevert(bytes(""));
         _install(address(policy), WALLET, ID, configuration);
 
         vm.prank(WALLET);
         policy.onUninstall(bytes.concat(ID));
         assertEq(policy.status(ID, WALLET), DEPRECATED);
-        assertEq(policy.usedIds(WALLET), 0);
-        assertFalse(policy.isInitialized(WALLET));
         vm.expectRevert(bytes(""));
         _install(address(policy), WALLET, ID, configuration);
         vm.prank(WALLET);
@@ -173,6 +176,17 @@ contract PolicyLifecycleTest is Test {
         _install(address(policy), OTHER_WALLET, ID, configuration);
         _install(address(policy), WALLET, OTHER_ID, configuration);
         assertEq(policy.status(OTHER_ID, WALLET), LIVE);
+    }
+
+    function _assertCounted(IPolicyLifecycle policy, bytes memory configuration) private {
+        _install(address(policy), WALLET, ID, configuration);
+        assertEq(policy.usedIds(WALLET), 1);
+        assertTrue(policy.isInitialized(WALLET));
+
+        vm.prank(WALLET);
+        policy.onUninstall(bytes.concat(ID));
+        assertEq(policy.usedIds(WALLET), 0);
+        assertFalse(policy.isInitialized(WALLET));
     }
 
     function _install(address policy, address wallet, bytes32 id, bytes memory configuration) private {
@@ -212,6 +226,6 @@ contract PolicyLifecycleTest is Test {
 
     function _check(bytes4 selector, address target, uint256 param) private {
         vm.prank(WALLET);
-        assertEq(callPolicy.checkUserOpPolicy(ID, _operation(selector, target, param)), 0);
+        assertEq(IPolicyLifecycle(address(callPolicy)).checkUserOpPolicy(ID, _operation(selector, target, param)), 0);
     }
 }

@@ -6,11 +6,15 @@
 // bound ABI decoding, reject inactive IDs/unsupported modes, and reserve selector zero
 // for empty calldata; refuse rules too large for the account's associated storage, rules
 // naming the account, delegatecall rules and calls to the account; emit install and
-// removal events. Storage and nonzero-selector call rules stay upstream's.
+// removal events; store a plain rule, which allows no value and checks no parameter, in one
+// slot, and up to two of them in the status's own; keep no count of a wallet's installs (no
+// `isInitialized`, as in upstream's later PolicyBase). Other rules' storage, and
+// nonzero-selector call rules, stay upstream's.
 // The upstream entrypoint is not virtual, so this adaptation cannot inherit it.
 pragma solidity ^0.8.0;
 
-import "../kernel-v3/src/sdk/moduleBase/PolicyBase.sol";
+import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
+import {PolicyBase} from "../kernel-7579-plugins/src/base/PolicyBase.sol";
 import {LibBytes} from "solady/utils/LibBytes.sol";
 import {LibERC7579} from "solady/accounts/LibERC7579.sol";
 import "../kernel-v3/src/utils/ExecLib.sol";
@@ -55,6 +59,19 @@ contract ScopedCallPolicy is PolicyBase {
     /// @dev A rule's words sit at its base slot + 1..n, after the length at + 0. Keeping n within
     ///      127 keeps every word in the account's associated storage, so bundlers admit validation.
     uint256 private constant MAX_PERMISSION_BYTES = 127 * 32;
+    /// @dev In the base slot, alone, for a plain rule: one that allows no value and checks no
+    ///      parameter. No rule is one byte long, so it's never a length.
+    uint256 private constant PLAIN_RULE = 1;
+
+    /// @dev One slot, which every check reads first: a permission's status, its first plain rule, and
+    ///      the next one for the same target.
+    struct Installed {
+        Status status;
+        uint8 plainRules;
+        address target;
+        bytes4 selector;
+        bytes4 nextSelector;
+    }
 
     error InvalidCallType();
     error InvalidCallData();
@@ -64,20 +81,33 @@ contract ScopedCallPolicy is PolicyBase {
     error AccountTargetNotAllowed();
     error DelegateCallNotAllowed();
 
-    mapping(address => uint256) public usedIds;
-    mapping(bytes32 id => mapping(address => Status)) public status;
+    mapping(bytes32 id => mapping(address => Installed)) private _installed;
 
     event ConfigurationInstalled(bytes32 indexed id, address indexed account, Permission[] permissions);
     event ConfigurationRemoved(bytes32 indexed id, address indexed account);
 
-    function isInitialized(address wallet) external view override returns (bool) {
-        return usedIds[wallet] > 0;
+    function status(bytes32 id, address wallet) external view returns (Status) {
+        return _installed[id][wallet].status;
+    }
+
+    function _ruleHash(CallType callType, address target, bytes4 selector) private pure returns (bytes32) {
+        return keccak256(abi.encodePacked(callType, target, selector));
+    }
+
+    /// @dev Whether `installed` itself holds the rule of hash `ruleHash`.
+    function _holds(Installed memory installed, bytes32 ruleHash) private pure returns (bool) {
+        return (installed.plainRules > 0
+                && ruleHash == _ruleHash(CALLTYPE_SINGLE, installed.target, installed.selector))
+            || (installed.plainRules > 1
+                && ruleHash == _ruleHash(CALLTYPE_SINGLE, installed.target, installed.nextSelector));
+    }
+
+    function _permissionSlot(bytes32 _id, bytes32 _permissionHash, address _owner) private pure returns (bytes32) {
+        return keccak256(bytes.concat(bytes32(uint256(uint160(_owner))), keccak256(bytes.concat(_id, _permissionHash))));
     }
 
     function setPermission(bytes32 _id, bytes32 _permissionHash, address _owner, bytes memory _permission) internal {
-        bytes32 slot =
-            keccak256(bytes.concat(bytes32(uint256(uint160(_owner))), keccak256(bytes.concat(_id, _permissionHash))));
-
+        bytes32 slot = _permissionSlot(_id, _permissionHash, _owner);
         uint256 length = _permission.length;
         assembly {
             // The length goes in the base slot, each word in the slots after it.
@@ -93,13 +123,15 @@ contract ScopedCallPolicy is PolicyBase {
         view
         returns (bytes memory encoded)
     {
-        bytes32 slot = keccak256(
-            bytes.concat(bytes32(uint256(uint160(_owner))), keccak256(bytes.concat(_id, _permissionHash)))
-        );
+        if (_holds(_installed[_id][_owner], _permissionHash)) return abi.encode(uint256(0), new ParamRule[](0));
+        bytes32 slot = _permissionSlot(_id, _permissionHash, _owner);
         uint256 length;
         assembly {
-            encoded := mload(0x40)
             length := sload(slot)
+        }
+        if (length == PLAIN_RULE) return abi.encode(uint256(0), new ParamRule[](0));
+        assembly {
+            encoded := mload(0x40)
             mstore(encoded, length)
             for { let cursor := 0x20 } lt(cursor, add(length, 0x20)) { cursor := add(cursor, 0x20) } {
                 mstore(add(encoded, cursor), sload(add(slot, div(cursor, 0x20))))
@@ -114,7 +146,7 @@ contract ScopedCallPolicy is PolicyBase {
         override
         returns (uint256)
     {
-        require(status[id][msg.sender] == Status.Live);
+        require(_installed[id][msg.sender].status == Status.Live);
         bytes calldata opCallData = userOp.callData;
         if (bytes4(opCallData[0:4]) == IAccountExecute.executeUserOp.selector) opCallData = opCallData[4:];
         require(bytes4(opCallData[0:4]) == IERC7579Account.execute.selector);
@@ -168,14 +200,13 @@ contract ScopedCallPolicy is PolicyBase {
             revert InvalidCallData();
         }
         bytes4 _data = data.length == 0 ? bytes4(0x0) : bytes4(data[0:4]);
-        bytes32 permissionHash = keccak256(abi.encodePacked(callType, target, _data));
+        bytes32 permissionHash = _ruleHash(callType, target, _data);
         bytes memory encodedPermission = encodedPermissions(id, permissionHash, wallet);
 
         // Fall back to a rule for the zero address, which matches any target
         // (for example `approve` on any ERC-20 token).
         if (encodedPermission.length == 0) {
-            bytes32 permissionHashWithZeroAddress = keccak256(abi.encodePacked(callType, address(0), _data));
-            encodedPermission = encodedPermissions(id, permissionHashWithZeroAddress, wallet);
+            encodedPermission = encodedPermissions(id, _ruleHash(callType, address(0), _data), wallet);
         }
 
         // No rule matches, so the call is not allowed.
@@ -226,12 +257,14 @@ contract ScopedCallPolicy is PolicyBase {
         override
         returns (uint256)
     {
-        require(status[id][msg.sender] == Status.Live);
+        require(_installed[id][msg.sender].status == Status.Live);
         return 0;
     }
 
     function _policyOninstall(bytes32 id, bytes calldata _data) internal override {
-        require(status[id][msg.sender] == Status.NA);
+        require(_installed[id][msg.sender].status == Status.NA);
+        Installed memory installed;
+        installed.status = Status.Live;
         Permission[] memory permissions = abi.decode(_data, (Permission[]));
         for (uint256 i = 0; i < permissions.length; i++) {
             // A call to the account reaches its own configuration (installModule, setRoot), and a
@@ -243,9 +276,11 @@ contract ScopedCallPolicy is PolicyBase {
             if (permissions[i].selector == bytes4(0) && permissions[i].rules.length != 0) revert InvalidCallData();
             if (permissions[i].target == msg.sender) revert AccountTargetNotAllowed();
             // Each (call type, target, selector) has one rule.
-            bytes32 permissionHash =
-                keccak256(abi.encodePacked(permissions[i].callType, permissions[i].target, permissions[i].selector));
-            require(encodedPermissions(id, permissionHash, msg.sender).length == 0, "duplicate permissionHash");
+            bytes32 permissionHash = _ruleHash(CALLTYPE_SINGLE, permissions[i].target, permissions[i].selector);
+            require(
+                !_holds(installed, permissionHash) && encodedPermissions(id, permissionHash, msg.sender).length == 0,
+                "duplicate permissionHash"
+            );
 
             // Every condition except ONE_OF takes exactly one param.
             for (uint256 j = 0; j < permissions[i].rules.length; j++) {
@@ -254,19 +289,31 @@ contract ScopedCallPolicy is PolicyBase {
                 }
             }
 
-            bytes memory encoded = abi.encode(permissions[i].valueLimit, permissions[i].rules);
-            if (encoded.length > MAX_PERMISSION_BYTES) revert PermissionTooLarge();
-            setPermission(id, permissionHash, msg.sender, encoded);
+            bool plain = permissions[i].valueLimit == 0 && permissions[i].rules.length == 0;
+            if (plain && installed.plainRules == 0) {
+                (installed.target, installed.selector) = (permissions[i].target, permissions[i].selector);
+                installed.plainRules = 1;
+            } else if (plain && installed.plainRules == 1 && permissions[i].target == installed.target) {
+                installed.nextSelector = permissions[i].selector;
+                installed.plainRules = 2;
+            } else if (plain) {
+                bytes32 slot = _permissionSlot(id, permissionHash, msg.sender);
+                assembly {
+                    sstore(slot, PLAIN_RULE)
+                }
+            } else {
+                bytes memory encoded = abi.encode(permissions[i].valueLimit, permissions[i].rules);
+                if (encoded.length > MAX_PERMISSION_BYTES) revert PermissionTooLarge();
+                setPermission(id, permissionHash, msg.sender, encoded);
+            }
         }
-        status[id][msg.sender] = Status.Live;
-        usedIds[msg.sender]++;
+        _installed[id][msg.sender] = installed;
         if (SliceAccount.isProxy(msg.sender)) emit ConfigurationInstalled(id, msg.sender, permissions);
     }
 
     function _policyOnUninstall(bytes32 id, bytes calldata _data) internal override {
-        require(status[id][msg.sender] == Status.Live);
-        status[id][msg.sender] = Status.Deprecated;
-        usedIds[msg.sender]--;
+        require(_installed[id][msg.sender].status == Status.Live);
+        _installed[id][msg.sender].status = Status.Deprecated;
         if (SliceAccount.isProxy(msg.sender)) emit ConfigurationRemoved(id, msg.sender);
     }
 }

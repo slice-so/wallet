@@ -54,10 +54,10 @@ const parameters = {
 }
 
 const vectors = [
-  [0n, "0x414fC7FE391537BA5395A4ED1623d3dbC82E9825"],
-  [1n, "0xC4DbF05f632a9fdDa974713aD60C99B017825B88"],
-  [7n, "0x255864Db49c78515524e67778B4B1Ea1418274e9"],
-  [31n, "0xCc611267B096A51a62BBCf606E5043c30cBB42E5"]
+  [0n, "0x46Be1EacC7320fA2884eF38435336B513C966079"],
+  [1n, "0xa64BA4AF094Bf669E75Bcd03c4FaBcBdB7A0fA19"],
+  [7n, "0xf8294aC1C33382ED5A42F3a133affA735a66895d"],
+  [31n, "0xF5b92cd4e8B17f99e54f003AB7A8a4ED1Ecf4A5d"]
 ] as const
 
 const client = createPublicClient({
@@ -132,7 +132,7 @@ describe("KernelUUPS v4 account prediction", () => {
       abi: kernelFactoryAbi,
       data: args.factoryData ?? "0x"
     })
-    expect(decoded.args[0]).toHaveLength(1)
+    expect(decoded.args[0]).toHaveLength(4)
     await expect(
       resolveSliceWalletRecoveryAccount({
         ...parameters,
@@ -276,7 +276,8 @@ describe("KernelUUPS v4 account prediction", () => {
     })
     expect(decoded.functionName).toBe("deploy")
     expect(decoded.args[1]).toBe(7n)
-    expect(decoded.args[0]).toHaveLength(4)
+    // The root's four installs and recovery's three.
+    expect(decoded.args[0]).toHaveLength(7)
     expect(account.address).toBe(vectors[2][1])
   })
 
@@ -497,7 +498,7 @@ describe("KernelUUPS v4 account prediction", () => {
     // The creation's root install names the owner, weight, threshold and
     // salt, and its recovery's the guardians, weights, threshold and the
     // generation's salt.
-    expect(hexToBytes(standardSignature).length).toBe(2_848)
-    expect(hexToBytes(compactSignature).length).toBe(672)
+    expect(hexToBytes(standardSignature).length).toBe(3_616)
+    expect(hexToBytes(compactSignature).length).toBe(800)
   })
 })

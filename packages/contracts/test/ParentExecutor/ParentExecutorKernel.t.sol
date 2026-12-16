@@ -22,12 +22,11 @@ contract ParentExecutorKernelTest is WeightedOwnersFixture {
         _owners();
         executor = new ParentExecutor();
         recorder = new CallRecorder();
-        KernelInstall[] memory packages = new KernelInstall[](1);
-        packages[0] = _rootInstall(address(validator), _config(ALICE, 0));
+        KernelInstall[] memory packages = _rootInstalls(address(validator), _config(ALICE, 0));
         parent = kernelFactory.deploy(packages, 0);
-        packages = new KernelInstall[](2);
-        packages[0] = _rootInstall(address(validator), _config(BOB, 1));
-        packages[1] = KernelInstall(2, address(executor), abi.encode(parent, uint256(0)), "");
+        packages = new KernelInstall[](ROOT_INSTALLS + 1);
+        _placeRoot(packages, address(validator), _config(BOB, 1));
+        packages[ROOT_INSTALLS] = KernelInstall(2, address(executor), abi.encode(parent, uint256(0)), "");
         child = kernelFactory.deploy(packages, 0);
         assertEq(executor.parent(child), parent);
     }
@@ -184,9 +183,9 @@ contract ParentExecutorKernelTest is WeightedOwnersFixture {
 
     /// @dev One operation of the child's root creates the child and uninstalls the link.
     function testTheCreatingOperationCanUninstallTheLink() public {
-        KernelInstall[] memory packages = new KernelInstall[](2);
-        packages[0] = _rootInstall(address(validator), _config(BOB, 1));
-        packages[1] = KernelInstall(2, address(executor), abi.encode(parent, uint256(0)), "");
+        KernelInstall[] memory packages = new KernelInstall[](ROOT_INSTALLS + 1);
+        _placeRoot(packages, address(validator), _config(BOB, 1));
+        packages[ROOT_INSTALLS] = KernelInstall(2, address(executor), abi.encode(parent, uint256(0)), "");
         address sibling = kernelFactory.getAddress(packages, 1);
         vm.deal(sibling, 1 ether);
         PackedUserOperation memory op = _op(

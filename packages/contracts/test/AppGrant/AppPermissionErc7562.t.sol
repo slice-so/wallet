@@ -68,7 +68,8 @@ contract AppPermissionErc7562Test is AppGrantFixture {
         vm.pauseGasMetering();
 
         _assertGrantModulesFollowTheRules(steps, account);
-        _assertFollowsTheRules(steps, account, address(rootValidator), true);
+        // The root's owners are in the account's own storage: the validator writes none.
+        _assertFollowsTheRules(steps, account, address(rootValidator), false);
     }
 
     function testALaterOperationStaysInAssociatedStorage() public {
@@ -114,9 +115,9 @@ contract AppPermissionErc7562Test is AppGrantFixture {
     function testTheLargestCallRuleIsStoredInAssociatedStorage() public {
         Vm.DebugStep[] memory steps = _traceInstall(fresh, _grant(APP_ID, _largeRule(MAXIMUM_PARAMETER_RULES)));
 
-        Erc7562Trace.Report memory report = _assertFollowsTheRules(steps, fresh, address(callPolicy), true);
-        // The rule's length and its 123 words, the policy's status, the account's count of installs.
-        assertEq(report.writes, 124 + 2);
+        _assertFollowsTheRules(steps, fresh, address(callPolicy), true);
+        // The rule's length and its 123 words, and the policy's status.
+        assertEq(_slots(steps, 0x55), 124 + 1);
     }
 
     /// @dev And as ScopedCallPolicy reads it back for each of the grant's operations.
@@ -126,18 +127,18 @@ contract AppPermissionErc7562Test is AppGrantFixture {
 
         Vm.DebugStep[] memory steps = _validation(_grantOp(fresh, APP_ID, POLICIES, _transfer(50)), fresh);
 
-        Erc7562Trace.Report memory report = _assertFollowsTheRules(steps, fresh, address(callPolicy), false);
+        _assertFollowsTheRules(steps, fresh, address(callPolicy), false);
         // The rule's length and its 123 words, and the id's status, which the policy checks first.
-        assertEq(report.reads, 124 + 1);
+        assertEq(_slots(steps, 0x54), 124 + 1);
     }
 
     /// @dev The largest rule ScopedCallPolicy admits, 127 words, reaches the last associated slot.
     function testACallRuleAtThePolicysBoundStaysInAssociatedStorage() public {
         Vm.DebugStep[] memory steps = _traceInstall(fresh, _grant(APP_ID, _oneOfRule(119)));
 
-        Erc7562Trace.Report memory report = _assertFollowsTheRules(steps, fresh, address(callPolicy), true);
-        // The rule's length and its 127 words, the policy's status, the account's count of installs.
-        assertEq(report.writes, 128 + 2);
+        _assertFollowsTheRules(steps, fresh, address(callPolicy), true);
+        // The rule's length and its 127 words, and the policy's status.
+        assertEq(_slots(steps, 0x55), 128 + 1);
     }
 
     /// @dev One word more would leave the account's associated storage, so the install is refused
@@ -152,6 +153,17 @@ contract AppPermissionErc7562Test is AppGrantFixture {
     }
 
     // ==================== Helpers ====================
+
+    /// @dev How many of the policy's slots `steps` reads (SLOAD, 0x54) or writes (SSTORE, 0x55).
+    function _slots(Vm.DebugStep[] memory steps, uint8 opcode) private view returns (uint256 count) {
+        uint256[] memory seen = new uint256[](256);
+        for (uint256 i = 0; i < steps.length; i++) {
+            if (steps[i].contractAddr != address(callPolicy) || steps[i].opcode != opcode) continue;
+            uint256 at = 0;
+            while (at < count && seen[at] != steps[i].stack[0]) at++;
+            if (at == count) seen[count++] = steps[i].stack[0];
+        }
+    }
 
     /// @dev The token's transfer to RECIPIENT under `parameterRules` one-value rules, each naming
     ///      the recipient: 3 + 6 × `parameterRules` words.

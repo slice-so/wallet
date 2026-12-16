@@ -144,10 +144,10 @@ abstract contract AppGrantFixture is KernelV4Harness {
 
     /// @dev The root passkey, then `grant`: the packages of an account created holding it.
     function _accountPackages(KernelInstall[] memory grant) internal view returns (KernelInstall[] memory packages) {
-        packages = new KernelInstall[](1 + grant.length);
-        packages[0] = _rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY));
+        packages = new KernelInstall[](ROOT_INSTALLS + grant.length);
+        _placeRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
         for (uint256 i = 0; i < grant.length; i++) {
-            packages[1 + i] = grant[i];
+            packages[ROOT_INSTALLS + i] = grant[i];
         }
     }
 

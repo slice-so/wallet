@@ -6,6 +6,7 @@ import {Base64} from "solady/utils/Base64.sol";
 import {IEntryPoint} from "account-abstraction/interfaces/IEntryPoint.sol";
 import {ISenderCreator} from "account-abstraction/interfaces/ISenderCreator.sol";
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
+import {AccountOwners} from "../../src/base/AccountOwners.sol";
 import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
 import {DETERMINISTIC_DEPLOYER, ENTRY_POINT_V09, EntryPointV09} from "./EntryPointV09.sol";
 import {WeightedRootHarness} from "./WeightedRootHarness.sol";
@@ -16,6 +17,7 @@ interface IKernelV4Factory {
 }
 
 interface IKernelV4Account {
+    function initialize(KernelInstall[] calldata packages) external payable;
     function execute(bytes32 mode, bytes calldata executionData) external payable;
     function installModule(KernelInstall[] calldata packages) external payable;
     function validateUserOp(PackedUserOperation calldata userOp, bytes32 userOpHash, uint256 missingAccountFunds)
@@ -61,6 +63,8 @@ abstract contract KernelV4Harness is WeightedRootHarness {
     bytes32 internal constant SINGLE_MODE = bytes32(0);
     bytes32 internal constant BATCH_MODE = bytes32(uint256(1) << 248);
     uint256 internal constant ENABLE_MODE = 0x08;
+    /// @dev How many installs a root takes (`_rootInstalls`).
+    uint256 internal constant ROOT_INSTALLS = 4;
     bytes32 internal constant INSTALL_TYPEHASH =
         keccak256("Install(uint256 moduleType,address module,bytes moduleData,bytes internalData)");
     bytes32 internal constant INSTALL_PACKAGES_TYPEHASH = keccak256(
@@ -99,8 +103,46 @@ abstract contract KernelV4Harness is WeightedRootHarness {
         return kernelFactory.getAddress(packages, index);
     }
 
-    function _rootInstall(address validator, bytes memory data) internal pure returns (KernelInstall memory) {
-        return KernelInstall({moduleType: 1, module: validator, moduleData: data, internalData: ""});
+    /// @dev The four installs that give an account `validator` as its root, with `data`'s owners in its own storage:
+    ///      the root, the function the account runs on that storage and its hook, then the owners, whose install fails
+    ///      with them. Their fallback's selector is Kernel's own `initialize`, which Kernel answers first.
+    function _rootInstalls(address validator, bytes memory data) internal pure returns (KernelInstall[] memory) {
+        KernelInstall[] memory installs = new KernelInstall[](ROOT_INSTALLS);
+        installs[0] = KernelInstall({moduleType: 1, module: validator, moduleData: "", internalData: ""});
+        installs[1] = KernelInstall({
+            moduleType: 3,
+            module: validator,
+            moduleData: "",
+            internalData: abi.encodePacked(AccountOwners.accountOwners.selector, bytes1(0xff))
+        });
+        installs[2] = KernelInstall({
+            moduleType: 11,
+            module: validator,
+            moduleData: "",
+            internalData: abi.encodePacked(bytes1(0x03), AccountOwners.accountOwners.selector)
+        });
+        installs[3] = KernelInstall({
+            moduleType: 3,
+            module: validator,
+            moduleData: data,
+            internalData: abi.encodePacked(IKernelV4Account.initialize.selector, bytes1(0x00))
+        });
+        return installs;
+    }
+
+    /// @dev Fills the first `ROOT_INSTALLS` of `packages` with the root's.
+    function _placeRoot(KernelInstall[] memory packages, address validator, bytes memory data) internal pure {
+        KernelInstall[] memory root = _rootInstalls(validator, data);
+        for (uint256 i = 0; i < root.length; i++) {
+            packages[i] = root[i];
+        }
+    }
+
+    function _pushRoot(KernelInstall[] storage packages, address validator, bytes memory data) internal {
+        KernelInstall[] memory root = _rootInstalls(validator, data);
+        for (uint256 i = 0; i < root.length; i++) {
+            packages.push(root[i]);
+        }
     }
 
     function _policyInstall(bytes4 permissionId, address policy, bytes memory data)
@@ -232,10 +274,10 @@ abstract contract KernelV4Harness is WeightedRootHarness {
         steps = vm.stopAndReturnDebugTraceRecording();
     }
 
-    function _startTrace() private {
+    function _startTrace() internal {
         try vm.startDebugTraceRecording() {}
         catch {
-            vm.skip(true, "ERC-7562 checks need forge's tracer: run forge test with -vvv or more.");
+            vm.skip(true, "This check needs forge's tracer: run forge test with -vvv or more.");
         }
     }
 

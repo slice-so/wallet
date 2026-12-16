@@ -45,6 +45,7 @@ import {
   toWalletPermissionHook,
   toWalletPermissionPolicies
 } from "../../policy"
+import { getSliceWalletRootInstalls } from "../../rootInstalls"
 import { testOwnerKey } from "../../test/testOwnerKey"
 import type {
   SliceCallsBatchClassified,
@@ -734,6 +735,50 @@ describe("classifySliceSmartAccountCall", () => {
     expect(classify({ data: version, root: true, target: sender })).toBe(
       "account"
     )
+  })
+
+  it("refuses to take off or replace what gives the account its owners, which would lock it", () => {
+    const installs = getSliceWalletRootInstalls({
+      rootData: "0x",
+      rootValidator: sliceWalletKernelAddresses.weightedValidator
+    })
+    for (const { internalData, module, moduleType } of installs)
+      for (const data of [
+        encodeFunctionData({
+          abi: kernelValidationManagementAbi,
+          args: [
+            moduleType,
+            module,
+            encodeAbiParameters(
+              [{ type: "bytes" }, { type: "bytes" }],
+              ["0x", internalData]
+            )
+          ],
+          functionName: "uninstallModule"
+        }),
+        encodeFunctionData({
+          abi: kernelValidationManagementAbi,
+          args: [
+            [
+              {
+                internalData,
+                module: otherAccount,
+                moduleData: "0x",
+                moduleType
+              }
+            ]
+          ],
+          functionName: "installModule"
+        })
+      ]) {
+        expect(classify({ data, root: true, target: sender })).toBe("unknown")
+        expect(
+          isAcceptedSliceRotationCall(
+            { data, target: sender, value: 0n },
+            { chainId: base.id, sender }
+          )
+        ).toBe(false)
+      }
   })
 
   it("admits the burn of a recovery request's key at the EntryPoint, and of no other key", () => {

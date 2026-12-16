@@ -6,6 +6,7 @@ import {DeployTimelockPolicyScript} from "../../script/DeployTimelockPolicy.s.so
 import {PackedUserOperation} from "../../src/account-abstraction/interfaces/PackedUserOperation.sol";
 import {IModule} from "../../src/kernel-7579-plugins/src/interfaces/IERC7579Modules.sol";
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
+import {distinctSlots} from "../utils/Slots.sol";
 import {WalletAccountCode} from "../utils/WalletAccountCode.sol";
 
 /// @dev Stands in for EntryPoint v0.9's transient `getCurrentUserOpHash`, which the policy reads
@@ -104,6 +105,53 @@ contract TimelockPolicyTest is Test {
         assertEq(policy.configuredEntryPoint(otherId, ACCOUNT), 0x433709009B8330FDa32311DF1C2AFA402eD8D009);
     }
 
+    /// @dev An account's creation pays for one slot, and for one more with a guardian, or an EntryPoint of its own. The
+    ///      reads answer whatever is stored, and an uninstall leaves nothing but the epoch.
+    function testAnInstallTakesOneSlotAndReadsAsConfigured() public {
+        address canonical = 0x433709009B8330FDa32311DF1C2AFA402eD8D009;
+        bytes32 otherId = bytes32(bytes4(0xaabbccdd));
+        address[4] memory entryPoints = [canonical, canonical, address(entryPoint), address(entryPoint)];
+        address[4] memory guardians = [address(0), GUARDIAN, address(0), GUARDIAN];
+        uint256[4] memory slots = [uint256(1), 2, 2, 3];
+        for (uint256 i; i < entryPoints.length; i++) {
+            vm.record();
+            vm.prank(ACCOUNT);
+            policy.onInstall(abi.encodePacked(otherId, abi.encode(DELAY, EXPIRATION, guardians[i], entryPoints[i])));
+            (, bytes32[] memory writes) = vm.accesses(address(policy));
+            assertEq(distinctSlots(writes), slots[i]);
+            _assertConfiguration(otherId, DELAY, EXPIRATION, guardians[i], true);
+            assertEq(policy.configuredEntryPoint(otherId, ACCOUNT), entryPoints[i]);
+            assertEq(policy.currentEpoch(otherId, ACCOUNT), i + 1);
+
+            vm.prank(ACCOUNT);
+            policy.onUninstall(abi.encodePacked(otherId));
+            _assertConfiguration(otherId, 0, 0, address(0), false);
+            assertEq(policy.configuredEntryPoint(otherId, ACCOUNT), address(0));
+            assertEq(policy.currentEpoch(otherId, ACCOUNT), i + 1);
+        }
+        // The guardian and EntryPoint of the install before are not this one's.
+        vm.prank(ACCOUNT);
+        policy.onInstall(abi.encodePacked(otherId, abi.encode(DELAY, EXPIRATION, address(0))));
+        _assertConfiguration(otherId, DELAY, EXPIRATION, address(0), true);
+        assertEq(policy.configuredEntryPoint(otherId, ACCOUNT), canonical);
+        // Another policy id of the account keeps its own.
+        assertEq(policy.configuredEntryPoint(POLICY_ID, ACCOUNT), address(entryPoint));
+        assertEq(policy.currentEpoch(POLICY_ID, ACCOUNT), 1);
+    }
+
+    /// @dev Every delay and expiration a timestamp can reach is stored whole, and the rest refused.
+    function testFuzzDelaysAreStoredWhole(uint48 delay, uint48 expiration) public {
+        delay = uint48(bound(delay, 1, type(uint48).max));
+        expiration = uint48(bound(expiration, 1, type(uint48).max));
+        bytes32 otherId = bytes32(bytes4(0xaabbccdd));
+        bool fits = uint256(delay) + expiration <= type(uint48).max;
+        if (!fits) vm.expectRevert(TimelockPolicy.ParametersTooLarge.selector);
+        vm.prank(ACCOUNT);
+        policy.onInstall(abi.encodePacked(otherId, abi.encode(delay, expiration, GUARDIAN)));
+        if (fits) _assertConfiguration(otherId, delay, expiration, GUARDIAN, true);
+        assertEq(policy.currentEpoch(otherId, ACCOUNT), fits ? 1 : 0);
+    }
+
     function testInstallRejectsAnInstalledConfiguration() public {
         vm.expectRevert(abi.encodeWithSelector(IModule.AlreadyInitialized.selector, ACCOUNT));
         _install();
@@ -144,6 +192,23 @@ contract TimelockPolicyTest is Test {
         assertEq(uint256(status), uint256(TimelockPolicy.ProposalStatus.Pending));
         assertEq(validAfter, block.timestamp + DELAY);
         assertEq(validUntil, block.timestamp + DELAY + EXPIRATION);
+    }
+
+    /// @dev A proposal is one slot, with the epoch it belongs to.
+    function testAProposalTakesOneSlot() public {
+        PackedUserOperation memory creation = _creation(POLICY_ID, PROPOSED_CALL_DATA, PROPOSED_NONCE);
+        vm.record();
+        this.validateThenCreate(creation, POLICY_ID, _one(PROPOSED_CALL_DATA), _one(PROPOSED_NONCE));
+        (, bytes32[] memory writes) = vm.accesses(address(policy));
+        assertEq(distinctSlots(writes), 1);
+
+        bytes32 proposalHash = policy.computeUserOpKey(ACCOUNT, PROPOSED_CALL_DATA, PROPOSED_NONCE);
+        (TimelockPolicy.ProposalStatus status, uint48 validAfter, uint48 validUntil, uint256 epoch) =
+            policy.proposals(proposalHash, POLICY_ID, ACCOUNT);
+        assertEq(uint256(status), uint256(TimelockPolicy.ProposalStatus.Pending));
+        assertEq(validAfter, block.timestamp + DELAY);
+        assertEq(validUntil, block.timestamp + DELAY + EXPIRATION);
+        assertEq(epoch, 1);
     }
 
     /// @dev The account's calldata is `execute(single, policy.createProposal(...))`, the form
@@ -357,6 +422,18 @@ contract TimelockPolicyTest is Test {
     function _install() internal {
         vm.prank(ACCOUNT);
         policy.onInstall(abi.encodePacked(POLICY_ID, abi.encode(DELAY, EXPIRATION, GUARDIAN, address(entryPoint))));
+    }
+
+    function _assertConfiguration(bytes32 id, uint48 delay, uint48 expiration, address guardian, bool installed)
+        internal
+        view
+    {
+        (uint48 storedDelay, uint48 storedExpiration, address storedGuardian, bool initialized) =
+            policy.timelockConfig(id, ACCOUNT);
+        assertEq(storedDelay, delay);
+        assertEq(storedExpiration, expiration);
+        assertEq(storedGuardian, guardian);
+        assertEq(initialized, installed);
     }
 
     function _userOperation(bytes memory callData, uint256 nonce) internal pure returns (PackedUserOperation memory) {

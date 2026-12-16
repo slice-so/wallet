@@ -22,16 +22,18 @@ import { sliceWalletRelayLimits } from "../relay/limits"
  *
  * - `verificationGasLimit`: the passkey's approval on a change of ten
  *   calls, the most call data one signs. With the precompile
- *   (`isSliceWalletRip7212Available`) 133,506 measured; without it, where
+ *   (`isSliceWalletRip7212Available`) 148,667 measured; without it, where
  *   Solady's verifier contract checks the signature and its cost varies with
- *   the signature, the most over eight signatures, 306,613. Each level of a
+ *   the signature, the most over eight signatures, 322,273. Each level of a
  *   proof of one approval of several operations adds a hash.
- * - `callGasLimit`, by each call's kind: an owner's addition (41,731
- *   measured), its removal (24,160 with three owners: WeightedValidator
- *   walks its list of owners to find the one before, a cold read for each),
+ * - `callGasLimit`, by each call's kind: an owner's addition (93,568
+ *   measured where it joins the only owner, whose record the account stores
+ *   from then on, and 52,367 after that), its removal (34,016 with three
+ *   owners: the list of owners is walked to find the one before, a cold
+ *   read for each),
  *   the target's two markers (52,623), a burn of a nonce key (26,304), a
- *   recovery method's install (551,913 with one guardian, about 29,000 more
- *   for each further one, 986,006 with sixteen) and its uninstall (185,328
+ *   recovery method's install (327,723 with one guardian, about 29,000 more
+ *   for each further one, 762,277 with sixteen) and its uninstall (172,649
  *   with sixteen guardians), and Kernel's execution of the batch. A call of
  *   no kind here takes the most any call does. The total is within the
  *   relay's cap (`sliceWalletRelayLimits.operation.callGasLimit`).
@@ -48,11 +50,11 @@ export const sliceWalletAccountChangeGas = {
      */
     domainSignatureUninstall: 200_000n,
     marker: 35_000n,
-    ownerAddition: 55_000n,
+    ownerAddition: 80_000n,
     ownerRemoval: 35_000n,
-    /** WeightedValidator's list walk of a removal, for each owner the root holds. */
+    /** A removal's walk of the list of owners, for each owner the root holds. */
     ownerRemovalPerOwner: 3_000n,
-    recoveryInstall: 700_000n,
+    recoveryInstall: 410_000n,
     /** A recovery method's install, for each guardian after the first. */
     recoveryInstallPerGuardian: 30_000n,
     recoveryUninstall: 90_000n
@@ -73,8 +75,8 @@ export const sliceWalletAccountChangeGas = {
      */
     leanSphincs: 110_000n + sliceWalletLeanSphincsProfile.verificationGas,
     perProofLevel: 2_000n,
-    precompile: 170_000n,
-    solidity: 385_000n
+    precompile: 185_000n,
+    solidity: 400_000n
   }
 } as const
 
@@ -279,7 +281,7 @@ export const getSliceWalletAccountChangeGas = ({
     creation
   // The budgets' sum passes the relay's cap, which a creation by a composite
   // owner with the most guardians fits where the chain has the P-256
-  // precompile, as every supported chain does (about 1.45M,
+  // precompile, as every supported chain does (about 1.24M,
   // `CompositeKeyGas.t.sol`).
   const verificationCap = sliceWalletRelayLimits.operation.verificationGasLimit
   return {

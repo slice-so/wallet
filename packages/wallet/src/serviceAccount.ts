@@ -47,6 +47,7 @@ import {
   sliceWalletLeanSphincsVerifiers
 } from "./protocol/leanSphincs"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
+import { getSliceWalletRootInstalls } from "./protocol/rootInstalls"
 import { encodeSliceWalletSessionSigner } from "./protocol/sessionKey"
 import type { SliceKernelInstall } from "./protocol/types/kernel"
 import type { SliceWalletLeanSphincsOptions } from "./protocol/types/leanSphincs"
@@ -396,23 +397,19 @@ export const getSliceWalletServiceAccountReplacementCalls = ({
   const { addresses } = resolveSliceWalletDeploymentProfile()
   const packages: readonly SliceKernelInstall[] =
     next === "retired"
-      ? [
-          {
-            internalData: "0x",
-            module: addresses.rootValidator,
-            moduleData: encodeSliceWalletRootInstallData({
-              owners: [
-                {
-                  signer: encodeSliceWalletSessionSigner(
-                    sliceWalletRetiredServiceAccountKey
-                  )
-                }
-              ],
-              salt: zeroHash
-            }),
-            moduleType: kernelModuleType.validator
-          }
-        ]
+      ? getSliceWalletRootInstalls({
+          rootData: encodeSliceWalletRootInstallData({
+            owners: [
+              {
+                signer: encodeSliceWalletSessionSigner(
+                  sliceWalletRetiredServiceAccountKey
+                )
+              }
+            ],
+            salt: zeroHash
+          }),
+          rootValidator: addresses.rootValidator
+        })
       : next.installs
   const setRoot = encodeFunctionData({
     abi: kernelSetRootAbi,

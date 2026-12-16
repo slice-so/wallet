@@ -97,6 +97,9 @@ const recoveryCallPolicyParameter = {
  * the root, uninstalling and installing WeightedValidator. The
  * timelock checks the proposal's id against its own and refuses a
  * `createProposal` outside the operation it validated.
+ *
+ * The root's two rules come first: the policy keeps its first plain rule, and
+ * the next one for the same target, in the slot of its status.
  */
 export const createRecoveryCallPolicy = ({
   chainId = 8453,
@@ -115,15 +118,6 @@ export const createRecoveryCallPolicy = ({
           {
             callType: "0x00",
             rules: [],
-            selector: toFunctionSelector(
-              "createProposal(bytes32,bytes,uint256)"
-            ),
-            target: deployment.profile.addresses.timelockPolicy,
-            valueLimit: 0n
-          },
-          {
-            callType: "0x00",
-            rules: [],
             selector: toFunctionSelector(kernelValidatorLifecycleAbi[1]),
             target: deployment.rootValidator,
             valueLimit: 0n
@@ -133,6 +127,15 @@ export const createRecoveryCallPolicy = ({
             rules: [],
             selector: toFunctionSelector(kernelValidatorLifecycleAbi[0]),
             target: deployment.rootValidator,
+            valueLimit: 0n
+          },
+          {
+            callType: "0x00",
+            rules: [],
+            selector: toFunctionSelector(
+              "createProposal(bytes32,bytes,uint256)"
+            ),
+            target: deployment.profile.addresses.timelockPolicy,
             valueLimit: 0n
           }
         ]

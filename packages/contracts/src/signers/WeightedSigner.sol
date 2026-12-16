@@ -7,7 +7,8 @@
 // Slice module name/domain; soft-fail unknown stateless message signers, matching
 // the shared message verifier; uninstalling an empty configuration is a no-op; ids must have
 // Kernel's permission-id shape; the permission id in SignerAdded/SignerRemoved, and
-// ConfigurationInstalled/ConfigurationRemoved events. Storage layout and weights stay upstream's.
+// ConfigurationInstalled/ConfigurationRemoved events; an only signer's record is derived from the
+// configuration it equals, not stored. The reads answer as upstream's do; weights stay upstream's.
 // Upstream's guardian names renamed for the permission's signers: `signers`, `SignerStorage`, events, errors.
 // https://github.com/zerodevapp/kernel-7579-plugins/blob/a868ce8b83ec7022bed7e959453a17a12b2d4c4d/src/signers/WeightedECDSASigner.sol
 pragma solidity ^0.8.0;
@@ -36,6 +37,8 @@ struct WeightedSignerStorage {
     uint24 totalWeight;
     uint24 threshold;
     address firstSigner;
+    /// @dev Whether `firstSigner` is the only one. Its record is then what this one says, and isn't stored.
+    bool single;
 }
 
 struct SignerStorage {
@@ -88,8 +91,8 @@ contract WeightedSigner is
         revert SignersNotSorted();
     }
 
-    mapping(bytes32 id => mapping(address kernel => WeightedSignerStorage)) public weightedStorage;
-    mapping(address signer => mapping(bytes32 id => mapping(address kernel => SignerStorage))) public signers;
+    mapping(bytes32 id => mapping(address kernel => WeightedSignerStorage)) private _configurations;
+    mapping(address signer => mapping(bytes32 id => mapping(address kernel => SignerStorage))) private _signerRecords;
     /// @notice The installed configuration's hash: the keccak of its install data. Zero when none is.
     mapping(bytes32 id => mapping(address kernel => bytes32)) public configurationHash;
 
@@ -129,44 +132,40 @@ contract WeightedSigner is
         require(_signers.length > 0, EmptySigners());
         require(_threshold > 0, ZeroThreshold());
 
-        weightedStorage[id][msg.sender].firstSigner = msg.sender;
+        WeightedSignerStorage memory config = WeightedSignerStorage({
+            totalWeight: 0, threshold: _threshold, firstSigner: msg.sender, single: _signers.length == 1
+        });
         bool logged = SliceAccount.isProxy(msg.sender);
         for (uint256 i = 0; i < _signers.length; i++) {
             require(_signers[i] != msg.sender, SignerCannotBeSelf());
             require(_signers[i] != address(0), ZeroAddressSigner());
             require(_weights[i] != 0, ZeroWeight());
-            require(signers[_signers[i]][id][msg.sender].weight == 0, SignerAlreadyEnabled());
-            signers[_signers[i]][id][msg.sender] =
-                SignerStorage({weight: _weights[i], nextSigner: weightedStorage[id][msg.sender].firstSigner});
-            weightedStorage[id][msg.sender].firstSigner = _signers[i];
-            weightedStorage[id][msg.sender].totalWeight += _weights[i];
+            if (!config.single) {
+                SignerStorage storage record = _signerRecords[_signers[i]][id][msg.sender];
+                require(record.weight == 0, SignerAlreadyEnabled());
+                (record.weight, record.nextSigner) = (_weights[i], config.firstSigner);
+            }
+            config.firstSigner = _signers[i];
+            config.totalWeight += _weights[i];
             if (logged) emit SignerAdded(id, _signers[i], msg.sender, _weights[i]);
         }
-        require(_threshold <= weightedStorage[id][msg.sender].totalWeight, ThresholdExceedsTotalWeight());
-        weightedStorage[id][msg.sender].threshold = _threshold;
-        if (logged) {
-            emit ConfigurationInstalled(
-                id,
-                msg.sender,
-                configurationHash[id][msg.sender],
-                _threshold,
-                weightedStorage[id][msg.sender].totalWeight
-            );
-        }
+        require(_threshold <= config.totalWeight, ThresholdExceedsTotalWeight());
+        _configurations[id][msg.sender] = config;
+        if (logged) emit ConfigurationInstalled(id, msg.sender, configuration, _threshold, config.totalWeight);
     }
 
     /// @dev An empty configuration uninstalls as a no-op, like the root's.
     function _signerOnUninstall(bytes32 id, bytes calldata) internal override {
         if (!_isInitialized(id, msg.sender)) return;
         bool logged = SliceAccount.isProxy(msg.sender);
-        address currentSigner = weightedStorage[id][msg.sender].firstSigner;
+        address currentSigner = _configurations[id][msg.sender].firstSigner;
         while (currentSigner != msg.sender) {
-            address nextSigner = signers[currentSigner][id][msg.sender].nextSigner;
+            (, address nextSigner) = signers(currentSigner, id, msg.sender);
             if (logged) emit SignerRemoved(id, currentSigner, msg.sender);
-            delete signers[currentSigner][id][msg.sender];
+            delete _signerRecords[currentSigner][id][msg.sender];
             currentSigner = nextSigner;
         }
-        delete weightedStorage[id][msg.sender];
+        delete _configurations[id][msg.sender];
         if (logged) emit ConfigurationRemoved(id, msg.sender, configurationHash[id][msg.sender]);
         delete configurationHash[id][msg.sender];
     }
@@ -177,12 +176,32 @@ contract WeightedSigner is
     }
 
     function _isInitialized(bytes32 id, address smartAccount) internal view returns (bool) {
-        return weightedStorage[id][smartAccount].totalWeight != 0;
+        return _configurations[id][smartAccount].totalWeight != 0;
+    }
+
+    function weightedStorage(bytes32 id, address kernel)
+        external
+        view
+        returns (uint24 totalWeight, uint24 threshold, address firstSigner)
+    {
+        WeightedSignerStorage storage config = _configurations[id][kernel];
+        return (config.totalWeight, config.threshold, config.firstSigner);
+    }
+
+    function signers(address signer, bytes32 id, address kernel)
+        public
+        view
+        returns (uint24 weight, address nextSigner)
+    {
+        WeightedSignerStorage storage config = _configurations[id][kernel];
+        if (config.single) return signer == config.firstSigner ? (config.totalWeight, kernel) : (0, address(0));
+        SignerStorage storage record = _signerRecords[signer][id][kernel];
+        return (record.weight, record.nextSigner);
     }
 
     /// @notice Weight lookup for the base aggregation logic (cfg == permission id).
-    function _weightOf(bytes32 cfg, address account, address signer) internal view override returns (uint256) {
-        return signers[signer][cfg][account].weight;
+    function _weightOf(bytes32 cfg, address account, address signer) internal view override returns (uint256 weight) {
+        (weight,) = signers(signer, cfg, account);
     }
 
     function checkUserOpSignature(bytes32 id, PackedUserOperation calldata userOp, bytes32 userOpHash)
@@ -200,7 +219,7 @@ contract WeightedSigner is
         );
         bytes32 proposalHash = _hashForMode(proposalStructHash, replayable);
         bytes32 finalHash = _hashForMode(keccak256(abi.encode(USER_OP_TYPEHASH, userOpHash, configuration)), replayable);
-        uint256 threshold = weightedStorage[id][msg.sender].threshold;
+        uint256 threshold = _configurations[id][msg.sender].threshold;
         return _verifyUserOp(id, msg.sender, proposalHash, finalHash, userOp.signature, threshold)
             ? SIG_VALIDATION_SUCCESS_UINT
             : SIG_VALIDATION_FAILED_UINT;
@@ -222,7 +241,7 @@ contract WeightedSigner is
         override
         returns (bytes4)
     {
-        uint256 threshold = weightedStorage[id][msg.sender].threshold;
+        uint256 threshold = _configurations[id][msg.sender].threshold;
         bytes32 bound = _hashTypedDataSansChainId(
             keccak256(abi.encode(MESSAGE_TYPEHASH, id, hash, configurationHash[id][msg.sender]))
         );

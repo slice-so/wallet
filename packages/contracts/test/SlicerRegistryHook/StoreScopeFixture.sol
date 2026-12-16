@@ -31,8 +31,7 @@ abstract contract StoreScopeFixture is WeightedOwnersFixture {
         vm.warp(1_800_000_000);
         _deployKernelV4();
         _owners();
-        KernelInstall[] memory root = new KernelInstall[](1);
-        root[0] = _rootInstall(address(validator), _config(BOB, 1));
+        KernelInstall[] memory root = _rootInstalls(address(validator), _config(BOB, 1));
         account = kernelFactory.deploy(root, 0);
         calls = new ScopedCallPolicy();
         timestamp = new TimestampPolicy();

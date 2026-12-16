@@ -156,9 +156,9 @@ describe("Slice Wallet chain manifest", () => {
     // Slice's modules: call rules, recovery's timelock and guardians'
     // signer.
     const sliceModules = {
-      scopedCallPolicy: "0xddDcbF4e7F844a60fB29441d073dc7fD39DF8b58",
-      timelockPolicy: "0xe0a3Da23878746eD230A9189674690baA75aBfd7",
-      weightedSigner: "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+      scopedCallPolicy: "0x9a6C5d80B4e17A81e178f0acCF5cEE5c3CB8c182",
+      timelockPolicy: "0x1B700990b2Cab6E1a7C933074f055A9ac2EF454d",
+      weightedSigner: "0x477c2f1670Efec2f150f196ee92017c192f97404"
     } as const
     // The wallets use ZeroDev's own deployments of its modules, recorded on
     // every chain.
@@ -174,10 +174,13 @@ describe("Slice Wallet chain manifest", () => {
       erc6492BootstrapFactory: "0x44c4910510C26E84670478d3538eCc1a810C3B7b",
       sliceStaker: "0x6A050D4D492735F8CDec62fdB118FDbeA59daAff"
     } as const
-    // What the next deployment adds: the new guardians' signer and the
-    // bootstrap factory of the Kernel release Slice pins.
+    // What the next deployment adds: the new call rules, timelock and
+    // guardians' signer, and the bootstrap factory of the Kernel release
+    // Slice pins.
     const awaitingDeployment = {
       erc6492BootstrapFactory: true,
+      scopedCallPolicy: true,
+      timelockPolicy: true,
       weightedSigner: true
     } as const
     for (const chainId of productionChainIds) {
@@ -194,7 +197,7 @@ describe("Slice Wallet chain manifest", () => {
         management: onBase && deployed
       })
       expect(contracts.weightedValidator.address).toBe(
-        "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
+        "0x7d3f6042577902ce655815291168939eF6d239CD"
       )
       for (const [name, address] of Object.entries({
         ...sliceModules,
@@ -347,15 +350,13 @@ describe("Slice Wallet chain manifest", () => {
       "domainSignaturePolicy",
       "gasPolicy",
       "parentExecutor",
-      "scopedCallPolicy",
-      "spendingLimitHook",
-      "timelockPolicy"
+      "spendingLimitHook"
     ]
     const deploymentBlocks = {
-      1: [26445927, 26493775, 26445930, 26445932, 26491738, 26445924],
-      10: [159727197, 160014982, 159727199, 159727200, 160002712, 159727194],
-      8453: [59314201, 62191954, 59314221, 59314228, 62069241, 59314172],
-      42161: [525487146, 527494509, 525487149, 525487151, 527401081, 525487131]
+      1: [26445927, 26493775, 26445930, 26491738],
+      10: [159727197, 160014982, 159727199, 160002712],
+      8453: [59314201, 62191954, 59314221, 62069241],
+      42161: [525487146, 527494509, 525487149, 527401081]
     } as const
     for (const [chainId, blocks] of Object.entries(deploymentBlocks)) {
       const { contracts } = getSliceWalletChainPolicy(Number(chainId))
@@ -366,9 +367,9 @@ describe("Slice Wallet chain manifest", () => {
         loggingModules.map((name) => {
           const index = recordedModules.indexOf(name)
           if (index >= 0) return blocks[index]
-          // The grant policy, the guardians' signer and the root validator, at
-          // their current addresses: a chain records the block it deploys each
-          // at with its runtime.
+          // The grant policy, the call rules, the timelock, the guardians'
+          // signer and the root validator, at their current addresses: a chain
+          // records the block it deploys each at with its runtime.
           return contracts[name].runtimeCodeHash === null
             ? null
             : expect.any(Number)
@@ -387,11 +388,11 @@ describe("Slice Wallet chain manifest", () => {
       expect(contracts[name].deploymentBlock).toBe(0)
     // Its copies run the production runtime, except where the runtime holds
     // the chain it was created on (EIP-712 domains).
-    expect(contracts.timelockPolicy).toEqual({
-      address: "0xe0a3Da23878746eD230A9189674690baA75aBfd7",
+    expect(contracts.parentExecutor).toEqual({
+      address: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6",
       deploymentBlock: 0,
       runtimeCodeHash:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+        "0xb5c3ff8e141f91b7005496b9e3822636bd6c70bc31aedc5fd5afd8c538ed7fab",
       superseded: []
     })
     expect(contracts.weightedValidator.runtimeCodeHash).toBeNull()

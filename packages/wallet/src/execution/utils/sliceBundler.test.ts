@@ -41,6 +41,7 @@ import {
   kernelPermissionExecuteSelector,
   kernelValidationManagementAbi
 } from "../../protocol/kernel"
+import { getSliceWalletRootInstalls } from "../../protocol/rootInstalls"
 import {
   getSliceBundlerRpcUrl,
   handleSliceBundlerRequest
@@ -92,14 +93,10 @@ const kernelSenderAccountSnapshot: SliceSenderAccountSnapshot = {
 const canonicalKernelFactoryData = encodeFunctionData({
   abi: kernelFactoryAbi,
   args: [
-    [
-      {
-        internalData: "0x",
-        module: sliceKernelRootValidatorAddress,
-        moduleData: "0x1234",
-        moduleType: 1n
-      }
-    ],
+    getSliceWalletRootInstalls({
+      rootData: "0x1234",
+      rootValidator: sliceKernelRootValidatorAddress
+    }),
     0n
   ],
   functionName: "deploy"
@@ -887,10 +884,27 @@ describe("slice bundler", () => {
           encodeFunctionData({
             abi: kernelFactoryAbi,
             args: [
+              getSliceWalletRootInstalls({
+                rootData: "0x1234",
+                rootValidator: arbitraryTargetAddress
+              }),
+              0n
+            ],
+            functionName: "deploy"
+          })
+        )
+      ),
+      // The root alone, without the installs that give the account its owners.
+      createBundlerUserOperation(
+        "0x12345678",
+        throughStaker(
+          encodeFunctionData({
+            abi: kernelFactoryAbi,
+            args: [
               [
                 {
                   internalData: "0x",
-                  module: arbitraryTargetAddress,
+                  module: sliceKernelRootValidatorAddress,
                   moduleData: "0x1234",
                   moduleType: 1n
                 }

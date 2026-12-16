@@ -126,6 +126,22 @@ const addPhone = target({
   owners: [credentialOf(first), credentialOf(phone)]
 })
 
+/** A recovery method of sixteen guardians: the most call gas a change takes. */
+const sixteenGuardians: SliceWalletRecoveryGuardians = {
+  guardians: Array.from({ length: 16 }, (_, index) => ({
+    address: pad(toHex(index + 1), { size: 20 }),
+    weight: 1
+  })),
+  threshold: 1
+}
+const widestRecovery = {
+  permissionId: createRecoveryPermission({
+    chainId: 8453,
+    recoveryGuardians: sixteenGuardians
+  }).id,
+  recoveryGuardians: sixteenGuardians
+}
+
 describe("an account change's operations", () => {
   test("are each chain's own, at its own nonce and fees, and one copy for every chain", async () => {
     const base = on(8453)
@@ -207,39 +223,23 @@ describe("an account change's operations", () => {
       sequence: 0n
     })
     // Its gas from its own calls, the same on every chain: the move on the
-    // rotation key (35,000), phone's addition (55,000), the markers
+    // rotation key (35,000), phone's addition (80,000), the markers
     // (2 × 35,000) and Kernel's batch (40,000); its approval checked
-    // without the precompile (385,000), and its leanSPHINCS key's (220,000),
+    // without the precompile (400,000), and its leanSPHINCS key's (220,000),
     // with a proof two levels deep.
     expect({
       callGasLimit: prepared.copy.callGasLimit,
       preVerificationGas: prepared.copy.preVerificationGas,
       verificationGasLimit: prepared.copy.verificationGasLimit
     }).toEqual({
-      callGasLimit: 200_000n,
+      callGasLimit: 225_000n,
       preVerificationGas: 0n,
-      verificationGasLimit: 609_000n
+      verificationGasLimit: 624_000n
     })
   })
 
   test("sign the copy at the gas its calls take, within what the relayer's transaction executes", async () => {
-    // Sixteen guardians: the most call gas a change takes.
-    const sixteen: SliceWalletRecoveryGuardians = {
-      guardians: Array.from({ length: 16 }, (_, index) => ({
-        address: pad(toHex(index + 1), { size: 20 }),
-        weight: 1
-      })),
-      threshold: 1
-    }
-    const wide = target({
-      recovery: {
-        permissionId: createRecoveryPermission({
-          chainId: 8453,
-          recoveryGuardians: sixteen
-        }).id,
-        recoveryGuardians: sixteen
-      }
-    })
+    const wide = target({ recovery: widestRecovery })
     const prepared = prepareSliceWalletAccountChange({
       chains: [await stateOf(on(8453), wide, 8453)],
       creation: fullCreation,
@@ -262,16 +262,20 @@ describe("an account change's operations", () => {
         proofLevels: 1
       })
     )
-    // Past the call gas a stop is signed with, at a change's most, and its
-    // transaction within the relayer's.
+    // Past the call gas a stop is signed with, within a change's most, and
+    // its transaction within the relayer's: Kernel's batch (40,000), the
+    // key's move (35,000), the old method's three uninstalls (3 × 90,000),
+    // the new one's install (410,000 and 15 × 30,000) and the markers
+    // (2 × 35,000).
     expect(copy.callGasLimit).toBeGreaterThan(
       sliceWalletRelayLimits.signedGas.callGasLimit
     )
-    expect(copy.callGasLimit).toBe(
+    expect(copy.callGasLimit).toBe(1_275_000n)
+    expect(copy.callGasLimit).toBeLessThan(
       sliceWalletRelayLimits.operation.callGasLimit
     )
     // Without the precompile, with the leanSPHINCS key's, one level deep.
-    expect(copy.verificationGasLimit).toBe(607_000n)
+    expect(copy.verificationGasLimit).toBe(622_000n)
     expect(getSliceWalletRelayOperationBatchGas(copy)).toBeLessThanOrEqual(
       sliceWalletRelayLimits.transactionGas
     )
@@ -321,13 +325,13 @@ describe("an account change's operations", () => {
       ...markerNames
     ])
     // Kernel's batch (40,000), the key's move (35,000), phone's addition
-    // (55,000), nine removals of nine owners (9 × 62,000) and the markers
+    // (80,000), nine removals of nine owners (9 × 62,000) and the markers
     // (2 × 35,000); its approval without the precompile, with its
     // leanSPHINCS key's, one level deep.
     expect({
       callGasLimit: prepared.copy.callGasLimit,
       verificationGasLimit: prepared.copy.verificationGasLimit
-    }).toEqual({ callGasLimit: 758_000n, verificationGasLimit: 607_000n })
+    }).toEqual({ callGasLimit: 783_000n, verificationGasLimit: 622_000n })
     expect(
       getSliceWalletRelayOperationBatchGas(prepared.copy)
     ).toBeLessThanOrEqual(sliceWalletRelayLimits.transactionGas)
@@ -459,9 +463,10 @@ describe("an account change's operations", () => {
   })
 
   test("leave out, before the prompt, an operation the relayer's transaction can't execute and one priced past its chain's envelope", async () => {
-    // A recovery swap that deploys the account: its creation and the swap
-    // take more gas than the relayer's transaction executes.
-    const swapped = target({ recovery: nextRecovery })
+    // A recovery swap for the most guardians that deploys the account: its
+    // creation and the swap take more gas than the relayer's transaction
+    // executes.
+    const swapped = target({ recovery: widestRecovery })
     const deploying = prepareSliceWalletAccountChange({
       chains: [
         await stateOf(on(8453), swapped, 8453),

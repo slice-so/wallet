@@ -5,6 +5,7 @@ import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOper
 import {KernelInstall} from "../../src/factories/Erc6492BootstrapFactory.sol";
 import {WebAuthnSigner} from "../../src/kernel-7579-plugins/src/signers/WebAuthnSigner.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
+import {OwnersAccount} from "../utils/AccountRoute.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
 import {LibClone} from "solady/utils/LibClone.sol";
 
@@ -28,7 +29,7 @@ contract WebAuthnModulesKernelTest is KernelV4Harness {
         rootValidator = new WeightedValidator();
         webAuthnSigner = new WebAuthnSigner();
 
-        packages.push(_rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY)));
+        _pushRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
         account = _accountAddress(packages, 0);
     }
 
@@ -80,9 +81,11 @@ contract WebAuthnModulesKernelTest is KernelV4Harness {
     ///      verifier. The lengths and hashes are those of the SDK's stubs: they differ only by the
     ///      origin in the client data.
     function testTheSdkRootStubApprovalFailsWithoutReverting() public {
+        address holder = address(new OwnersAccount(address(rootValidator)));
+        vm.prank(holder);
         rootValidator.onInstall(_passkeyRootData(ROOT_KEY));
         bytes32 userOpHash = keccak256("operation");
-        PackedUserOperation memory op = _op(address(this), 0, "", "");
+        PackedUserOperation memory op = _op(holder, 0, "", "");
         bytes32[2] memory rpIdHashes = [
             bytes32(0x13085a59125258551c2c6c1a9a2dfe55b47f15da2771433e9280f0083916e2a4),
             bytes32(0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763)
@@ -106,6 +109,7 @@ contract WebAuthnModulesKernelTest is KernelV4Harness {
                 _compositeEntry(1, new bytes(LEAN_SPHINCS_SIGNATURE_LENGTH))
             );
             op.signature = _keyApproval(noVerifier, _ones(deviceKey.length), _ones(device.length));
+            vm.prank(holder);
             assertEq(rootValidator.validateUserOp(op, userOpHash), 1);
             assertEq(op.signature.length, _keyApproval(COMPOSITE_KEY_VERIFIER, deviceKey, device).length);
             assertEq(op.signature.length, sdkLengths[i]);

@@ -78,8 +78,7 @@ contract AccountTargetMarkerTest is KernelV4Harness {
         rootValidator = new WeightedValidator();
         policy = new DenySignaturePolicy();
         webAuthnSigner = new WebAuthnSigner();
-        KernelInstall[] memory packages = new KernelInstall[](1);
-        packages[0] = _rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY));
+        KernelInstall[] memory packages = _rootInstalls(address(rootValidator), _passkeyRootData(ROOT_KEY));
         account = kernelFactory.deploy(packages, 0);
         _addPasskeyOwner(address(rootValidator), account, SECOND_KEY);
     }
@@ -303,29 +302,29 @@ contract AccountTargetMarkerTest is KernelV4Harness {
         // Version 7: two owners, a recovery of two guardians and three removals, each list in its
         // canonical order (owners by owner id, guardians and removals ascending).
         owners = new Passkey[](2);
-        (owners[0], owners[1]) = (root, second);
+        (owners[0], owners[1]) = (second, root);
         address[] memory guardians = new address[](2);
         (guardians[0], guardians[1]) =
         (0x4444444444444444444444444444444444444444, 0x5555555555555555555555555555555555555555);
         uint24[] memory weights = new uint24[](2);
         (weights[0], weights[1]) = (2, 1);
         bytes4 recoveryId = _recoveryPermissionId(guardians, weights, 2);
-        assertEq(recoveryId, bytes4(0xc177f99e));
+        assertEq(recoveryId, bytes4(0x863b0dec));
         Removed[] memory removed = new Removed[](3);
         removed[0] = Removed(bytes32(uint256(type(uint256).max) / 255 * 0x0f), _key(0x0f, 0x0f, 0x0f), 5);
         removed[1] = Removed(bytes32(uint256(type(uint256).max) / 255 * 0x11), _key(0x11, 0x11, 0x11), 3);
         removed[2] = Removed(bytes32(uint256(type(uint256).max) / 255 * 0x12), _key(0x12, 0x12, 0x12), 6);
         bytes32 full =
             _targetHash(account, 7, owners, keccak256(abi.encode(recoveryId, guardians, weights, uint24(2))), removed);
-        assertEq(full, 0xdec83a1904d7385d7a773cb94a3992174b84a74cbd857613e48e8da37cac2809);
-        assertEq(_targetKey(full), 0x03dec83a1904d7385d7a773cb94a3992174b84a74cbd8576);
+        assertEq(full, 0xef071925268b814840188884259d408a932e5a6c7b74b6158bec4ed75246cd95);
+        assertEq(_targetKey(full), 0x03ef071925268b814840188884259d408a932e5a6c7b74b6);
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (VERSION_KEY, 7)),
             hex"7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007"
         );
         assertEq(
             abi.encodeCall(IKernelV4Target.setNonce, (_targetKey(full), 1)),
-            hex"7adc576e000000000000000003dec83a1904d7385d7a773cb94a3992174b84a74cbd85760000000000000000000000000000000000000000000000000000000000000001"
+            hex"7adc576e000000000000000003ef071925268b814840188884259d408a932e5a6c7b74b60000000000000000000000000000000000000000000000000000000000000001"
         );
     }
 
@@ -345,9 +344,9 @@ contract AccountTargetMarkerTest is KernelV4Harness {
         address timelockPolicy = vm.parseJsonAddress(manifest, ".contracts.timelockPolicy.address");
         address weightedValidator = vm.parseJsonAddress(manifest, ".contracts.weightedValidator.address");
         Permission[] memory calls = new Permission[](3);
-        calls[0] = _allow(timelockPolicy, TimelockPolicy.createProposal.selector);
-        calls[1] = _allow(weightedValidator, WeightedValidator.onUninstall.selector);
-        calls[2] = _allow(weightedValidator, WeightedValidator.onInstall.selector);
+        calls[0] = _allow(weightedValidator, WeightedValidator.onUninstall.selector);
+        calls[1] = _allow(weightedValidator, WeightedValidator.onInstall.selector);
+        calls[2] = _allow(timelockPolicy, TimelockPolicy.createProposal.selector);
         bytes[] memory policies = new bytes[](2);
         policies[0] = abi.encodePacked(scopedCallPolicy, abi.encode(calls));
         policies[1] = abi.encodePacked(timelockPolicy, abi.encode(uint48(3 days), uint48(30 days), address(0)));

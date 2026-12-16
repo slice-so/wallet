@@ -71,17 +71,17 @@ contract AccountChangeGasTest is KernelV4Harness {
 
     /// @dev The SDK's budgets (`sliceWalletAccountChangeGas`, copied from
     ///      packages/slicekit-wallet/src/rotation/estimate.ts).
-    uint256 private constant VERIFICATION_PRECOMPILE = 170_000;
-    uint256 private constant VERIFICATION_SOLIDITY = 385_000;
+    uint256 private constant VERIFICATION_PRECOMPILE = 185_000;
+    uint256 private constant VERIFICATION_SOLIDITY = 400_000;
     /// @dev An operation that deploys the account: its creation within validation.
     uint256 private constant DEPLOYMENT_GAS = 400_000;
     uint256 private constant BATCH_GAS = 40_000;
     uint256 private constant BURN_GAS = 35_000;
     uint256 private constant MARKER_GAS = 35_000;
-    uint256 private constant OWNER_ADDITION_GAS = 55_000;
+    uint256 private constant OWNER_ADDITION_GAS = 80_000;
     uint256 private constant OWNER_REMOVAL_GAS = 35_000;
     uint256 private constant OWNER_REMOVAL_PER_OWNER_GAS = 3_000;
-    uint256 private constant RECOVERY_INSTALL_GAS = 700_000;
+    uint256 private constant RECOVERY_INSTALL_GAS = 410_000;
     uint256 private constant RECOVERY_INSTALL_PER_GUARDIAN_GAS = 30_000;
     uint256 private constant RECOVERY_UNINSTALL_GAS = 90_000;
     /// @dev The owners `account`'s root holds before a change: its creation's passkey and the
@@ -93,7 +93,7 @@ contract AccountChangeGasTest is KernelV4Harness {
     uint256 private constant RELAY_CALL_GAS_CAP = 1_300_000;
     /// @dev The relay's cap on an operation's verification gas
     ///      (`sliceWalletRelayLimits.operation.verificationGasLimit`).
-    uint256 private constant RELAY_VERIFICATION_CAP = 1_600_000;
+    uint256 private constant RELAY_VERIFICATION_CAP = 1_570_000;
     /// @dev What `preVerificationGas` covers besides an operation's bytes, and each byte
     ///      (`sliceWalletRelayLimits.preVerificationGas`, copied from
     ///      packages/slicekit-wallet/src/relay/limits.ts).
@@ -136,7 +136,7 @@ contract AccountChangeGasTest is KernelV4Harness {
         vm.fee(BASE_FEE);
         vm.etch(SOLADY_P256_VERIFIER, SOLADY_P256_VERIFIER_CODE);
 
-        packages.push(_rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY)));
+        _pushRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
         _push(_recoveryMethod(RECOVERY_ID, MAX_GUARDIANS));
         account = _deployAccount(0);
         changing = account;
@@ -180,6 +180,16 @@ contract AccountChangeGasTest is KernelV4Harness {
             assertLe(call, _callGasBudget(count));
             assertLe(_callGasBudget(count), RELAY_CALL_GAS_CAP);
         }
+    }
+
+    /// @dev A passkey that joins the account's only owner, the first change most accounts make, costs more than any
+    ///      other addition: the account stores the only owner's record and what its changes lead to from then on.
+    function testAddingToTheOnlyOwnerRunsWithinItsCallGasBudget() public {
+        account = kernelFactory.deploy(packages, 2);
+        vm.deal(account, 1 ether);
+        (, uint256 call,) = _limits(_shape(1), ROOT_KEY, true);
+        console2.log("owner addition to the only owner", call);
+        assertLe(call, _callGasBudget(1));
     }
 
     /// @dev An operation that deploys the account runs its creation in validation: the proxy's
@@ -264,7 +274,6 @@ contract AccountChangeGasTest is KernelV4Harness {
     ///      pair adds nearly what it costs alone.
     function testPreVerificationGasCoversWhatEntryPointDoesNotMeasure() public {
         uint256[3] memory counts = [uint256(1), 3, 10];
-        uint256 alone;
         for (uint256 i = 0; i < counts.length; i++) {
             bytes memory change = _shape(counts[i]);
             (uint256 verification, uint256 call,) = _limits(change, ROOT_KEY, true);
@@ -278,7 +287,6 @@ contract AccountChangeGasTest is KernelV4Harness {
             uint256 unmeasured = transactionGas - used;
             console2.log(counts[i], size, unmeasured, PRE_VERIFICATION_FIXED + PRE_VERIFICATION_PER_BYTE * size);
             assertLe(unmeasured, PRE_VERIFICATION_FIXED + PRE_VERIFICATION_PER_BYTE * size);
-            if (counts[i] == 3) alone = unmeasured;
         }
         // Two operations in one batch: what the second adds.
         address second = _deployAccount(1);
@@ -290,6 +298,16 @@ contract AccountChangeGasTest is KernelV4Harness {
         bytes memory two = _shape(3);
         pair[1] = _change(second, two, ROOT_KEY, v + 10_000, c + 10_000);
         changing = account;
+        // The first alone, measured right before the pair: what this test has in memory by then counts in both.
+        uint256 alone;
+        {
+            PackedUserOperation[] memory first = new PackedUserOperation[](1);
+            first[0] = pair[0];
+            uint256 snapshot = vm.snapshotState();
+            (uint256 firstGas,, uint256 firstUsed) = _send(first);
+            vm.revertToState(snapshot);
+            alone = firstGas - firstUsed;
+        }
         (uint256 pairGas,, uint256 pairUsed) = _send(pair);
         console2.log("pair", pairGas - pairUsed, alone);
         assertLt(pairGas - pairUsed, 2 * alone);
@@ -398,10 +416,12 @@ contract AccountChangeGasTest is KernelV4Harness {
         uint24[] memory weights = new uint24[](1);
         owners[0] = _deviceOwner(DEVICE_KEY, LEAN, lean.publicKey());
         weights[0] = 1;
-        KernelInstall[] memory installs = new KernelInstall[](4);
-        installs[0] = _rootInstall(address(rootValidator), abi.encode(owners, weights, uint24(1), bytes32(0)));
+        KernelInstall[] memory installs = new KernelInstall[](ROOT_INSTALLS + 3);
+        _placeRoot(installs, address(rootValidator), abi.encode(owners, weights, uint24(1), bytes32(0)));
         KernelInstall[] memory recovery = _recoveryMethod(RECOVERY_ID, MAX_GUARDIANS);
-        (installs[1], installs[2], installs[3]) = (recovery[0], recovery[1], recovery[2]);
+        for (uint256 i = 0; i < recovery.length; i++) {
+            installs[ROOT_INSTALLS + i] = recovery[i];
+        }
         deployed = kernelFactory.deploy(installs, 0);
         vm.deal(deployed, 1 ether);
     }
@@ -650,9 +670,9 @@ contract AccountChangeGasTest is KernelV4Harness {
     ///      1 with a threshold of 1, under the first generation's salt.
     function _recoveryMethod(bytes4 id, uint256 count) private view returns (KernelInstall[] memory installs) {
         Permission[] memory permissions = new Permission[](3);
-        permissions[0] = _allow(address(timelock), TimelockPolicy.createProposal.selector);
-        permissions[1] = _allow(address(rootValidator), WeightedValidator.onUninstall.selector);
-        permissions[2] = _allow(address(rootValidator), WeightedValidator.onInstall.selector);
+        permissions[0] = _allow(address(rootValidator), WeightedValidator.onUninstall.selector);
+        permissions[1] = _allow(address(rootValidator), WeightedValidator.onInstall.selector);
+        permissions[2] = _allow(address(timelock), TimelockPolicy.createProposal.selector);
         address[] memory signers = new address[](count);
         uint24[] memory weights = new uint24[](count);
         for (uint256 i = 0; i < count; i++) {

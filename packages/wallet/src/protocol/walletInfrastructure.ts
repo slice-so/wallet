@@ -30,6 +30,7 @@ const walletContractFunctionSignatures = [
   "REVOKE_TYPEHASH()",
   "UUPS()",
   "accountId()",
+  "accountOwners(address,bytes)",
   "addOwner(address,uint24)",
   "advanceEpoch()",
   "allowedAudience(bytes32,bytes32,address)",

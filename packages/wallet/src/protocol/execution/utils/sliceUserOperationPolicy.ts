@@ -43,6 +43,7 @@ import {
   parseKernelReplayablePermissionNonce,
   splitKernelNonce
 } from "../../kernel/nonce"
+import { readSliceWalletRootInstalls } from "../../rootInstalls"
 import type { SliceCheckoutSpendIntent } from "../../types/commerce"
 import type {
   JsonObject,
@@ -249,14 +250,11 @@ const isCanonicalSliceWalletFactoryData = ({
       abi: kernelFactoryAbi,
       data: kernelDeployment.factoryData
     })
-    const root = deployment.args[0][0]
+    if (deployment.functionName !== "deploy") return false
+    const root = readSliceWalletRootInstalls(deployment.args[0])
     return (
-      deployment.functionName === "deploy" &&
-      deployment.args[0].length > 0 &&
-      root !== undefined &&
-      root.moduleType === 1n &&
-      root.internalData === "0x" &&
-      isAddressEqual(root.module, admission.rootValidator)
+      root !== null &&
+      isAddressEqual(root.rootValidator, admission.rootValidator)
     )
   } catch {
     return false

@@ -160,7 +160,8 @@ describe("Kernel v4 recovery permission", () => {
       policy.data
     )
     expect(permissions).toHaveLength(3)
-    expect(permissions[0]).toEqual({
+    // Last: the policy stores the root's two rules with its status.
+    expect(permissions[2]).toEqual({
       callType: "0x00",
       rules: [],
       selector: toFunctionSelector("createProposal(bytes32,bytes,uint256)"),
@@ -168,7 +169,7 @@ describe("Kernel v4 recovery permission", () => {
       valueLimit: 0n
     })
     expect(permissions.some(({ target }) => target === zeroAddress)).toBe(false)
-    expect(permissions.slice(1)).toEqual([
+    expect(permissions.slice(0, 2)).toEqual([
       {
         callType: "0x00",
         rules: [],

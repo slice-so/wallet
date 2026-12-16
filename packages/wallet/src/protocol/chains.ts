@@ -115,16 +115,16 @@ const canonicalContracts = {
     address: "0x000000000000D01eA45F9eFD5c54f037Fa57Ea1a"
   },
   timelockPolicy: {
-    address: "0xe0a3Da23878746eD230A9189674690baA75aBfd7"
+    address: "0x1B700990b2Cab6E1a7C933074f055A9ac2EF454d"
   },
   slicerRegistryHook: {
     address: "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7"
   },
   weightedValidator: {
-    address: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
+    address: "0x7d3f6042577902ce655815291168939eF6d239CD"
   },
   weightedSigner: {
-    address: "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+    address: "0x477c2f1670Efec2f150f196ee92017c192f97404"
   },
   domainSignaturePolicy: {
     address: "0x015f01B7944C936Da3b5a6b34Cf33769C129652a"
@@ -136,7 +136,7 @@ const canonicalContracts = {
     address: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6"
   },
   scopedCallPolicy: {
-    address: "0xddDcbF4e7F844a60fB29441d073dc7fD39DF8b58"
+    address: "0x9a6C5d80B4e17A81e178f0acCF5cEE5c3CB8c182"
   },
   gasPolicy: {
     address: "0xD7D40810CD4AB04349eFC235b5513010EFF3F2d8"
@@ -204,10 +204,10 @@ const deployments = [
       rpcUrl: "https://eth.merkle.io"
     },
     deploymentBlocks: {
-      timelockPolicy: 26445924,
-      weightedValidator: 26567320,
-      weightedSigner: 26567321,
-      scopedCallPolicy: 26445932,
+      timelockPolicy: null,
+      weightedValidator: null,
+      weightedSigner: null,
+      scopedCallPolicy: null,
       domainSignaturePolicy: 26445927,
       grantSignaturePolicy: 26588418,
       spendingLimitHook: 26491738,
@@ -261,21 +261,17 @@ const deployments = [
         "0x3cd725b6ba67b40b7979190c41a015e82cf21e098eb61832ba623f8538bab7fc",
       soladyP256Verifier:
         "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
-      timelockPolicy:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+      timelockPolicy: null,
       slicerRegistryHook: null,
-      weightedValidator:
-        "0xa7e669299271abba6015e662ddbb280d7d28fea577d63f62ae63c4aff4eaa339",
-      weightedSigner:
-        "0x2609682ac9a1b04883f820b60a5442d64ee58f0421ccc980fbc1f01e056896ff",
+      weightedValidator: null,
+      weightedSigner: null,
       domainSignaturePolicy:
         "0x60dc0c756698a440ae841dbfcf1ec34d8fb96816e4abda720e6597a98abc8d86",
       spendingLimitHook:
         "0x543fd73a23c9ee51e303d0f740b8d985e363bea43c07a2c0bb06327658f83e5e",
       parentExecutor:
         "0xb5c3ff8e141f91b7005496b9e3822636bd6c70bc31aedc5fd5afd8c538ed7fab",
-      scopedCallPolicy:
-        "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
+      scopedCallPolicy: null,
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
@@ -343,10 +339,10 @@ const deployments = [
       rpcUrl: "https://mainnet.optimism.io"
     },
     deploymentBlocks: {
-      timelockPolicy: 159727194,
-      weightedValidator: 160457626,
-      weightedSigner: 160457627,
-      scopedCallPolicy: 159727200,
+      timelockPolicy: null,
+      weightedValidator: null,
+      weightedSigner: null,
+      scopedCallPolicy: null,
       domainSignaturePolicy: 159727197,
       grantSignaturePolicy: 160584877,
       spendingLimitHook: 160002712,
@@ -400,21 +396,17 @@ const deployments = [
         "0x3cd725b6ba67b40b7979190c41a015e82cf21e098eb61832ba623f8538bab7fc",
       soladyP256Verifier:
         "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
-      timelockPolicy:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+      timelockPolicy: null,
       slicerRegistryHook: null,
-      weightedValidator:
-        "0xdfb1331222b3148552a81d8de9bf16f107654d0f56eb1add529d39d2af5ea584",
-      weightedSigner:
-        "0xf68e1c879d92cf8c973a1be6b3dfa5c468ab45aa29dab064c5e7d17184504c46",
+      weightedValidator: null,
+      weightedSigner: null,
       domainSignaturePolicy:
         "0x60dc0c756698a440ae841dbfcf1ec34d8fb96816e4abda720e6597a98abc8d86",
       spendingLimitHook:
         "0x543fd73a23c9ee51e303d0f740b8d985e363bea43c07a2c0bb06327658f83e5e",
       parentExecutor:
         "0xb5c3ff8e141f91b7005496b9e3822636bd6c70bc31aedc5fd5afd8c538ed7fab",
-      scopedCallPolicy:
-        "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
+      scopedCallPolicy: null,
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,
@@ -482,10 +474,10 @@ const deployments = [
       rpcUrl: "https://mainnet.base.org"
     },
     deploymentBlocks: {
-      timelockPolicy: 59314172,
-      weightedValidator: 66618499,
-      weightedSigner: 66618510,
-      scopedCallPolicy: 59314228,
+      timelockPolicy: null,
+      weightedValidator: null,
+      weightedSigner: null,
+      scopedCallPolicy: null,
       domainSignaturePolicy: 59314201,
       grantSignaturePolicy: 67890933,
       spendingLimitHook: 62069241,
@@ -539,21 +531,17 @@ const deployments = [
         "0x3cd725b6ba67b40b7979190c41a015e82cf21e098eb61832ba623f8538bab7fc",
       soladyP256Verifier:
         "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
-      timelockPolicy:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+      timelockPolicy: null,
       slicerRegistryHook: null,
-      weightedValidator:
-        "0xc5fbf919338990d58d9508c9ddbd281374abaaa5560361a3ebd1c94f8e8fdb78",
-      weightedSigner:
-        "0x85a6436000db10515e28b5dbe48fbe19c00f053f593342e8002dd6d0e3cba3d7",
+      weightedValidator: null,
+      weightedSigner: null,
       domainSignaturePolicy:
         "0x60dc0c756698a440ae841dbfcf1ec34d8fb96816e4abda720e6597a98abc8d86",
       spendingLimitHook:
         "0x543fd73a23c9ee51e303d0f740b8d985e363bea43c07a2c0bb06327658f83e5e",
       parentExecutor:
         "0xb5c3ff8e141f91b7005496b9e3822636bd6c70bc31aedc5fd5afd8c538ed7fab",
-      scopedCallPolicy:
-        "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
+      scopedCallPolicy: null,
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner:
@@ -623,10 +611,10 @@ const deployments = [
       rpcUrl: "https://arb1.arbitrum.io/rpc"
     },
     deploymentBlocks: {
-      timelockPolicy: 525487131,
-      weightedValidator: 530601922,
-      weightedSigner: 530601925,
-      scopedCallPolicy: 525487151,
+      timelockPolicy: null,
+      weightedValidator: null,
+      weightedSigner: null,
+      scopedCallPolicy: null,
       domainSignaturePolicy: 525487146,
       grantSignaturePolicy: 531547414,
       spendingLimitHook: 527401081,
@@ -680,21 +668,17 @@ const deployments = [
         "0x3cd725b6ba67b40b7979190c41a015e82cf21e098eb61832ba623f8538bab7fc",
       soladyP256Verifier:
         "0x9933b3f70809361dcfebe1f731b129890454cc29af5b32840dcae92400a8826b",
-      timelockPolicy:
-        "0x843ff5601ac0706a72d38a7ed9a3606e2c2ec98cf266ed93be45ac43a4ced16c",
+      timelockPolicy: null,
       slicerRegistryHook: null,
-      weightedValidator:
-        "0x3b3375c2271015dcff59bec86b7883850c3b0103097e7cdb0f12288449427ab2",
-      weightedSigner:
-        "0x90982d765e58038df3c74a75a6eeee43c311d038b93ca793c1420c4bd95e14f7",
+      weightedValidator: null,
+      weightedSigner: null,
       domainSignaturePolicy:
         "0x60dc0c756698a440ae841dbfcf1ec34d8fb96816e4abda720e6597a98abc8d86",
       spendingLimitHook:
         "0x543fd73a23c9ee51e303d0f740b8d985e363bea43c07a2c0bb06327658f83e5e",
       parentExecutor:
         "0xb5c3ff8e141f91b7005496b9e3822636bd6c70bc31aedc5fd5afd8c538ed7fab",
-      scopedCallPolicy:
-        "0x96e999ce34c9117c121d81f56f438ecd2c529027fdeebcc3d09c1abe7ddeba53",
+      scopedCallPolicy: null,
       gasPolicy:
         "0xcb70e32892c227a4f48e9056ffa1433f8197e1b55f80f0a6a664c9ff6c67ab93",
       cosignedSessionSigner: null,

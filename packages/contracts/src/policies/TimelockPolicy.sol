@@ -21,6 +21,10 @@
 //   TimelockConfigUpdated the epoch, and uninstalling emits TimelockConfigRemoved.
 // - Events are emitted only for wallet accounts (src/utils/SliceAccount.sol), so
 //   no other caller adds to what an indexer of them follows.
+// - A configuration shares one storage slot with its epoch, and a proposal one
+//   with its own: an installed policy is one whose delay isn't zero, and a
+//   guardian or an EntryPoint takes a slot only when there is one, or another
+//   than the default. The reads answer as upstream's do.
 pragma solidity ^0.8.0;
 
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
@@ -89,32 +93,30 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
     }
 
     struct TimelockConfig {
-        uint48 delay; // Timelock delay in seconds
+        uint48 delay; // Timelock delay in seconds, never zero while installed
         uint48 expirationPeriod; // How long after validAfter the proposal remains valid
-        address guardian; // Address that can cancel proposals without timelock (address(0) = no guardian)
-        bool initialized;
+        uint152 epoch; // Counts the installs, and persists across uninstall/reinstall
     }
 
     struct Proposal {
         ProposalStatus status;
         uint48 validAfter; // Timestamp when timelock passes and proposal becomes executable
         uint48 validUntil; // Timestamp when proposal expires
-        uint256 epoch; // Epoch when proposal was created
+        uint152 epoch; // Epoch when proposal was created
     }
 
     // Storage: id => wallet => config
-    mapping(bytes32 => mapping(address => TimelockConfig)) public timelockConfig;
+    mapping(bytes32 => mapping(address => TimelockConfig)) private _configs;
 
-    // Storage: id => wallet => epoch (persists across uninstall/reinstall)
-    mapping(bytes32 => mapping(address => uint256)) public currentEpoch;
+    // Storage: id => wallet => address that can cancel proposals without timelock (address(0) = no guardian)
+    mapping(bytes32 => mapping(address => address)) private _guardians;
 
-    // Storage: id => wallet => EntryPoint v0.9 used by that Kernel account.
-    // Kept separate from TimelockConfig so the existing public getter ABI remains stable.
-    mapping(bytes32 => mapping(address => address)) public configuredEntryPoint;
+    // Storage: id => wallet => EntryPoint v0.9 used by that Kernel account, zero for the default one.
+    mapping(bytes32 => mapping(address => address)) private _otherEntryPoints;
 
     // Storage: userOpKey => id => wallet => proposal
     // userOpKey = keccak256(abi.encode(account, keccak256(callData), nonce))
-    mapping(bytes32 => mapping(bytes32 => mapping(address => Proposal))) public proposals;
+    mapping(bytes32 => mapping(bytes32 => mapping(address => Proposal))) private _proposals;
 
     event ProposalCreated(
         address indexed wallet,
@@ -162,6 +164,41 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
     error InvalidEntryPoint();
     error UnsupportedCreationInitCode();
 
+    // ==================== Reads ====================
+
+    function timelockConfig(bytes32 id, address wallet)
+        external
+        view
+        returns (uint48 delay, uint48 expirationPeriod, address guardian, bool initialized)
+    {
+        TimelockConfig storage config = _configs[id][wallet];
+        return (config.delay, config.expirationPeriod, _guardians[id][wallet], config.delay != 0);
+    }
+
+    function currentEpoch(bytes32 id, address wallet) external view returns (uint256) {
+        return _configs[id][wallet].epoch;
+    }
+
+    /// @notice The EntryPoint v0.9 the wallet's policy `id` names, or zero while it isn't installed.
+    function configuredEntryPoint(bytes32 id, address wallet) external view returns (address) {
+        return _configs[id][wallet].delay == 0 ? address(0) : _entryPointOf(id, wallet);
+    }
+
+    function proposals(bytes32 userOpKey, bytes32 id, address wallet)
+        external
+        view
+        returns (ProposalStatus status, uint48 validAfter, uint48 validUntil, uint256 epoch)
+    {
+        Proposal storage proposal = _proposals[userOpKey][id][wallet];
+        return (proposal.status, proposal.validAfter, proposal.validUntil, proposal.epoch);
+    }
+
+    /// @dev For an installed policy: install refuses the zero address, so zero is the default one.
+    function _entryPointOf(bytes32 id, address wallet) private view returns (address entryPoint) {
+        entryPoint = _otherEntryPoints[id][wallet];
+        if (entryPoint == address(0)) entryPoint = DEFAULT_ENTRYPOINT_V09;
+    }
+
     /**
      * @notice Install the timelock policy
      * @param _data Legacy encoding: (uint48 delay, uint48 expirationPeriod, address guardian).
@@ -181,9 +218,8 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
             revert InvalidInstallData();
         }
 
-        if (timelockConfig[id][msg.sender].initialized) {
-            revert IModule.AlreadyInitialized(msg.sender);
-        }
+        TimelockConfig storage config = _configs[id][msg.sender];
+        if (config.delay != 0) revert IModule.AlreadyInitialized(msg.sender);
 
         if (delay == 0) revert InvalidDelay();
         if (expirationPeriod == 0) revert InvalidExpirationPeriod();
@@ -191,14 +227,13 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         if (uint256(delay) + uint256(expirationPeriod) > type(uint48).max) revert ParametersTooLarge();
 
         // Increment epoch to invalidate any proposals from previous installations
-        currentEpoch[id][msg.sender]++;
-
-        timelockConfig[id][msg.sender] =
-            TimelockConfig({delay: delay, expirationPeriod: expirationPeriod, guardian: guardian, initialized: true});
-        configuredEntryPoint[id][msg.sender] = entryPoint;
+        uint152 epoch = config.epoch + 1;
+        _configs[id][msg.sender] = TimelockConfig({delay: delay, expirationPeriod: expirationPeriod, epoch: epoch});
+        if (guardian != address(0)) _guardians[id][msg.sender] = guardian;
+        if (entryPoint != DEFAULT_ENTRYPOINT_V09) _otherEntryPoints[id][msg.sender] = entryPoint;
 
         if (SliceAccount.isProxy(msg.sender)) {
-            emit TimelockConfigUpdated(msg.sender, id, delay, expirationPeriod, guardian, currentEpoch[id][msg.sender]);
+            emit TimelockConfigUpdated(msg.sender, id, delay, expirationPeriod, guardian, epoch);
         }
     }
 
@@ -206,13 +241,13 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
      * @notice Uninstall the timelock policy
      */
     function _policyOnUninstall(bytes32 id, bytes calldata) internal override {
-        if (!timelockConfig[id][msg.sender].initialized) {
-            revert IModule.NotInitialized(msg.sender);
-        }
+        TimelockConfig memory config = _configs[id][msg.sender];
+        if (config.delay == 0) revert IModule.NotInitialized(msg.sender);
 
-        delete timelockConfig[id][msg.sender];
-        delete configuredEntryPoint[id][msg.sender];
-        if (SliceAccount.isProxy(msg.sender)) emit TimelockConfigRemoved(msg.sender, id, currentEpoch[id][msg.sender]);
+        _configs[id][msg.sender] = TimelockConfig({delay: 0, expirationPeriod: 0, epoch: config.epoch});
+        delete _guardians[id][msg.sender];
+        delete _otherEntryPoints[id][msg.sender];
+        if (SliceAccount.isProxy(msg.sender)) emit TimelockConfigRemoved(msg.sender, id, config.epoch);
     }
 
     /**
@@ -233,16 +268,15 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
      */
     function cancelProposal(bytes32 id, address account, bytes calldata callData, uint256 nonce) external {
         // Only the account itself or the designated guardian can cancel proposals
-        address guardianAddr = timelockConfig[id][account].guardian;
+        address guardianAddr = _guardians[id][account];
         if (msg.sender != account && (guardianAddr == address(0) || msg.sender != guardianAddr)) revert OnlyAccount();
 
-        TimelockConfig storage config = timelockConfig[id][account];
-        if (!config.initialized) revert IModule.NotInitialized(account);
+        if (_configs[id][account].delay == 0) revert IModule.NotInitialized(account);
 
         // Create userOp key to look up the proposal
         bytes32 userOpKey = keccak256(abi.encode(account, keccak256(callData), nonce));
 
-        Proposal storage proposal = proposals[userOpKey][id][account];
+        Proposal storage proposal = _proposals[userOpKey][id][account];
         if (proposal.status != ProposalStatus.Pending) {
             revert ProposalNotPending();
         }
@@ -278,27 +312,24 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
      *      consumes it and only then reads block.timestamp to start the full delay.
      */
     function createProposal(bytes32 id, bytes calldata proposalCallData, uint256 proposalNonce) external {
-        TimelockConfig storage config = timelockConfig[id][msg.sender];
-        if (!config.initialized) revert IModule.NotInitialized(msg.sender);
+        TimelockConfig memory config = _configs[id][msg.sender];
+        if (config.delay == 0) revert IModule.NotInitialized(msg.sender);
 
         bytes32 userOpKey = keccak256(abi.encode(msg.sender, keccak256(proposalCallData), proposalNonce));
-        uint256 epoch = currentEpoch[id][msg.sender];
-        address entryPoint = configuredEntryPoint[id][msg.sender];
-        if (entryPoint == address(0)) revert InvalidEntryPoint();
-        bytes32 creationUserOpHash = IEntryPoint(entryPoint).getCurrentUserOpHash();
+        uint152 epoch = config.epoch;
+        bytes32 creationUserOpHash = IEntryPoint(_entryPointOf(id, msg.sender)).getCurrentUserOpHash();
         if (
             creationUserOpHash == bytes32(0)
                 || !_consumeProposalCommitment(creationUserOpHash, userOpKey, id, msg.sender, epoch)
         ) revert MissingProposalCommitment();
 
-        Proposal storage proposal = proposals[userOpKey][id][msg.sender];
-        if (proposal.status != ProposalStatus.None) revert ProposalNotPending();
+        if (_proposals[userOpKey][id][msg.sender].status != ProposalStatus.None) revert ProposalNotPending();
 
         uint256 validAfter256 = block.timestamp + uint256(config.delay);
         uint256 validUntil256 = validAfter256 + uint256(config.expirationPeriod);
         if (validUntil256 > type(uint48).max) revert ParametersTooLarge();
 
-        proposals[userOpKey][id][msg.sender] = Proposal({
+        _proposals[userOpKey][id][msg.sender] = Proposal({
             status: ProposalStatus.Pending,
             validAfter: uint48(validAfter256),
             validUntil: uint48(validUntil256),
@@ -324,11 +355,10 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         (bool valid, bytes32 id, bytes32 proposalCallDataHash, uint256 proposalNonce) =
             _decodeCreateProposalCall(createProposalCalldata);
         if (!valid) return bytes4(0);
-        if (!timelockConfig[id][account].initialized) return bytes4(0);
-        address entryPoint = configuredEntryPoint[id][account];
-        if (entryPoint == address(0)) return bytes4(0);
+        TimelockConfig memory config = _configs[id][account];
+        if (config.delay == 0) return bytes4(0);
 
-        if (!_hasLiveProposalCommitment(account, id, proposalCallDataHash, proposalNonce, entryPoint)) {
+        if (!_hasLiveProposalCommitment(account, id, proposalCallDataHash, proposalNonce, config.epoch)) {
             return bytes4(0);
         }
         return this.isProposalCreationAuthorized.selector;
@@ -339,10 +369,10 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         bytes32 id,
         bytes32 proposalCallDataHash,
         uint256 proposalNonce,
-        address entryPoint
+        uint256 epoch
     ) internal view returns (bool) {
         bytes32 creationUserOpHash;
-        try IEntryPoint(entryPoint).getCurrentUserOpHash() returns (bytes32 currentHash) {
+        try IEntryPoint(_entryPointOf(id, account)).getCurrentUserOpHash() returns (bytes32 currentHash) {
             creationUserOpHash = currentHash;
         } catch {
             return false;
@@ -355,7 +385,7 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         assembly ("memory-safe") {
             committedEpoch := tload(slot)
         }
-        return committedEpoch == currentEpoch[id][account];
+        return committedEpoch == epoch;
     }
 
     /// @notice Canonical Kernel calldata for a proposal-creation UserOperation.
@@ -378,20 +408,22 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
      * @dev Returns validAfter/validUntil so EntryPoint enforces the timelock window.
      *      The guardian mechanism provides the cancellation path (not a grace period).
      */
-    function _handleProposalExecutionInternal(bytes32 id, PackedUserOperation calldata userOp, address account)
-        internal
-        returns (uint256)
-    {
+    function _handleProposalExecutionInternal(
+        bytes32 id,
+        PackedUserOperation calldata userOp,
+        address account,
+        uint256 epoch
+    ) internal returns (uint256) {
         // Create userOp key to look up the proposal
         bytes32 userOpKey = keccak256(abi.encode(userOp.sender, keccak256(userOp.callData), userOp.nonce));
 
-        Proposal storage proposal = proposals[userOpKey][id][account];
+        Proposal storage proposal = _proposals[userOpKey][id][account];
 
         // Check proposal exists and is pending
         if (proposal.status != ProposalStatus.Pending) return SIG_VALIDATION_FAILED_UINT;
 
         // Check proposal is from current epoch (not a stale proposal from previous installation)
-        if (proposal.epoch != currentEpoch[id][account]) return SIG_VALIDATION_FAILED_UINT;
+        if (proposal.epoch != epoch) return SIG_VALIDATION_FAILED_UINT;
 
         // Mark as executed
         proposal.status = ProposalStatus.Executed;
@@ -451,8 +483,8 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         internal
         returns (uint256)
     {
-        TimelockConfig storage config = timelockConfig[id][account];
-        if (!config.initialized) return SIG_VALIDATION_FAILED_UINT;
+        TimelockConfig memory config = _configs[id][account];
+        if (config.delay == 0) return SIG_VALIDATION_FAILED_UINT;
         if (userOp.sender != account) return SIG_VALIDATION_FAILED_UINT;
 
         (bool creation, bytes32 creationId, bytes32 proposalCallDataHash, uint256 proposalNonce) =
@@ -461,19 +493,16 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
             if (creationId != id || _chargesAccount(userOp)) return SIG_VALIDATION_FAILED_UINT;
             if (_isEip7702InitCode(userOp.initCode)) return SIG_VALIDATION_FAILED_UINT;
             bytes32 userOpKey = keccak256(abi.encode(account, proposalCallDataHash, proposalNonce));
-            if (proposals[userOpKey][id][account].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
-            address entryPoint = configuredEntryPoint[id][account];
-            if (entryPoint == address(0)) return SIG_VALIDATION_FAILED_UINT;
-            bytes32 creationUserOpHash = _entryPointUserOpHash(userOp, entryPoint);
-            uint256 epoch = currentEpoch[id][account];
-            _storeProposalCommitment(creationUserOpHash, userOpKey, id, account, epoch);
+            if (_proposals[userOpKey][id][account].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
+            bytes32 creationUserOpHash = _entryPointUserOpHash(userOp, _entryPointOf(id, account));
+            _storeProposalCommitment(creationUserOpHash, userOpKey, id, account, config.epoch);
             if (SliceAccount.isProxy(account)) {
-                emit ProposalCommitted(account, id, userOpKey, creationUserOpHash, epoch);
+                emit ProposalCommitted(account, id, userOpKey, creationUserOpHash, config.epoch);
             }
             return _packValidationData(0, 0);
         }
 
-        return _handleProposalExecutionInternal(id, userOp, account);
+        return _handleProposalExecutionInternal(id, userOp, account, config.epoch);
     }
 
     function _hasPaymaster(bytes calldata paymasterAndData) internal pure returns (bool) {
@@ -502,9 +531,8 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         returns (bytes32)
     {
         if (_isEip7702InitCode(userOp.initCode)) revert UnsupportedCreationInitCode();
-        address entryPoint = configuredEntryPoint[id][account];
-        if (entryPoint == address(0)) revert InvalidEntryPoint();
-        return _entryPointUserOpHash(userOp, entryPoint);
+        if (_configs[id][account].delay == 0) revert InvalidEntryPoint();
+        return _entryPointUserOpHash(userOp, _entryPointOf(id, account));
     }
 
     function _entryPointUserOpHash(PackedUserOperation calldata userOp, address entryPoint)
@@ -649,7 +677,7 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
         returns (ProposalStatus status, uint256 validAfter, uint256 validUntil)
     {
         bytes32 userOpKey = keccak256(abi.encode(account, keccak256(callData), nonce));
-        Proposal storage proposal = proposals[userOpKey][id][wallet];
+        Proposal storage proposal = _proposals[userOpKey][id][wallet];
         return (proposal.status, proposal.validAfter, proposal.validUntil);
     }
 

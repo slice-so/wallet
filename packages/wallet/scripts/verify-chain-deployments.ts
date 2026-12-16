@@ -25,7 +25,8 @@ import {
   createSliceWalletRecoveryGuardians,
   predictSliceWalletKernelAccountAddress
 } from "../src/protocol/index"
-import { kernelFactoryAbi, kernelModuleType } from "../src/protocol/kernel"
+import { kernelFactoryAbi } from "../src/protocol/kernel"
+import { getSliceWalletRootInstalls } from "../src/protocol/rootInstalls"
 import {
   hasAdmittedSliceStaker,
   minimumSliceStakerUnstakeDelaySec
@@ -151,12 +152,10 @@ const predictionRecovery = await buildRecoveryPermissionInitConfig({
   recoveryGuardians: predictionRecoveryGuardians
 })
 const predictionPackages = [
-  {
-    internalData: "0x" as const,
-    module: getAddress(deployments.contracts.weightedValidator.address),
-    moduleData: encodeSliceWalletRootValidatorData(predictionCredential),
-    moduleType: kernelModuleType.validator
-  },
+  ...getSliceWalletRootInstalls({
+    rootData: encodeSliceWalletRootValidatorData(predictionCredential),
+    rootValidator: getAddress(deployments.contracts.weightedValidator.address)
+  }),
   ...predictionRecovery.initConfig
 ]
 const predictedAccount = await predictSliceWalletKernelAccountAddress({

@@ -38,7 +38,7 @@ const typedDataOf = (configuration: Hex) =>
       sender: getAddress("0x000000000000000000000000000000000000acc0")
     },
     permissionId: "0x5ec0e7ed",
-    signerModule: "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+    signerModule: "0x477c2f1670Efec2f150f196ee92017c192f97404"
   })
 const typedData = typedDataOf(`0x${"cc".repeat(32)}`)
 

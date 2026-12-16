@@ -3,7 +3,9 @@ pragma solidity ^0.8.30;
 
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
 import {IModule} from "../../src/kernel-7579-plugins/src/interfaces/IERC7579Modules.sol";
+import {AccountOwners} from "../../src/base/AccountOwners.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
+import {OwnersAccount} from "../utils/AccountRoute.sol";
 import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
 
 /// @dev WeightedValidator's owner changes and its approval of several operations, called directly
@@ -52,12 +54,13 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
         validator.addOwner(_owner(BOB, 1), 1);
         validator.removeOwner(_owner(ALICE, 0));
         bytes32 here = validator.configurationHash(address(this));
-        vm.startPrank(address(0xBEEF));
+        address other = address(new OwnersAccount(address(validator)));
+        vm.startPrank(other);
         validator.onInstall(_config(ALICE, 0));
         validator.addOwner(_owner(BOB, 1), 1);
         validator.removeOwner(_owner(ALICE, 0));
         vm.stopPrank();
-        assertEq(validator.configurationHash(address(0xBEEF)), here);
+        assertEq(validator.configurationHash(other), here);
     }
 
     /// @dev A removed owner's approvals stop counting at once; the other owner's stand.
@@ -96,10 +99,10 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
     function testARemovedOwnerNeverReturns() public {
         validator.addOwner(_owner(BOB, 1), 1);
         validator.removeOwner(_owner(BOB, 1));
-        vm.expectRevert(WeightedValidator.OwnerWasRemoved.selector);
+        vm.expectRevert(AccountOwners.OwnerWasRemoved.selector);
         validator.addOwner(_owner(BOB, 1), 1);
         validator.onUninstall("");
-        vm.expectRevert(WeightedValidator.OwnerWasRemoved.selector);
+        vm.expectRevert(AccountOwners.OwnerWasRemoved.selector);
         validator.onInstall(_config(BOB, 1, bytes32(uint256(1))));
     }
 
@@ -114,34 +117,34 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
     }
 
     function testTheLastOwnerCantBeRemoved() public {
-        vm.expectRevert(WeightedValidator.EmptyOwners.selector);
+        vm.expectRevert(AccountOwners.EmptyOwners.selector);
         validator.removeOwner(_owner(ALICE, 0));
     }
 
     function testRemovalKeepsTheThresholdReachable() public {
         validator.addOwner(_owner(BOB, 1), 1);
         validator.setThreshold(2);
-        vm.expectRevert(WeightedValidator.ThresholdExceedsTotalWeight.selector);
+        vm.expectRevert(AccountOwners.ThresholdExceedsTotalWeight.selector);
         validator.removeOwner(_owner(BOB, 1));
         validator.setThreshold(1);
         validator.removeOwner(_owner(BOB, 1));
     }
 
     function testOnlyOwnersAreRemovedOrReweighted() public {
-        vm.expectRevert(WeightedValidator.NotOwner.selector);
+        vm.expectRevert(AccountOwners.NotOwner.selector);
         validator.removeOwner(_owner(BOB, 1));
-        vm.expectRevert(WeightedValidator.NotOwner.selector);
+        vm.expectRevert(AccountOwners.NotOwner.selector);
         validator.setWeight(_owner(BOB, 1), 1);
     }
 
     function testAddingChecksTheOwner() public {
-        vm.expectRevert(WeightedValidator.OwnerAlreadyEnabled.selector);
+        vm.expectRevert(AccountOwners.OwnerAlreadyEnabled.selector);
         validator.addOwner(_owner(ALICE, 0), 1);
-        vm.expectRevert(WeightedValidator.ZeroWeight.selector);
+        vm.expectRevert(AccountOwners.ZeroWeight.selector);
         validator.addOwner(_owner(BOB, 1), 0);
-        vm.expectRevert(WeightedValidator.ZeroAddressOwner.selector);
+        vm.expectRevert(AccountOwners.ZeroAddressOwner.selector);
         validator.addOwner(address(0), 1);
-        vm.expectRevert(WeightedValidator.OwnerCannotBeSelf.selector);
+        vm.expectRevert(AccountOwners.OwnerCannotBeSelf.selector);
         validator.addOwner(address(this), 1);
     }
 
@@ -151,13 +154,13 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
         validator.setWeight(_owner(ALICE, 0), 2);
         validator.setThreshold(3);
         assertFalse(_approves(ALICE, 0));
-        vm.expectRevert(WeightedValidator.ThresholdExceedsTotalWeight.selector);
+        vm.expectRevert(AccountOwners.ThresholdExceedsTotalWeight.selector);
         validator.setWeight(_owner(ALICE, 0), 1);
-        vm.expectRevert(WeightedValidator.ThresholdExceedsTotalWeight.selector);
+        vm.expectRevert(AccountOwners.ThresholdExceedsTotalWeight.selector);
         validator.setThreshold(4);
-        vm.expectRevert(WeightedValidator.ZeroThreshold.selector);
+        vm.expectRevert(AccountOwners.ZeroThreshold.selector);
         validator.setThreshold(0);
-        vm.expectRevert(WeightedValidator.ZeroWeight.selector);
+        vm.expectRevert(AccountOwners.ZeroWeight.selector);
         validator.setWeight(_owner(ALICE, 0), 0);
         validator.setThreshold(2);
         assertTrue(_approves(ALICE, 0));
@@ -222,7 +225,7 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
         }
         (,,, uint16 count) = validator.weightedStorage(address(this));
         assertEq(count, max);
-        vm.expectRevert(WeightedValidator.TooManyOwners.selector);
+        vm.expectRevert(AccountOwners.TooManyOwners.selector);
         validator.addOwner(address(0xFEED), 1);
         validator.removeOwner(address(uint160(0x10001)));
         validator.addOwner(address(0xFEED), 1);
@@ -232,20 +235,21 @@ contract WeightedOwnerChangesTest is WeightedOwnersFixture {
             many[i] = address(uint160(0x20000 + i));
             weights[i] = 1;
         }
-        vm.prank(address(0xBEEF));
-        vm.expectRevert(WeightedValidator.TooManyOwners.selector);
+        vm.prank(address(new OwnersAccount(address(validator))));
+        vm.expectRevert(AccountOwners.TooManyOwners.selector);
         validator.onInstall(abi.encode(many, weights, uint24(1), bytes32(0)));
     }
 
     function testChangesNeedAConfiguration() public {
-        vm.startPrank(address(0xBEEF));
-        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, address(0xBEEF)));
+        address empty = address(new OwnersAccount(address(validator)));
+        vm.startPrank(empty);
+        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, empty));
         validator.addOwner(_owner(BOB, 1), 1);
-        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, address(0xBEEF)));
+        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, empty));
         validator.removeOwner(_owner(ALICE, 0));
-        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, address(0xBEEF)));
+        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, empty));
         validator.setWeight(_owner(ALICE, 0), 1);
-        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, address(0xBEEF)));
+        vm.expectRevert(abi.encodeWithSelector(IModule.NotInitialized.selector, empty));
         validator.setThreshold(1);
         vm.stopPrank();
     }

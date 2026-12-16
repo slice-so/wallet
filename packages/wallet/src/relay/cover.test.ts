@@ -38,11 +38,11 @@ describe("what a chain's catch-up costs", () => {
     // The creation's 400,000 and a quarter, its transaction's 85,000 and
     // 20 × 100 bytes.
     expect(deployed(0)).toBe(587_000n * 3n)
-    // A recovery method of one guardian installed with it: 700,000 more,
+    // A recovery method of one guardian installed with it: 410,000 more,
     // 30,000 for each further guardian, each with its quarter.
-    expect(deployed(1)).toBe(1_462_000n * 3n)
-    expect(deployed(3)).toBe(1_537_000n * 3n)
-    // Sixteen guardians' 1,550,000 and a quarter pass the 1,500,000 a
+    expect(deployed(1)).toBe(1_099_500n * 3n)
+    expect(deployed(3)).toBe(1_174_500n * 3n)
+    // Sixteen guardians' 1,260,000 and a quarter pass the 1,500,000 a
     // deployment is sent with at most.
     expect(deployed(16)).toBe(1_587_000n * 3n)
     // With the copies it comes before.
@@ -53,7 +53,7 @@ describe("what a chain's catch-up costs", () => {
         deployment: { factoryData, guardians: 1 },
         quote
       })
-    ).toBe((2n * 809_000n + 1_462_000n) * 3n)
+    ).toBe((2n * 809_000n + 1_099_500n) * 3n)
   })
 })
 

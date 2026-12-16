@@ -18,6 +18,7 @@ import {
   kernelFactoryAbi,
   predictKernelAddress
 } from "../protocol/kernel"
+import { readSliceWalletRootInstalls } from "../protocol/rootInstalls"
 import {
   sliceWalletEntryPoint,
   sliceWalletPermit2Address,
@@ -153,13 +154,11 @@ const isCanonicalSliceWalletInitCode = (
       })
       if (call.functionName !== "deploy") return false
       const [packages, nonce] = call.args
-      const root = packages[0]
+      const root = readSliceWalletRootInstalls(packages)
       return (
         nonce <= 31n &&
-        root !== undefined &&
-        root.moduleType === 1n &&
-        root.internalData === "0x" &&
-        isAddressEqual(root.module, deployment.rootValidator) &&
+        root !== null &&
+        isAddressEqual(root.rootValidator, deployment.rootValidator) &&
         isAddressEqual(
           predictKernelAddress({
             factory: deployment.factory,

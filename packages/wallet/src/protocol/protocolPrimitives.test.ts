@@ -44,7 +44,7 @@ const expectedPermissionVectors = {
   checkout: {
     permissionId: "0xacf0ba22",
     installHashes: [
-      "0x805c27a938c265d35fcc13095a3160bdd4ffb06bbd8c2a9ded5764c185cbd745",
+      "0x14ac59382f7c133878373781e367536dd90b7aadad7efb429976bf471cdb3e67",
       "0xcd6e4188c5ec35569f943924cadf7a2745388f2395213d8071e6162bcb309bcc",
       "0x77b0a59c1db5b3e51309552817380414cc56c0a7c6c54e56d64545104a55a690",
       // CosignedSessionSigner at 0xf357D7…580E83, with the key's ERC-7913
@@ -52,7 +52,7 @@ const expectedPermissionVectors = {
       "0xef334bc087d9ec772aa8575f8809910863684ee98edef623fd9db2f7436fe226"
     ],
     typedDataHash:
-      "0xeb3e345c23f986c40d2ba15115cc49beff146fce7c9f43dc440ca500337d46a8"
+      "0xa89ad39ecf08bc4db1d7e7b8a7964959079bb19d01fbf006114f0b4c37ceb55f"
   },
   generic: {
     permissionId: "0x8ab806e2",
@@ -61,21 +61,21 @@ const expectedPermissionVectors = {
     // 0xD026c0…3e05Fb holding the key's ERC-7913 signer alone (weight 1,
     // threshold 1, no salt), then SpendingLimitHook with the ETH limit.
     installHashes: [
-      "0x5afa55c7b976c5030c78731507f0c1f7904634556f7cf31581cb004c907358b4",
+      "0x74dfc6222f799d4bf39e0fad58bfd88c1b57aae60d3ab2be419f51ea1a8787f6",
       "0xe7ac8de0a55d1ea01dcad41078fb89f23bf9c514017dedfc5e9d334a688e3a87",
       "0xfed86e3dd4ffa57655f69dbf0b3d1fe753283112603e808cf8109d9d2931c7ec",
       "0xd7a7343d7ee4c49d7b163540777cb5553b872e30b883034c2e241086163741a1",
       "0x1e59a83cf9a2eb572c8a36d8e628a4068db4065c46a7f66b16ca22a8a0d583e4",
-      "0xd853dcd2b081be239dc6c108b1d356d17ec21ca02a711d70a12fd86847433732",
+      "0x50368660085d75d4a7712520146d6815614caf507c421ce7a6029fee867340d0",
       "0xd6bca3a3ee1eea1e5c1a102438674a616d37a24cad558f4c978ae111b8c11afb"
     ],
     typedDataHash:
-      "0xa8f7e086ed84fb1f600c1503276fed082b57798e0e72902ddd551e69a803f91c"
+      "0x4c239faaf126a69bffd0a52f7154f7e226f1ebd126133ac8b67d30e59b31356e"
   },
   management: {
     permissionId: "0x42979a97",
     installHashes: [
-      "0x4e289f082223d760be2c18f8f6f3ace898a70b62583871a67aef2771578a06de",
+      "0x8a58734c46e0fc84362a43492cf4e750321b647e161ad144b536ddb9dfb0b608",
       "0x9281e5701224cf497a36cab49c967c40fb2cf542ef3dd7ba8041f3a7d455a390",
       "0x6115366d7102858c9979619c82f35e30109d96292051bea090a45f65cd7efe7e",
       // CosignedSessionSigner with the key and its co-signer, then
@@ -85,7 +85,7 @@ const expectedPermissionVectors = {
       "0xd3f52c4add09de0014a93c45eedab7c718056548c16c41f140d3ea5c83b1bf65"
     ],
     typedDataHash:
-      "0xbbe7706690a013eaf0006946108119fe659caebae780d1dc19c0384c5336e90c"
+      "0xdb91721ea267f481dfc7509980e7083ad576c2dff625968c2c8fbc64c3067121"
   }
 } as const satisfies Record<
   WalletGrantKind,
@@ -187,11 +187,11 @@ describe("Kernel v4 protocol primitive vectors", () => {
         threshold: 1
       })
     })
-    expect(recovery.permissionId).toBe("0xb38289cf")
+    expect(recovery.permissionId).toBe("0x1de36a71")
     expect(hashInstalls(recovery.initConfig)).toEqual([
-      "0x6d0dec5defda4e76b86f43d5c66af395d844020eb47600c58a7da59af10361be",
-      "0xafa08166b7da902c600f37d03200437acb7960cbcbee1d393170f00ad96fc396",
-      "0x3dc8a17540071ef733830bf206c85c10570618d6649e96015a838b314d60ed82"
+      "0xb3f625f77b8df291fb12e5e532a0092ee6bff9f4a45918ac8a8404dd9685de74",
+      "0x9a2566d465d293108c24a71eba70be55ec95ede9faaeba5f7fa00ae480d72061",
+      "0xe7f31feda610b9f00b1feb36f97e1ea18f09056cee97cf43bde8acb270dfa957"
     ])
   })
 
@@ -213,21 +213,21 @@ describe("Kernel v4 protocol primitive vectors", () => {
         chainId: base.id,
         credential
       })
-    ).toBe("0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8")
+    ).toBe("0x3D09f32b808b552e8fc3E1C758e0CB7D96E8a76b")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         index: 3n
       })
-    ).toBe("0x932014802AA6AE31B6bA1659F7E97D6b849e3935")
+    ).toBe("0x6e1ad9430Bec241407331309DB0E6e428e1f52f5")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x9ad92959Eed11989E58A6a12a758c43477bAcf0c")
+    ).toBe("0x999b0CCaF47af08001EEF722A665569dfd7e5fee")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
@@ -235,13 +235,13 @@ describe("Kernel v4 protocol primitive vectors", () => {
         index: 3n,
         initConfig: recovery.initConfig
       })
-    ).toBe("0xc0556fA8B4266B4F27524e1F1C3216CbbD2962A5")
+    ).toBe("0xafecbD8C517B3F4EB4E2809446dC32C45EF3444c")
     // Each one worked out from the contracts' rules too.
     for (const [index, packages, address] of [
-      [0n, [], "0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8"],
-      [3n, [], "0x932014802AA6AE31B6bA1659F7E97D6b849e3935"],
-      [0n, recovery.initConfig, "0x9ad92959Eed11989E58A6a12a758c43477bAcf0c"],
-      [3n, recovery.initConfig, "0xc0556fA8B4266B4F27524e1F1C3216CbbD2962A5"]
+      [0n, [], "0x3D09f32b808b552e8fc3E1C758e0CB7D96E8a76b"],
+      [3n, [], "0x6e1ad9430Bec241407331309DB0E6e428e1f52f5"],
+      [0n, recovery.initConfig, "0x999b0CCaF47af08001EEF722A665569dfd7e5fee"],
+      [3n, recovery.initConfig, "0xafecbD8C517B3F4EB4E2809446dC32C45EF3444c"]
     ] as const)
       expect(
         deriveTestAccountAddress({

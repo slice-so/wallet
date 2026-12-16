@@ -9,10 +9,11 @@ import {
     ParamCondition,
     CallType
 } from "../../src/policies/ScopedCallPolicy.sol";
-import {PackedUserOperation} from "../../src/kernel-v3/src/interfaces/PackedUserOperation.sol";
+import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
 import {IERC7579Account} from "../../src/interfaces/IERC7579Account.sol";
 import {IAccountExecute} from "../../src/interfaces/IAccountExecute.sol";
 import {Execution} from "../../src/kernel-v3/src/types/Structs.sol";
+import {distinctSlots} from "../utils/Slots.sol";
 import {WalletAccountCode} from "../utils/WalletAccountCode.sol";
 
 contract NativeRecipient {
@@ -141,6 +142,118 @@ contract ScopedCallPolicyTest is Test {
         batch[1] = Execution(address(this), 0, call);
         vm.expectRevert(ScopedCallPolicy.AccountTargetNotAllowed.selector);
         policy.checkUserOpPolicy(id, _op(bytes32(uint256(1) << 248), abi.encode(batch)));
+    }
+
+    /// @dev A permission's first plain rule, and the next one for its target, share the slot of its status. Any other
+    ///      plain rule takes one of its own, so a recovery's three rules, two for the root and one for its timelock, take
+    ///      two. Where each is stored changes neither what it reads as nor what it allows.
+    function testPlainRulesShareTheStatussSlot() public {
+        address root = makeAddr("root");
+        address clock = makeAddr("clock");
+        address[5] memory targets = [root, clock, root, root, clock];
+        bytes4[5] memory selectors =
+            [bytes4(0x11111111), bytes4(0x22222222), bytes4(0x33333333), bytes4(0x44444444), bytes4(0x55555555)];
+        uint256[5] memory slots = [uint256(1), 2, 2, 3, 4];
+        for (uint256 count = 1; count <= targets.length; count++) {
+            bytes32 id = bytes32(bytes4(uint32(0x77777770 + count)));
+            Permission[] memory rules = new Permission[](count);
+            for (uint256 i; i < count; i++) {
+                rules[i] = Permission(CallType.wrap(0), targets[i], selectors[i], 0, new ParamRule[](0));
+            }
+            vm.record();
+            policy.onInstall(bytes.concat(id, abi.encode(rules)));
+            (, bytes32[] memory writes) = vm.accesses(address(policy));
+            assertEq(distinctSlots(writes), slots[count - 1]);
+            for (uint256 i; i < targets.length; i++) {
+                _assertAllows(id, targets[i], selectors[i], i < count);
+                // A selector of one target is none of another's.
+                _assertAllows(id, targets[i] == root ? clock : root, selectors[i], false);
+            }
+            policy.onUninstall(bytes.concat(id));
+            assertEq(uint8(policy.status(id, address(this))), 2);
+        }
+    }
+
+    function _assertAllows(bytes32 id, address target, bytes4 selector, bool allowed) private {
+        bytes32 hash = keccak256(abi.encodePacked(CallType.wrap(0), target, selector));
+        assertEq(
+            policy.encodedPermissions(id, hash, address(this)),
+            allowed ? abi.encode(uint256(0), new ParamRule[](0)) : bytes("")
+        );
+        bytes memory call = abi.encodeWithSelector(selector, uint256(1));
+        if (!allowed) vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(target, uint256(0), call)));
+        if (!allowed) return;
+        vm.expectRevert(ScopedCallPolicy.CallViolatesValueRule.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(target, uint256(1), call)));
+    }
+
+    /// @dev One plain rule, for any target or for a call without data, allows nothing else.
+    function testOnePlainRuleAllowsItsCallAlone() public {
+        bytes32 id = bytes32(bytes4(0x77777777));
+        bytes4 selector = 0x11223344;
+        Permission[] memory rules = new Permission[](1);
+        rules[0] = Permission(CallType.wrap(0), address(0), selector, 0, new ParamRule[](0));
+        policy.onInstall(bytes.concat(id, abi.encode(rules)));
+        bytes memory call = abi.encodeWithSelector(selector, uint256(1));
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(recipient), uint256(0), call)));
+        vm.expectRevert(ScopedCallPolicy.AccountTargetNotAllowed.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(this), uint256(0), call)));
+        vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(recipient), uint256(0))));
+
+        // The one whose target and selector are both zero is a rule too, and none is there without it.
+        id = bytes32(bytes4(0x78787878));
+        rules[0] = Permission(CallType.wrap(0), address(recipient), bytes4(0), 1, new ParamRule[](0));
+        policy.onInstall(bytes.concat(id, abi.encode(rules)));
+        vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(policy), uint256(0))));
+        id = bytes32(bytes4(0x79797979));
+        rules[0] = Permission(CallType.wrap(0), address(0), bytes4(0), 0, new ParamRule[](0));
+        policy.onInstall(bytes.concat(id, abi.encode(rules)));
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(policy), uint256(0))));
+        vm.expectRevert(ScopedCallPolicy.InvalidCallData.selector);
+        policy.checkUserOpPolicy(id, _op(0, abi.encodePacked(address(policy), uint256(0), call)));
+    }
+
+    /// @dev A call has one rule, wherever either is stored: with the status, in a slot of its own or whole.
+    function testARuleIsNotListedTwiceHoweverItIsStored() public {
+        bytes32 id = bytes32(bytes4(0x88888888));
+        for (uint256 first; first < 3; first++) {
+            for (uint256 again; again < 4; again++) {
+                for (uint256 limit; limit < 2; limit++) {
+                    Permission[] memory rules = new Permission[](4);
+                    rules[0] = Permission(CallType.wrap(0), address(recipient), 0x11111111, 0, new ParamRule[](0));
+                    rules[1] = Permission(CallType.wrap(0), address(recipient), 0x22222222, 0, new ParamRule[](0));
+                    rules[2] = Permission(CallType.wrap(0), address(recipient), 0x33333333, 0, new ParamRule[](0));
+                    rules[3] = Permission(CallType.wrap(0), address(recipient), 0x44444444, 1, new ParamRule[](0));
+                    if (first == again) continue;
+                    rules[again].selector = rules[first].selector;
+                    rules[again].valueLimit = limit;
+                    vm.expectRevert("duplicate permissionHash");
+                    policy.onInstall(bytes.concat(id, abi.encode(rules)));
+                }
+            }
+        }
+        assertEq(uint8(policy.status(id, address(this))), 0);
+    }
+
+    /// @dev A rule that allows value, or checks a parameter, is stored whole and reads back as installed.
+    function testAnyOtherRuleIsStoredWhole() public {
+        ParamRule[] memory checked = new ParamRule[](1);
+        checked[0] = ParamRule(ParamCondition.EQUAL, 0, _word(7));
+        Permission[] memory rules = new Permission[](3);
+        rules[0] = Permission(CallType.wrap(0), address(recipient), 0x11223344, 1, new ParamRule[](0));
+        rules[1] = Permission(CallType.wrap(0), address(recipient), 0x11223355, 0, checked);
+        rules[2] = Permission(CallType.wrap(0), address(recipient), 0x11223366, 1, checked);
+        bytes32 id = bytes32(bytes4(0x99999999));
+        policy.onInstall(bytes.concat(id, abi.encode(rules)));
+        for (uint256 i; i < rules.length; i++) {
+            bytes32 hash = keccak256(abi.encodePacked(CallType.wrap(0), address(recipient), rules[i].selector));
+            assertEq(
+                policy.encodedPermissions(id, hash, address(this)), abi.encode(rules[i].valueLimit, rules[i].rules)
+            );
+        }
     }
 
     /// @dev One rule with one ONE_OF parameter rule of `params` values: 8 + `params` words.

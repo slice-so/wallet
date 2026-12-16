@@ -56,7 +56,7 @@ contract TimelockPolicyKernelTest is KernelV4Harness {
         signer = new WeightedSigner();
         recorder = new CallRecorder();
 
-        packages.push(_rootInstall(address(rootValidator), _passkeyRootData(ROOT_KEY)));
+        _pushRoot(packages, address(rootValidator), _passkeyRootData(ROOT_KEY));
         KernelInstall[] memory method = _method(PERMISSION_ID);
         for (uint256 i = 0; i < method.length; i++) {
             packages.push(method[i]);
@@ -137,9 +137,7 @@ contract TimelockPolicyKernelTest is KernelV4Harness {
     /// @dev The same for a method the root approved for a deployed account, installed by the
     ///      method's first operation (Kernel's enable mode).
     function testAnInstallInEnableModeStaysInAssociatedStorage() public {
-        KernelInstall[] memory rootOnly = new KernelInstall[](1);
-        rootOnly[0] = packages[0];
-        account = kernelFactory.deploy(rootOnly, 1);
+        account = kernelFactory.deploy(_rootInstalls(address(rootValidator), _passkeyRootData(ROOT_KEY)), 1);
         KernelInstall[] memory method = _method(PERMISSION_ID);
         PackedUserOperation memory propose = _op(
             account,
@@ -365,9 +363,9 @@ contract TimelockPolicyKernelTest is KernelV4Harness {
     ///      the root validator's onUninstall and onInstall.
     function _recoveryCallPolicy() private view returns (bytes memory) {
         Permission[] memory permissions = new Permission[](3);
-        permissions[0] = _allow(address(timelock), TimelockPolicy.createProposal.selector);
-        permissions[1] = _allow(address(rootValidator), WeightedValidator.onUninstall.selector);
-        permissions[2] = _allow(address(rootValidator), WeightedValidator.onInstall.selector);
+        permissions[0] = _allow(address(rootValidator), WeightedValidator.onUninstall.selector);
+        permissions[1] = _allow(address(rootValidator), WeightedValidator.onInstall.selector);
+        permissions[2] = _allow(address(timelock), TimelockPolicy.createProposal.selector);
         return abi.encode(permissions);
     }
 

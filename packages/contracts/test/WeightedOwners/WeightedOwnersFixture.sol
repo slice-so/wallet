@@ -7,6 +7,7 @@ import {Permission, ParamRule, CallType} from "../../src/policies/ScopedCallPoli
 import {TimelockPolicy} from "../../src/policies/TimelockPolicy.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
+import {AccountRoute} from "../utils/AccountRoute.sol";
 import {KernelV4Harness} from "../utils/KernelV4Harness.sol";
 import {ViemVerificationBytecode} from "../utils/ViemVerificationBytecode.sol";
 
@@ -27,6 +28,11 @@ abstract contract WeightedOwnersFixture is KernelV4Harness {
     bytes32 internal constant ERC6492_MAGIC = 0x6492649264926492649264926492649264926492649264926492649264926492;
     WeightedValidator internal validator;
     WeightedSigner internal signer;
+
+    /// @dev This contract stands for an account too, which keeps its owners in its own storage.
+    fallback() external payable {
+        AccountRoute.run(address(validator));
+    }
 
     function _owners() internal {
         validator = new WeightedValidator();
@@ -187,9 +193,9 @@ abstract contract WeightedOwnersFixture is KernelV4Harness {
         bytes memory guardianConfig
     ) internal view returns (KernelInstall[3] memory packages) {
         Permission[] memory rules = new Permission[](3);
-        rules[0] = _allow(timelock, TimelockPolicy.createProposal.selector);
-        rules[1] = _allow(address(validator), WeightedValidator.onUninstall.selector);
-        rules[2] = _allow(address(validator), WeightedValidator.onInstall.selector);
+        rules[0] = _allow(address(validator), WeightedValidator.onUninstall.selector);
+        rules[1] = _allow(address(validator), WeightedValidator.onInstall.selector);
+        rules[2] = _allow(timelock, TimelockPolicy.createProposal.selector);
         packages[0] = _policyInstall(PERMISSION, callPolicy, abi.encode(rules));
         packages[1] = _policyInstall(PERMISSION, timelock, abi.encode(uint48(3 days), uint48(30 days), address(0)));
         packages[2] = _signerInstall(PERMISSION, guardianSigner, guardianConfig);

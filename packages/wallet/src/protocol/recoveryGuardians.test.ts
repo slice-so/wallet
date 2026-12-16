@@ -63,7 +63,7 @@ import {
 } from "./weightedApproval"
 
 // WeightedSigner's address in Slice's manifest.
-const signerModule: Address = "0xD026c00C33c06a32b770d68e490cb295583e05Fb"
+const signerModule: Address = "0x477c2f1670Efec2f150f196ee92017c192f97404"
 const account = getAddress("0x000000000000000000000000000000000000acc0")
 const permissionId = "0x5ec0e7ed"
 const replayableNonce =
@@ -486,10 +486,10 @@ describe("recovery guardians", () => {
       "0xa5abc3874b84660be9cfd22be90794258e9fba85dc5d23902dc3a69dee8b99b1"
     )
     expect(hashTypedData(approval())).toBe(
-      "0xe4e6b8f83699541ed251e6d454d9eeb1c5e7b7772f5b8629e9f1c3a53c835e0e"
+      "0x9dbb8951a516eb1abd2a8df26d2e66ded8d1f15125f87edaab29fe177af67be4"
     )
     expect(hashTypedData(finalization())).toBe(
-      "0x709e3e1e11a0e68e35bf6d72599b558f42429a39e63728d750a8b7afb5a531af"
+      "0x0a95cc7446f99757897c9f0123cf35ff6a9d75644f8e75c312f7babb7282148b"
     )
   })
 

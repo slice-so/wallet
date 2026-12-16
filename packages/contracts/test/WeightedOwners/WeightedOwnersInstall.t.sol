@@ -3,9 +3,11 @@ pragma solidity ^0.8.30;
 
 import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOperation.sol";
 import {IModule} from "../../src/kernel-7579-plugins/src/interfaces/IERC7579Modules.sol";
+import {AccountOwners} from "../../src/base/AccountOwners.sol";
 import {WeightedValidator} from "../../src/validators/WeightedValidator.sol";
 import {WeightedSigner} from "../../src/signers/WeightedSigner.sol";
 import {WeightedOwnersFixture} from "./WeightedOwnersFixture.sol";
+import {OwnersAccount} from "../utils/AccountRoute.sol";
 import {WalletAccountCode} from "../utils/WalletAccountCode.sol";
 
 /// @dev WeightedValidator's and WeightedSigner's installs, removals, refusals and events, and
@@ -44,7 +46,7 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
             owners[1]
         );
         for (uint256 i; i < refused.length; i++) {
-            vm.expectRevert(WeightedValidator.NonCanonicalConfiguration.selector);
+            vm.expectRevert(AccountOwners.NonCanonicalConfiguration.selector);
             validator.onInstall(refused[i]);
             vm.expectRevert(WeightedSigner.NonCanonicalConfiguration.selector);
             signer.onInstall(bytes.concat(ID, refused[i]));
@@ -74,7 +76,7 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
         owners[1] = _owner(BOB, 2);
         weights[0] = 1;
         weights[1] = 1;
-        vm.expectRevert(WeightedValidator.OwnerAlreadyEnabled.selector);
+        vm.expectRevert(AccountOwners.OwnerAlreadyEnabled.selector);
         validator.onInstall(abi.encode(owners, weights, uint24(2), bytes32(0)));
         vm.expectRevert(WeightedSigner.SignerAlreadyEnabled.selector);
         signer.onInstall(bytes.concat(ID, abi.encode(owners, weights, uint24(2), bytes32(0))));
@@ -95,13 +97,13 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
             abi.encode(alice, one, uint24(2), bytes32(0))
         ];
         bytes4[7] memory validatorErrors = [
-            WeightedValidator.LengthMismatch.selector,
-            WeightedValidator.EmptyOwners.selector,
-            WeightedValidator.ZeroThreshold.selector,
-            WeightedValidator.OwnerCannotBeSelf.selector,
-            WeightedValidator.ZeroAddressOwner.selector,
-            WeightedValidator.ZeroWeight.selector,
-            WeightedValidator.ThresholdExceedsTotalWeight.selector
+            AccountOwners.LengthMismatch.selector,
+            AccountOwners.EmptyOwners.selector,
+            AccountOwners.ZeroThreshold.selector,
+            AccountOwners.OwnerCannotBeSelf.selector,
+            AccountOwners.ZeroAddressOwner.selector,
+            AccountOwners.ZeroWeight.selector,
+            AccountOwners.ThresholdExceedsTotalWeight.selector
         ];
         bytes4[7] memory signerErrors = [
             WeightedSigner.LengthMismatch.selector,
@@ -185,7 +187,7 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
     /// @dev Each install reports its hash, threshold and total weight; the signer's events carry
     ///      the permission id.
     function testInstallsReportTheirConfiguration() public {
-        address wallet = WalletAccountCode.give(makeAddr("wallet"));
+        address wallet = WalletAccountCode.give(makeAddr("wallet"), address(new OwnersAccount(address(validator))));
         vm.startPrank(wallet);
         vm.expectEmit(address(validator));
         emit WeightedValidator.OwnerAdded(_owner(ALICE, 0), wallet, 1);
@@ -220,7 +222,7 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
     }
 
     function testUninstallEmitsConfigurationRemovedWithTheHashAndClearsIt() public {
-        address wallet = WalletAccountCode.give(makeAddr("wallet"));
+        address wallet = WalletAccountCode.give(makeAddr("wallet"), address(new OwnersAccount(address(validator))));
         vm.startPrank(wallet);
         validator.onInstall(_config(ALICE, 0));
         signer.onInstall(bytes.concat(ID, _config(ALICE, 0)));
@@ -244,12 +246,15 @@ contract WeightedOwnersInstallTest is WeightedOwnersFixture {
     }
 
     /// @dev Anything but a wallet account (here a key, then this test contract) installs and removes
-    ///      a configuration for itself as before, and logs nothing.
+    ///      a configuration for itself as before, and logs nothing. A key has no storage of its own,
+    ///      so it has no owners for the validator to change.
     function testOnlyWalletAccountsLog() public {
         vm.recordLogs();
         vm.startPrank(makeAddr("key"));
+        vm.expectRevert();
         validator.onInstall(_mixedConfig(2));
         signer.onInstall(bytes.concat(ID, _mixedConfig(2)));
+        vm.expectRevert();
         validator.onUninstall("");
         signer.onUninstall(bytes.concat(ID));
         vm.stopPrank();

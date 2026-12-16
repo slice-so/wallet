@@ -9,12 +9,15 @@ import { encodeSliceWalletRootValidatorData } from "../protocol/accountPredictio
 import {
   getKernelFactoryArgs,
   kernelFactoryAbi,
-  kernelModuleType,
   predictKernelAddress,
   resolveSliceWalletDeployment,
   sliceWalletDeploymentProfiles
 } from "../protocol/kernel"
 import { buildRecoveryPermissionInitConfig } from "../protocol/recovery"
+import {
+  getSliceWalletRootInstalls,
+  readSliceWalletRootInstalls
+} from "../protocol/rootInstalls"
 import type { SliceWalletRegisteredRootCredential } from "../protocol/types/account"
 import type { SliceKernelInstall } from "../protocol/types/kernel"
 import type { SliceWalletRegistryCredential } from "../types/registry"
@@ -43,12 +46,10 @@ export const getSliceWalletAccountCreation = ({
 }): SliceWalletAccountCreation => {
   const deployment = resolveSliceWalletDeployment({ chainId, factoryVersion })
   const packages: readonly SliceKernelInstall[] = [
-    {
-      internalData: "0x",
-      module: deployment.rootValidator,
-      moduleData: encodeSliceWalletRootValidatorData(credential),
-      moduleType: kernelModuleType.validator
-    },
+    ...getSliceWalletRootInstalls({
+      rootData: encodeSliceWalletRootValidatorData(credential),
+      rootValidator: deployment.rootValidator
+    }),
     ...initConfig
   ]
   const derived = predictKernelAddress({
@@ -141,13 +142,11 @@ export const assertSliceWalletAccountCreation = ({
       "The creation is not KernelFactory's deploy call."
     )
   }
-  const root = packages[0]
+  const root = readSliceWalletRootInstalls(packages)
   if (
-    root === undefined ||
-    root.moduleType !== kernelModuleType.validator ||
-    root.internalData !== "0x" ||
+    root === null ||
     !candidates.some(({ rootValidator }) =>
-      isAddressEqual(root.module, rootValidator)
+      isAddressEqual(root.rootValidator, rootValidator)
     )
   ) {
     throw new SliceWalletAccountCreationError(
@@ -156,7 +155,7 @@ export const assertSliceWalletAccountCreation = ({
   }
   const derives = candidates.some(
     (deployment) =>
-      isAddressEqual(root.module, deployment.rootValidator) &&
+      isAddressEqual(root.rootValidator, deployment.rootValidator) &&
       isAddressEqual(
         predictKernelAddress({
           factory: deployment.factory,

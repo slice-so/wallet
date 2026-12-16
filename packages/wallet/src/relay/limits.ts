@@ -93,7 +93,7 @@ export const sliceWalletRelayLimits = {
     callData: 8_192,
     /**
      * Turning recovery on with sixteen guardians and the target's markers
-     * (1,024,696 measured), and a change from one such method to another,
+     * (789,643 measured), and a change from one such method to another,
      * with room.
      */
     callGasLimit: 1_300_000n,
@@ -133,8 +133,8 @@ export const sliceWalletRelayLimits = {
    * (`perByteGas` each): the gas a `handleOps` transaction spends on it that
    * EntryPoint doesn't measure, the transaction's 21,000 and EntryPoint's
    * own handling of the operation, as if it were sent alone.
-   * `AccountChangeGas.t.sol` measures 102,116 for an operation of 1,152
-   * bytes, 161,532 for 4,576 and 243,153 for 8,288, all under this; an
+   * `AccountChangeGas.t.sol` measures 102,072 for an operation of 1,152
+   * bytes, 161,837 for 4,576 and 244,158 for 8,288, all under this; an
    * owner's leanSPHINCS change of 13,568 bytes repays the relayer its full
    * margin.
    */
