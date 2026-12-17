@@ -63,7 +63,11 @@ test("the registration assertion binds the second owner and the factory, replay 
     recoveryGuardians
   }
   expect(
-    getSliceWalletRegistryProofChallenge({ ...registration, ...credential })
+    getSliceWalletRegistryProofChallenge({
+      ...registration,
+      ...passkey,
+      localOwnerKeys: [creationLocalSigner]
+    })
   ).not.toBe(
     getSliceWalletRegistryProofChallenge({ ...registration, ...passkey })
   )

@@ -283,7 +283,6 @@ export const getSliceWalletRegistryProofChallenge = ({
   accountIndex,
   localOwnerKeys,
   publicKey,
-  creationLocalSigner,
   recoveryGuardians,
   registrationKind
 }: {
@@ -293,7 +292,6 @@ export const getSliceWalletRegistryProofChallenge = ({
   credentialIdHash: Hex
   localOwnerKeys?: readonly Hex[]
   publicKey: Hex
-  creationLocalSigner?: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
   registrationKind: SliceWalletCredentialRegistrationKind
 }) =>
@@ -314,9 +312,6 @@ export const getSliceWalletRegistryProofChallenge = ({
             credentialIdHash,
             String(assertSliceWalletAccountIndex(accountIndex)),
             keccak256(publicKey),
-            ...(creationLocalSigner === undefined
-              ? []
-              : [keccak256(creationLocalSigner)]),
             recoveryGuardians === undefined
               ? "none"
               : keccak256(

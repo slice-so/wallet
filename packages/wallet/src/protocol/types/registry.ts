@@ -25,8 +25,7 @@ export type RegisterSliceWalletCredentialInput = {
   credentialId: string
   credentialProof: SliceWalletCredentialProof
   factoryVersion?: string
-  creationLocalSigner?: Hex
-  /** Additional local devices also proving possession at creation. */
+  /** The creation's local owners, each with its own approval of the registration. */
   localOwners?: readonly { publicKey: Hex; approval: Hex }[]
   publicKey: Hex
   recoveryGuardians?: SliceWalletRecoveryGuardians
