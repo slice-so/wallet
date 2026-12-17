@@ -153,9 +153,9 @@ export const parseSliceWalletRecoverySession = (
         (chainId) => !Number.isSafeInteger(chainId) || chainId <= 0
       ) ||
       // A recovery key's session is named by the passkey its accounts were
-      // created with; a wallet's or a passkey guardian's by its guardians,
-      // and never by that passkey.
-      (parsed.signer === "wallet" || parsed.signer === "passkey"
+      // created with; a wallet's, a passkey guardian's or a recovery phrase's
+      // by its guardians, and never by that passkey.
+      (parsed.signer !== undefined || parsed.recoveryGuardians !== undefined
         ? parsed.credentialIdHash !== undefined ||
           parsed.credentialPublicKey !== undefined ||
           !isGuardians(parsed.recoveryGuardians)
@@ -237,13 +237,13 @@ export const loadSliceWalletRecoverySession = ({
   recoveryGuardians,
   storage
 }: {
-  /** The one account a wallet recovers. */
+  /** The one account a wallet, a passkey guardian or a phrase recovers. */
   account: Address
   chainIds: readonly number[]
-  /** The passkey a recovery key's accounts were created with; null for a wallet. */
+  /** The passkey a recovery key's accounts were created with; null for any other. */
   credential: { credentialIdHash: Hex; publicKey: Hex } | null
   guardianAddress: Address
-  /** The guardians a wallet's recovery runs with. */
+  /** The guardians a recovery without that passkey runs with. */
   recoveryGuardians?: SliceWalletRecoveryGuardians
   storage: Storage
 }) => {

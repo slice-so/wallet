@@ -11,6 +11,7 @@ import { loadSliceWalletAccountActivity } from "../accountActivity"
 import {
   buildRecoveryPermissionInitConfig,
   createSliceWalletRecoveryGuardians,
+  type SliceKernelInstall,
   type SliceWalletLeanSphincsSigner,
   type SliceWalletRecoveryGuardians
 } from "../protocol/index"
@@ -20,7 +21,10 @@ import {
 } from "../protocol/kernel"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
 import { recoveryCreationOwners } from "../recoveryCreation"
-import { getSliceWalletAccountCreation } from "../rotation/creation"
+import {
+  assertSliceWalletAccountCreation,
+  getSliceWalletAccountCreation
+} from "../rotation/creation"
 import type {
   CreateSliceWalletRecoveryRuntimeParameters,
   SliceWalletRecoveryAccount,
@@ -29,6 +33,7 @@ import type {
 } from "../types/recoveryRuntime"
 import { enumerateSliceWalletRecoveryCodeAccounts } from "./accounts"
 import { readSliceWalletRecoveryRoots } from "./chain"
+import { findSliceWalletRecoveryPhraseAccounts } from "./chainLookup"
 import { readSliceWalletRecoveryContext } from "./context"
 import { createSliceWalletRecoveryNotice } from "./flow"
 import { createSliceWalletRecoveryRuntime } from "./runtime"
@@ -146,6 +151,145 @@ export const getSliceWalletRecoveryWalletCandidates = ({
   )
 }
 
+/** How an account was created, once something checks that it derives it. */
+type KnownCreation = {
+  accountIndex: number
+  /** Throws where the creation doesn't derive the account. */
+  assertDerives: () => void
+  factoryVersion: string
+  initConfig: readonly SliceKernelInstall[]
+}
+
+/**
+ * Which of `candidates` is the account's recovery on some chain, the first in
+ * order: each chain is asked directly, once per candidate. Null when none is
+ * anywhere. `createdWithRecovery` says whether its creation installs them, and
+ * is null where the creation isn't known or doesn't derive the account.
+ */
+const findAccountRecovery = async ({
+  account,
+  allowedChainIds,
+  authorizationChainId,
+  candidates,
+  connect,
+  creation
+}: {
+  account: Address
+  allowedChainIds: readonly number[]
+  authorizationChainId: number
+  candidates: readonly SliceWalletRecoveryGuardians[]
+  connect: UnlockParameters["connect"]
+  creation?: KnownCreation
+}) => {
+  // Without its creation, the account opens where it is deployed, under the
+  // root it holds there, and that one read of each chain says where it has
+  // code; a chain it missed tells nothing either way.
+  const roots =
+    creation === undefined
+      ? await readSliceWalletRecoveryRoots({
+          account,
+          chainIds: allowedChainIds,
+          connect
+        })
+      : null
+  const factoryVersion = resolveSliceWalletDeployment({
+    chainId: authorizationChainId,
+    factoryVersion:
+      creation?.factoryVersion ??
+      (roots?.find((root) => root?.profile)?.profile ||
+        sliceWalletCurrentDeploymentProfileId)
+  }).profile.id
+  /** Whether the account's creation installs `guardians`; null when unknown. */
+  const createdWith = async (guardians: SliceWalletRecoveryGuardians) => {
+    if (creation === undefined) return null
+    try {
+      const { initConfig } = await buildRecoveryPermissionInitConfig({
+        chainId: authorizationChainId,
+        factoryVersion,
+        recoveryGuardians: guardians
+      })
+      creation.assertDerives()
+      return initConfig.every((install) =>
+        creation.initConfig.some(
+          (candidate) =>
+            candidate.moduleType === install.moduleType &&
+            isAddressEqual(candidate.module, install.module) &&
+            candidate.moduleData.toLowerCase() ===
+              install.moduleData.toLowerCase() &&
+            candidate.internalData.toLowerCase() ===
+              install.internalData.toLowerCase()
+        )
+      )
+    } catch {
+      // A creation that doesn't derive the account tells nothing about it.
+      return null
+    }
+  }
+  const chains = allowedChainIds.map((chainId, index) => {
+    const network = connect(chainId)
+    const publicClient = createPublicClient({
+      chain: network.chain,
+      transport: network.transport
+    })
+    return {
+      chain: network.chain,
+      chainId,
+      // Read once for every candidate; a chain that doesn't answer is
+      // skipped, and tells nothing either way.
+      deployed:
+        roots === null
+          ? publicClient.getCode({ address: account }).then(
+              (code) => code !== undefined && code !== "0x",
+              () => null
+            )
+          : Promise.resolve(roots[index]?.deployed ?? null),
+      publicClient,
+      signerModule: resolveSliceWalletDeployment({ chainId, factoryVersion })
+        .manifest.contracts.weightedSigner.address
+    }
+  })
+  let unread = 0
+  for (const guardians of candidates) {
+    const createdWithRecovery = await createdWith(guardians)
+    const found = await Promise.all(
+      chains.map(async (chain) => {
+        const deployed = await chain.deployed
+        if (deployed === null) return null
+        return readSliceWalletRecoveryContext({
+          account,
+          chain,
+          createdWithRecovery,
+          deployed,
+          expectedGuardians: guardians,
+          factoryVersion,
+          requestKeys: []
+        }).catch(() => null)
+      })
+    )
+    unread = found.filter((standing) => standing === null).length
+    const at = found.findIndex((standing) => standing?.kind === "recoverable")
+    const chain = chains[at]
+    if (chain === undefined) continue
+    const [activity] = await loadSliceWalletAccountActivity([account], {
+      batchFetch: connect(chain.chainId).batchFetch
+    })
+    return {
+      chainId: chain.chainId,
+      createdWithRecovery,
+      guardians,
+      opened: {
+        account,
+        accountIndex: creation?.accountIndex ?? 0,
+        activity: activity as NonNullable<typeof activity>
+      }
+    }
+  }
+  // No chain answered: that nothing here recovers the account isn't known.
+  if (unread === chains.length)
+    throw new Error("The network could not be reached to read the account.")
+  return null
+}
+
 /**
  * Opens one account's recovery with a connected wallet. The account is
  * given: typed, read from a link, or prefilled by a lookup, since nothing
@@ -179,137 +323,168 @@ export const unlockSliceWalletRecoveryWallet = async ({
   signerAddress: Address
 }): Promise<SliceWalletRecoveryUnlock | null> => {
   const account = getAddress(typed)
-  // Without its creation, the account opens where it is deployed, under the
-  // root it holds there, and that one read of each chain says where it has
-  // code; a chain it missed tells nothing either way.
-  const roots =
-    creation === undefined
-      ? await readSliceWalletRecoveryRoots({
-          account,
-          chainIds: allowedChainIds,
-          connect: runtime.connect
+  const authorizationChainId = runtime.authorizations.chainId
+  const found = await findAccountRecovery({
+    account,
+    allowedChainIds,
+    authorizationChainId,
+    candidates:
+      candidates ??
+      getSliceWalletRecoveryWalletCandidates({ wallet: signerAddress }),
+    connect: runtime.connect,
+    ...(creation === undefined
+      ? {}
+      : {
+          creation: {
+            accountIndex: creation.accountIndex,
+            assertDerives: () =>
+              getSliceWalletAccountCreation({
+                account,
+                chainId: authorizationChainId,
+                owners: recoveryCreationOwners(creation),
+                factoryVersion: creation.factoryVersion,
+                index: BigInt(creation.accountIndex),
+                initConfig: creation.initConfig
+              }),
+            factoryVersion: creation.factoryVersion,
+            initConfig: creation.initConfig
+          }
         })
-      : null
-  const factoryVersion = resolveSliceWalletDeployment({
-    chainId: runtime.authorizations.chainId,
-    factoryVersion:
-      creation?.factoryVersion ??
-      (roots?.find((root) => root?.profile)?.profile ||
-        sliceWalletCurrentDeploymentProfileId)
-  }).profile.id
-  /** Whether the account's creation installs `guardians`; null when unknown. */
-  const createdWith = async (guardians: SliceWalletRecoveryGuardians) => {
-    if (creation === undefined) return null
-    try {
-      const { initConfig } = await buildRecoveryPermissionInitConfig({
-        chainId: runtime.authorizations.chainId,
-        factoryVersion,
-        recoveryGuardians: guardians
-      })
-      getSliceWalletAccountCreation({
-        account,
-        chainId: runtime.authorizations.chainId,
-        owners: recoveryCreationOwners(creation),
-        factoryVersion,
-        index: BigInt(creation.accountIndex),
-        initConfig: creation.initConfig
-      })
-      return initConfig.every((install) =>
-        creation.initConfig.some(
-          (candidate) =>
-            candidate.moduleType === install.moduleType &&
-            isAddressEqual(candidate.module, install.module) &&
-            candidate.moduleData.toLowerCase() ===
-              install.moduleData.toLowerCase() &&
-            candidate.internalData.toLowerCase() ===
-              install.internalData.toLowerCase()
-        )
-      )
-    } catch {
-      // A creation that doesn't derive the account tells nothing about it.
-      return null
-    }
-  }
-  const chains = allowedChainIds.map((chainId, index) => {
-    const network = runtime.connect(chainId)
-    const publicClient = createPublicClient({
-      chain: network.chain,
-      transport: network.transport
-    })
-    return {
-      chain: network.chain,
-      chainId,
-      // Read once for every candidate; a chain that doesn't answer is
-      // skipped, and tells nothing either way.
-      deployed:
-        roots === null
-          ? publicClient.getCode({ address: account }).then(
-              (code) => code !== undefined && code !== "0x",
-              () => null
-            )
-          : Promise.resolve(roots[index]?.deployed ?? null),
-      publicClient,
-      signerModule: resolveSliceWalletDeployment({ chainId, factoryVersion })
-        .manifest.contracts.weightedSigner.address
-    }
   })
-  let unread = 0
-  for (const guardians of candidates ??
-    getSliceWalletRecoveryWalletCandidates({ wallet: signerAddress })) {
-    const createdWithRecovery = await createdWith(guardians)
-    const found = await Promise.all(
-      chains.map(async (chain) => {
-        const deployed = await chain.deployed
-        if (deployed === null) return null
-        return readSliceWalletRecoveryContext({
+  if (found === null) return null
+  return {
+    accounts: [found.opened],
+    activate: () =>
+      createSliceWalletRecoveryRuntime({
+        ...runtime,
+        source: {
           account,
-          chain,
-          createdWithRecovery,
-          deployed,
-          expectedGuardians: guardians,
-          factoryVersion,
-          requestKeys: []
-        }).catch(() => null)
+          allowedChainIds,
+          ...(creation === undefined || found.createdWithRecovery === null
+            ? {}
+            : { creation }),
+          kind: "wallet",
+          payer,
+          provider,
+          recoveryGuardians: found.guardians,
+          signerAddress
+        }
+      }),
+    chainId: found.chainId,
+    defaultAccount: found.opened,
+    signer: "wallet",
+    signerAddress
+  }
+}
+
+/**
+ * Opens the recovery of the accounts a recovery phrase guards, found in the
+ * chains' own logs (`findSliceWalletRecoveryPhraseAccounts`), so it works
+ * with every Slice service gone. `unlocked` is null when the phrase is the
+ * recovery of no account on the chains that were read; `unread` names the
+ * ones whose RPC answered no log query. The phrase stays in the returned
+ * closure and only signs; `payer`, a key the host keeps in the page, sends
+ * every transaction. Where the account needs its other guardians too,
+ * `approve` collects them.
+ */
+export const unlockSliceWalletRecoveryPhrase = async ({
+  allowedChainIds,
+  contracts,
+  leanSphincs,
+  payer,
+  phrase,
+  signal,
+  ...runtime
+}: UnlockParameters &
+  Pick<
+    Parameters<typeof findSliceWalletRecoveryPhraseAccounts>[0],
+    "contracts"
+  > & {
+    leanSphincs: SliceWalletLeanSphincsSigner
+    payer: LocalAccount
+    phrase: string
+    signal?: AbortSignal
+  }): Promise<{
+  unlocked: SliceWalletRecoveryUnlock | null
+  unread: readonly number[]
+}> => {
+  const { accounts, unread } = await findSliceWalletRecoveryPhraseAccounts({
+    chainIds: allowedChainIds,
+    connect: runtime.connect,
+    ...(contracts === undefined ? {} : { contracts }),
+    leanSphincs,
+    phrase,
+    ...(signal === undefined ? {} : { signal })
+  })
+  const authorizationChainId = runtime.authorizations.chainId
+  const reads = await Promise.allSettled(
+    accounts.map(async ({ account, creation, guardianSets, recoverySeed }) => {
+      const found = await findAccountRecovery({
+        account,
+        allowedChainIds,
+        authorizationChainId,
+        // A log says a set was installed, never that it still is: the latest
+        // that some chain holds now is the account's.
+        candidates: [...guardianSets].reverse(),
+        connect: runtime.connect,
+        ...(creation === undefined
+          ? {}
+          : {
+              creation: {
+                accountIndex: creation.accountIndex,
+                assertDerives: () =>
+                  assertSliceWalletAccountCreation({
+                    account,
+                    chainId: authorizationChainId,
+                    creation
+                  }),
+                factoryVersion: creation.factoryVersion,
+                initConfig: creation.initConfig
+              }
+            })
       })
-    )
-    unread = found.filter((standing) => standing === null).length
-    const at = found.findIndex((standing) => standing?.kind === "recoverable")
-    const chain = chains[at]
-    if (chain === undefined) continue
-    const [activity] = await loadSliceWalletAccountActivity([account], {
-      batchFetch: runtime.connect(chain.chainId).batchFetch
+      return found === null ? null : { ...found, creation, recoverySeed }
     })
-    const opened = {
-      account,
-      accountIndex: creation?.accountIndex ?? 0,
-      activity: activity as NonNullable<typeof activity>
-    }
-    return {
-      accounts: [opened],
-      activate: () =>
-        createSliceWalletRecoveryRuntime({
+  )
+  signal?.throwIfAborted()
+  const live = reads.flatMap((read) =>
+    read.status === "fulfilled" && read.value !== null ? [read.value] : []
+  )
+  const [first] = live
+  if (first === undefined) {
+    const failed = reads.find((read) => read.status === "rejected")
+    if (failed !== undefined) throw failed.reason
+    return { unlocked: null, unread }
+  }
+  return {
+    unlocked: {
+      accounts: live.map(({ opened }) => opened),
+      activate: (selection = first.opened) => {
+        const chosen = live.find(({ opened }) =>
+          isAddressEqual(opened.account, selection.account)
+        )
+        if (chosen === undefined)
+          throw new Error("The recovery phrase doesn't recover that account.")
+        return createSliceWalletRecoveryRuntime({
           ...runtime,
           source: {
-            account,
+            account: chosen.opened.account,
             allowedChainIds,
-            ...(creation === undefined || createdWithRecovery === null
+            ...(chosen.creation === undefined
               ? {}
-              : { creation }),
-            kind: "wallet",
+              : { creation: chosen.creation }),
+            kind: "phrase",
+            leanSphincs,
             payer,
-            provider,
-            recoveryGuardians: guardians,
-            signerAddress
+            recoveryGuardians: chosen.guardians,
+            recoverySeed: chosen.recoverySeed
           }
-        }),
-      chainId: chain.chainId,
-      defaultAccount: opened,
-      signer: "wallet",
-      signerAddress
-    }
+        })
+      },
+      chainId: first.chainId,
+      defaultAccount: first.opened,
+      signer: "key"
+    },
+    unread
   }
-  // No chain answered: that this wallet recovers nothing there isn't known.
-  if (unread === chains.length)
-    throw new Error("The network could not be reached to read the account.")
-  return null
 }

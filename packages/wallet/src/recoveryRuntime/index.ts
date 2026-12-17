@@ -1,4 +1,8 @@
 export * from "./accounts"
+export {
+  findSliceWalletRecoveryPhraseAccounts,
+  readSliceWalletRecoveryCreation
+} from "./chainLookup"
 export * from "./completion"
 export * from "./errors"
 export * from "./execution"

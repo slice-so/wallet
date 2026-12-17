@@ -110,6 +110,7 @@ import {
   getSliceWalletCredentialIdHash
 } from "../registry"
 import { toSliceWalletPasskeyAssertion } from "../rootValidator"
+import { getSliceWalletAccountCreation } from "../rotation/creation"
 import {
   encodeSliceWalletChangeCallData,
   getSliceWalletReplayableEntryPointHash,
@@ -3405,6 +3406,91 @@ describe("recovery by a wallet, from the account's address alone", () => {
     ).rejects.toThrow(
       "This wallet isn’t one of the recovery wallets given for this account."
     )
+  })
+})
+
+describe("recovery by a phrase, from what the chains' logs told", () => {
+  it("sets the account up from its creation call, and resumes from the address and guardians alone", async () => {
+    const { initConfig } = await buildRecoveryPermissionInitConfig({
+      recoveryGuardians: keyGuardians
+    })
+    const creation = {
+      ...getSliceWalletAccountCreation({
+        account: keyAccount,
+        chainId: base.id,
+        credential,
+        index: 0n,
+        initConfig
+      }),
+      accountIndex: 0,
+      factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
+      initConfig
+    }
+    const open = (
+      chains: readonly ReturnType<typeof createChain>[],
+      known: typeof creation | undefined,
+      storage: Storage
+    ) =>
+      createSliceWalletRecoveryRuntime({
+        ...runtimeOptions(chains, { storage }),
+        source: {
+          account: keyAccount,
+          allowedChainIds: [base.id],
+          ...(known === undefined ? {} : { creation: known }),
+          kind: "phrase",
+          leanSphincs,
+          payer: keyPayer,
+          recoveryGuardians: keyGuardians,
+          recoverySeed
+        }
+      })
+    const deployedOnEthereum = async () => {
+      const chains = await createChains({
+        account: keyAccount,
+        creationGuardians: keyGuardians
+      })
+      chains[0].deploy()
+      return chains
+    }
+    const chains = await deployedOnEthereum()
+    const [ethereum, baseChain] = chains
+    const storage = createStorage()
+    const runtime = await open(chains, creation, storage)
+    await runtime.propose()
+    expect(ethereum.sent).toEqual(["handleOps"])
+    expect(baseChain.sent).toEqual(["deploy", "handleOps"])
+    expect((await runtime.getStatus()).signer).toBe("key")
+    // Named by its guardians, since the logs give no passkey, and holding
+    // no secret.
+    const session = readSession(storage)
+    expect(session).toMatchObject({
+      guardianAddress,
+      recoveryGuardians: keyGuardians
+    })
+    expect(session?.credentialIdHash).toBeUndefined()
+    expect(session?.signer).toBeUndefined()
+    expect(storage.getItem(sliceWalletRecoverySessionStorageKey)).not.toContain(
+      recoverySeed.slice(2)
+    )
+
+    // A later visit whose RPC no longer finds the deployment.
+    const later = await open(chains, undefined, storage)
+    advanceAll(chains, delay + 10n)
+    await later.execute()
+    for (const { root } of chains)
+      expect(root).toEqual(ownerOf(replacement.publicKey))
+
+    // Another account's creation deploys nothing: this one recovers where
+    // it lives.
+    const others = await deployedOnEthereum()
+    const alone = await open(
+      others,
+      { ...creation, account: wallet.address },
+      createStorage()
+    )
+    expect((await alone.getStatus()).leftOut).toMatchObject([
+      { chainId: base.id, reason: "creation-unknown" }
+    ])
   })
 })
 

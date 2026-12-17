@@ -68,7 +68,10 @@ import {
   createSliceWalletLocalRootSigner,
   createSliceWalletRegisteredKernelAccount
 } from "../rootValidator"
-import { getSliceWalletAccountCreation } from "../rotation/creation"
+import {
+  assertSliceWalletAccountCreation,
+  getSliceWalletAccountCreation
+} from "../rotation/creation"
 import { getSliceWalletReplayableOperationHash } from "../rotation/operation"
 import {
   parseSliceWalletReplayableUserOperation,
@@ -95,6 +98,7 @@ import type {
   SliceWalletRecoveryTemporaryCredential
 } from "../types/recoveryRuntime"
 import type {
+  SliceWalletAccountCreation,
   SliceWalletReplayableOperation,
   SliceWalletReplayableUserOperation
 } from "../types/rotation"
@@ -380,17 +384,35 @@ export const createSliceWalletRecoveryRuntime = async ({
   const { payer } = source
   let recoveryGuardians: SliceWalletRecoveryGuardians
   /**
-   * How the account was created: its first passkey and installs. Null when
-   * a wallet or a passkey guardian recovers it by its address alone.
+   * How the account was created: its installs, and its owners or, from a
+   * chain's logs, the call itself. Null when it is recovered by its address
+   * alone.
    */
-  let origin: {
-    owners: ReturnType<typeof recoveryCreationOwners>
-    credential: { credentialIdHash: Hex; publicKey: Hex }
-    initConfig: readonly SliceKernelInstall[]
-  } | null
+  let origin:
+    | ({ initConfig: readonly SliceKernelInstall[] } & (
+        | {
+            call?: undefined
+            credential: { credentialIdHash: Hex; publicKey: Hex }
+            owners: ReturnType<typeof recoveryCreationOwners>
+          }
+        | { call: SliceWalletAccountCreation }
+      ))
+    | null
   if (source.kind !== "code") {
     account = getAddress(source.account)
-    if (source.kind === "wallet") {
+    if (source.kind === "phrase") {
+      const signer = await createSliceWalletRecoveryCodeSigner({
+        leanSphincs: source.leanSphincs,
+        recoverySeed: source.recoverySeed
+      })
+      guardianAddress = getSliceWalletRecoveryGuardianId({
+        kind: "recovery-code",
+        leanSphincs: signer.leanSphincsKey
+      })
+      finalize = (typedData) =>
+        signer.approve(typedData as Parameters<typeof signer.approve>[0])
+      recoveryGuardians = source.recoveryGuardians
+    } else if (source.kind === "wallet") {
       guardianAddress = getAddress(source.signerAddress)
       const wallet = createSliceWalletRecoveryWalletSigner({
         address: guardianAddress,
@@ -432,6 +454,18 @@ export const createSliceWalletRecoveryRuntime = async ({
       accountIndex = 0
       creationProfile = null
       origin = null
+    } else if (source.kind === "phrase") {
+      const {
+        accountIndex: index,
+        factoryVersion,
+        initConfig
+      } = source.creation
+      accountIndex = assertSliceWalletAccountIndex(index)
+      creationProfile = resolveSliceWalletDeployment({
+        chainId: authorizations.chainId,
+        factoryVersion
+      }).profile.id
+      origin = { call: source.creation, initConfig }
     } else {
       accountIndex = assertSliceWalletAccountIndex(source.creation.accountIndex)
       creationProfile = resolveSliceWalletDeployment({
@@ -521,13 +555,15 @@ export const createSliceWalletRecoveryRuntime = async ({
   const subject =
     source.kind === "code"
       ? "this recovery key"
-      : guardians.guardians.length > 1
-        ? source.kind === "wallet"
-          ? "these wallets"
-          : "these guardians"
-        : source.kind === "wallet"
-          ? "this wallet"
-          : "this passkey"
+      : source.kind === "phrase"
+        ? "this recovery phrase"
+        : guardians.guardians.length > 1
+          ? source.kind === "wallet"
+            ? "these wallets"
+            : "these guardians"
+          : source.kind === "wallet"
+            ? "this wallet"
+            : "this passkey"
 
   // Every chain of the authorization chain's environment, the authorization
   // chain first: one replayable operation never spans development and
@@ -580,6 +616,14 @@ export const createSliceWalletRecoveryRuntime = async ({
   const creation = ((known) => {
     if (known === null) return null
     try {
+      if (known.call !== undefined) {
+        assertSliceWalletAccountCreation({
+          account,
+          chainId: authorizations.chainId,
+          creation: known.call
+        })
+        return known.call
+      }
       return getSliceWalletAccountCreation({
         account,
         chainId: authorizations.chainId,
@@ -658,8 +702,10 @@ export const createSliceWalletRecoveryRuntime = async ({
       recoveryGuardians: guardians
     })
   }
-  const signerKind = source.kind === "code" ? "key" : source.kind
-  const sessionSigner = source.kind === "code" ? {} : { signer: source.kind }
+  // A phrase's key is a recovery key, whose session names no signer.
+  const signerKind =
+    source.kind === "code" || source.kind === "phrase" ? "key" : source.kind
+  const sessionSigner = signerKind === "key" ? {} : { signer: signerKind }
 
   /** The calls making `replacement` the root under its salt, the same on every chain. */
   const rotationCalls = ({
@@ -687,10 +733,12 @@ export const createSliceWalletRecoveryRuntime = async ({
     recoveredRoot: sliceWalletRecoveryStorageKeys.recoveredRoot(account)
   }
   // A recovery key's session is named by the passkey its accounts were
-  // created with; a wallet's by its guardians and the one account it was
+  // created with; any other's by its guardians and the one account it was
   // given, whether or not that account's creation is known.
   const sessionCredential =
-    source.kind === "code" ? (origin?.credential ?? null) : null
+    source.kind === "code" && origin !== null && origin.call === undefined
+      ? origin.credential
+      : null
   const loadSession = () =>
     loadSliceWalletRecoverySession({
       account,
@@ -1376,8 +1424,8 @@ export const createSliceWalletRecoveryRuntime = async ({
   }
 
   /**
-   * How a wallet's account was created is known to this page alone, from a
-   * lookup, where a recovery key carries it in its backup. So a wallet's
+   * How a wallet's or a phrase's account was created is known to this page
+   * alone, from a lookup, where a recovery key carries it in its backup. So its
    * recovery sets the account up wherever it runs before it journals
    * anything: a later visit, which opens it by the account's address, finds
    * it deployed on every chain of its requests. Deploying it changes

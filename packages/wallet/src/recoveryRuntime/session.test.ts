@@ -460,6 +460,11 @@ describe("recovery session checkpoints", () => {
     expect(() => load(account, { ...recoveryGuardians, threshold: 1 })).toThrow(
       "another recovery"
     )
+    // A recovery phrase's is named the same way, with no signer of its own.
+    const { signer: _signer, ...phrase } = bare
+    expect(parseSliceWalletRecoverySession(JSON.stringify(phrase))).toEqual(
+      phrase
+    )
     // A wallet's session carries its guardians and no passkey; a key's the
     // passkey and no guardians.
     for (const session of [

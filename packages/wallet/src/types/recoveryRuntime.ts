@@ -31,6 +31,7 @@ import type {
 } from "./recovery"
 import type { SliceWalletRecoveryReplacement } from "./recoveryRequest"
 import type {
+  SliceWalletAccountCreation,
   SliceWalletReplayableOperation,
   SliceWalletReplayableUserOperation,
   SliceWalletRotationPayer
@@ -119,8 +120,8 @@ export type SliceWalletRecoverySession = {
   /**
    * The passkey the accounts were created with: what names a recovery
    * key's session, which recovers every account of that passkey. Absent,
-   * with its key, for a wallet's or a passkey guardian's, which recovers the
-   * one account it was given and is named by it.
+   * with its key, for a wallet's, a passkey guardian's or a recovery
+   * phrase's, which recovers the one account it was given and is named by it.
    */
   credentialIdHash?: Hex
   credentialPublicKey?: Hex
@@ -128,12 +129,12 @@ export type SliceWalletRecoverySession = {
   guardianAddress: Address
   idCredential: SliceWalletRecoverySessionCredential | null
   /**
-   * The guardians a wallet's or a passkey guardian's recovery runs with, it
-   * among them: a later visit opens it with the same ones. Absent for a
-   * recovery key, which carries its account's.
+   * The guardians a wallet's, a passkey guardian's or a recovery phrase's
+   * recovery runs with, it among them: a later visit opens it with the same
+   * ones. Absent for a recovery key, which carries its account's.
    */
   recoveryGuardians?: SliceWalletRecoveryGuardians
-  /** A wallet or a passkey guardian signs this recovery; absent for a recovery key. */
+  /** A wallet or a passkey guardian signs this recovery; absent for a recovery key or phrase. */
   signer?: "passkey" | "wallet"
 }
 
@@ -384,7 +385,7 @@ export type SliceWalletRecoveryRuntimeStatus = SliceWalletRecoveryTiming & {
   payerAddress: Address
   pending: SliceWalletPendingRecovery | null
   recoveredRoot: SliceWalletRecoveredRoot | null
-  /** Who signs: the recovery key, the user's wallet or a guardian's passkey. */
+  /** Who signs: the recovery key or phrase, the user's wallet or a guardian's passkey. */
   signer: "key" | "passkey" | "wallet"
 }
 
@@ -514,6 +515,22 @@ export type SliceWalletRecoveryRuntimeSource =
       recoveryGuardians?: SliceWalletRecoveryGuardians
       /** One prompt of the guardian's passkey, its PRF asked for under the guardian's input. */
       sign: SliceWalletOwnerSigner
+    }
+  | {
+      /** The account to recover, as its chains' logs named it. */
+      account: Address
+      allowedChainIds: readonly number[]
+      /** How the account was created, when its chains told; used only if it derives `account`. */
+      creation?: SliceWalletRecoveryDeployedCreation
+      kind: "phrase"
+      /** The leanSPHINCS signer, for the key at the phrase's position. */
+      leanSphincs: SliceWalletLeanSphincsSigner
+      /** Pays every transaction, as a recovery key's payer. The phrase only signs. */
+      payer: LocalAccount
+      /** The account's guardians, the phrase's among them. */
+      recoveryGuardians: SliceWalletRecoveryGuardians
+      /** The seed at the phrase's position for this account. */
+      recoverySeed: Hex
     }
 
 /**
@@ -686,6 +703,28 @@ export type SliceWalletRecoveryWalletAccount = {
   recoveryGuardians: SliceWalletRecoveryGuardians
 }
 
+/**
+ * An account's creation as the transaction that deployed it carries it: the
+ * KernelFactory call, checked to derive the account. The chain names its
+ * owners by their ids alone, so it holds no passkey.
+ */
+export type SliceWalletRecoveryDeployedCreation = SliceWalletAccountCreation & {
+  accountIndex: number
+  factoryVersion: string
+  initConfig: readonly SliceKernelInstall[]
+}
+
+/** An account whose logs name a recovery phrase's guardian. */
+export type SliceWalletRecoveryPhraseAccount = {
+  account: Address
+  /** How it was created, where its deployment was found and read. */
+  creation?: SliceWalletRecoveryDeployedCreation
+  /** Every guardian set with the phrase in it that a chain logged, oldest first. */
+  guardianSets: readonly SliceWalletRecoveryGuardians[]
+  /** The seed at the phrase's position for this account: a secret. */
+  recoverySeed: Hex
+}
+
 export type SliceWalletRecoveryAccountEnumeration = {
   batchFetch: SliceWalletRecoveryNetwork["batchFetch"]
   showAll?: boolean
@@ -707,7 +746,7 @@ export type SliceWalletRecoveryUnlock = {
   defaultAccount: Pick<SliceWalletRecoveryAccount, "account" | "accountIndex">
 } & (
   | {
-      /** A recovery key signs: it has no address. */
+      /** A recovery key or phrase signs: it has no address. */
       signer: "key"
     }
   | {
