@@ -1,5 +1,5 @@
 import { bytesToHex, type Hex, hexToBytes, sha256 } from "viem"
-import { sliceWalletOwnerKeyPattern } from "./protocol/ownerKey"
+import { isRecoveryOwnerKey } from "./recoveryReplacement"
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -15,10 +15,10 @@ export const getSliceWalletComparisonCode = (bytes: Uint8Array): string => {
   return [0, 4, 8, 12].map((start) => code.slice(start, start + 4)).join("-")
 }
 
-/** A code to compare the same passkey's public key on two devices. */
+/** A code to compare the same key on two devices: a passkey's, or a local owner's signer. */
 export const getSliceWalletPasskeyCode = (publicKey: Hex): string => {
   const bytes = hexToBytes(publicKey)
-  if (!sliceWalletOwnerKeyPattern.test(bytesToHex(bytes)))
+  if (!isRecoveryOwnerKey(bytesToHex(bytes)))
     throw new Error("Expected an uncompressed P-256 passkey public key.")
   return getSliceWalletComparisonCode(bytes)
 }

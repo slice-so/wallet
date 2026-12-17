@@ -28,7 +28,6 @@ import {
   type SliceKernelClient,
   type SliceWalletRecoveryGuardians,
   sliceWalletLeanSphincsProfile,
-  sliceWalletOwnerKeyPattern,
   sliceWalletRecoveryApprovalLimit
 } from "./protocol/index"
 import {
@@ -62,7 +61,10 @@ import {
   readSliceWalletRecoveryFinish
 } from "./recoveryFinishEncoding"
 import { readRecoveryTransaction, recoveryCallBytes } from "./recoveryFunding"
-import { getSliceWalletCredentialIdHash } from "./registry"
+import {
+  isRecoveryOwnerCredential,
+  recoveredCredentialHash
+} from "./recoveryReplacement"
 import { encodeSliceWalletHandleOps } from "./relay/batch"
 import { createSliceWalletEoaRotationPayer } from "./rotation/payers"
 import { serializeSliceWalletReplayableUserOperation } from "./rotation/serialization"
@@ -89,7 +91,10 @@ import type { SliceWalletReplayableUserOperation } from "./types/rotation"
  * request.
  */
 
-/** The format's version, by the kind of owner key it carries. */
+/**
+ * The format's version, by the kind of owner key it carries: a full owner
+ * signer is a longer passkey owner's, or a local owner's.
+ */
 const requestVersions = { paired: 2, passkey: 1, signer: 3 } as const
 /** The request's own key, as its nonce's top 192 bits. */
 const nonceKeyOf = (nonce: bigint) => nonce >> 64n
@@ -137,10 +142,10 @@ const assertRequest = (request: SliceWalletRecoveryRequest) => {
     throw new Error("The recovery request's nonce isn't a request's own.")
   if (
     size(request.replacement.credentialIdHash) !== 32 ||
-    !sliceWalletOwnerKeyPattern.test(request.replacement.publicKey) ||
+    !isRecoveryOwnerCredential(request.replacement) ||
     size(request.replacement.salt) !== 32
   )
-    throw new Error("The recovery request's passkey is invalid.")
+    throw new Error("The recovery request's new key is invalid.")
   const factoryVersion = stringToBytes(request.factoryVersion)
   if (factoryVersion.length === 0 || factoryVersion.length > 64)
     throw new Error("The recovery request's account version is invalid.")
@@ -315,7 +320,7 @@ const rebuildRotation = ({
 
 /**
  * Rebuilds what a request stands for: the execution rotates the account's
- * root to the request's passkey, and the creation records that execution as
+ * root to the request's new key, and the creation records that execution as
  * the permission's proposal. Nothing else can be approved through a request.
  * Both are one zero-fee operation for every chain, on the request's own key.
  */
@@ -739,7 +744,10 @@ export const getSliceWalletPendingRecoveryFinish = ({
         )
       },
       replacement: {
-        credentialIdHash: getSliceWalletCredentialIdHash(pending.credentialId),
+        credentialIdHash: recoveredCredentialHash(
+          pending.credentialId,
+          pending.credentialPublicKey
+        ),
         publicKey: pending.credentialPublicKey,
         salt: pending.rootSalt
       },

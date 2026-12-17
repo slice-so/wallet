@@ -7,9 +7,10 @@ import type { SliceRecoveryProposalStatus } from "./recovery"
 import type { SliceWalletReplayableOperation } from "./rotation"
 
 /**
- * The passkey a recovery makes the root's one owner, and the salt of that
- * install: chosen once for the recovery, so every chain installs the same
- * data and shares one install hash.
+ * The key a recovery makes the root's one owner, a passkey's or a local
+ * owner's, and the salt of that install: chosen once for the recovery, so
+ * every chain installs the same data and shares one install hash. A local
+ * owner's `credentialIdHash` is its signer's hash.
  */
 export type SliceWalletRecoveryReplacement = {
   credentialIdHash: Hex
@@ -48,7 +49,7 @@ export type SliceWalletRecoveryRequest = {
    */
   nonce: bigint
   permissionId: Hex
-  /** The passkey the recovery installs as the account's root. */
+  /** The key the recovery installs as the account's root. */
   replacement: SliceWalletRecoveryReplacement
 }
 

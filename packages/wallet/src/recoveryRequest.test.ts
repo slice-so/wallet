@@ -12,10 +12,13 @@ import {
 } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { decodeKernelCalls } from "./kernel/execution"
+import { getSliceWalletPasskeyCode } from "./passkeyCode"
 import {
   encodeSliceWalletOwnerKey,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
+  encodeSliceWalletSessionSigner,
+  getSliceWalletLocalOwner,
   getSliceWalletRecoveryConfigurationHash,
   readSliceWalletOwnerKey,
   recoverSliceWalletRecoveryApprovalSigner,
@@ -135,6 +138,75 @@ describe("recovery request link", () => {
     expect(getSliceWalletRecoveryFinishOperation(restored)).toEqual(
       getSliceWalletRecoveryFinishOperation(finish)
     )
+  })
+
+  it("recovers to a local key: its signer under its own hash in the approval and finish links", () => {
+    const local = getSliceWalletLocalOwner(
+      encodeSliceWalletSessionSigner(`0x${"44".repeat(36)}`)
+    )
+    const asked = {
+      ...request,
+      replacement: { ...local, salt: request.replacement.salt }
+    }
+    const decoded = decodeSliceWalletRecoveryRequest(
+      encodeSliceWalletRecoveryRequest(asked)
+    )
+    expect(decoded).toEqual(asked)
+    expect(getSliceWalletPasskeyCode(decoded.replacement.publicKey)).toMatch(
+      /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
+    )
+    const { execution } = getSliceWalletRecoveryRequestOperations(decoded)
+    expect(decodeKernelCalls(execution.userOperation.callData)).toEqual(
+      buildRecoveryRotationCalls({
+        credential: local,
+        salt: asked.replacement.salt
+      })
+    )
+    // The finish the runtime holds: its id for the key is the host's own,
+    // never a WebAuthn credential's, and takes no part in the key's name.
+    const userOperation = {
+      ...execution.userOperation,
+      signature: "0x1234" as const
+    }
+    const finish = getSliceWalletPendingRecoveryFinish({
+      chainIds: asked.chainIds,
+      factoryVersion: asked.factoryVersion,
+      pending: {
+        account: asked.account,
+        credentialId: "0d9f7f0e-6f5e-4a55-9a53-0c3f6b1f7a11",
+        credentialPublicKey: local.publicKey,
+        proposals: [
+          {
+            callData: userOperation.callData,
+            chainIds: asked.chainIds,
+            nonce: userOperation.nonce.toString(),
+            permissionId: asked.permissionId
+          }
+        ],
+        rootSalt: asked.replacement.salt
+      },
+      userOperation
+    })
+    if (finish === null) throw new Error("Expected the recovery's finish.")
+    expect(finish.replacement).toEqual(asked.replacement)
+    const restored = decodeSliceWalletRecoveryFinish(
+      encodeSliceWalletRecoveryFinish(finish)
+    )
+    expect(restored).toEqual(finish)
+    expect(getSliceWalletRecoveryFinishOperation(restored).callData).toBe(
+      userOperation.callData
+    )
+    // Under any other name, neither link is made.
+    const replacement = {
+      ...asked.replacement,
+      credentialIdHash: request.replacement.credentialIdHash
+    }
+    expect(() =>
+      encodeSliceWalletRecoveryRequest({ ...asked, replacement })
+    ).toThrow("The recovery request's new key is invalid.")
+    expect(() =>
+      encodeSliceWalletRecoveryFinish({ ...finish, replacement })
+    ).toThrow("The recovery finish's new key is invalid.")
   })
 
   it("carries the request whole in its fragment", () => {

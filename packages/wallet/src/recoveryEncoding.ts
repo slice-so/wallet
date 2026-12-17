@@ -10,6 +10,7 @@ import {
   slice
 } from "viem"
 import { sliceWalletLeanSphincsKeyBytes } from "./protocol/leanSphincs"
+import { readSliceWalletLocalOwnerKey } from "./protocol/localOwner"
 import { readSliceWalletOwnerKey } from "./protocol/ownerKey"
 
 export const recoveryLinkCheckLength = 4
@@ -32,16 +33,17 @@ export const uint = (value: bigint | number, bytes: number) =>
 
 // A full owner signer includes its verifiers and optional salt. Its length
 // varies, unlike the short key in the compact request and finish formats.
+// A local owner's signer is shorter than that key: a verifier and its key.
 export const encodeRecoverySigner = (key: Hex) => {
-  readSliceWalletOwnerKey(key)
+  if (readSliceWalletLocalOwnerKey(key) === null) readSliceWalletOwnerKey(key)
   return concat([uint(size(key), 1), key])
 }
 
 export const readRecoverySigner = (read: ReturnType<typeof reader>) => {
-  const length = Number(read.uint(1))
-  if (length <= recoveryShortKeyBytes)
+  const key = read.hex(Number(read.uint(1)))
+  if (readSliceWalletLocalOwnerKey(key) !== null) return key
+  if (size(key) <= recoveryShortKeyBytes)
     throw new Error("Expected a full owner signer.")
-  const key = read.hex(length)
   readSliceWalletOwnerKey(key)
   return key
 }

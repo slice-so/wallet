@@ -9,7 +9,6 @@ import {
   stringToBytes
 } from "viem"
 import * as z from "zod/mini"
-import { sliceWalletOwnerKeyPattern } from "./protocol/ownerKey"
 import {
   getSliceWalletRecoveryNonceKey,
   parseSliceWalletRecoveryNonce
@@ -25,6 +24,7 @@ import {
   toBase64Url,
   uint
 } from "./recoveryEncoding"
+import { isRecoveryOwnerCredential } from "./recoveryReplacement"
 import {
   packRecoverySignature,
   recoveryFinishSignatureLimit,
@@ -55,7 +55,7 @@ const finishSchema = z.strictObject({
   factoryVersion: z.string().check(z.minLength(1), z.maxLength(64)),
   replacement: z.strictObject({
     credentialIdHash: z.string().check(z.regex(/^0x[0-9a-fA-F]{64}$/)),
-    publicKey: z.string().check(z.regex(sliceWalletOwnerKeyPattern)),
+    publicKey: z.string(),
     salt: z.string().check(z.regex(/^0x[0-9a-fA-F]{64}$/))
   }),
   nonce: z.bigint(),
@@ -72,6 +72,8 @@ export const assertSliceWalletRecoveryFinish = (
   finish: SliceWalletRecoveryFinish
 ) => {
   finishSchema.parse(finish)
+  if (!isRecoveryOwnerCredential(finish.replacement))
+    throw new Error("The recovery finish's new key is invalid.")
   if (new Set(finish.chainIds).size !== finish.chainIds.length)
     throw new Error("The recovery finish's chains are invalid.")
   // The execution of a request: sequence 1 of the request's own key.
