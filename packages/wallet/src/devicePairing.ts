@@ -7,7 +7,7 @@ import {
   isAddress,
   isHex
 } from "viem"
-import { z } from "zod/mini"
+import * as z from "zod/mini"
 import {
   sliceWalletPairingBoxSchema,
   sliceWalletPairingCiphertextBytes

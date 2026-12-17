@@ -8,7 +8,7 @@ import {
   slice,
   stringToBytes
 } from "viem"
-import { z } from "zod/mini"
+import * as z from "zod/mini"
 import { sliceWalletOwnerKeyPattern } from "./protocol/ownerKey"
 import {
   getSliceWalletRecoveryNonceKey,

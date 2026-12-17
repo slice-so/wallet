@@ -1,5 +1,5 @@
 import { type Hex, isHex } from "viem"
-import { z } from "zod/mini"
+import * as z from "zod/mini"
 
 const bytes = (length: number) =>
   z.custom<Hex>(

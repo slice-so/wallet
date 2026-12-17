@@ -1,5 +1,5 @@
 import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"
-import { z } from "zod/mini"
+import * as z from "zod/mini"
 import type { SliceWalletProtocolValue } from "./protocol/index"
 
 const responseSchema = z.object({

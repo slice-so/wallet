@@ -1,5 +1,5 @@
 import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"
-import { z } from "zod/mini"
+import * as z from "zod/mini"
 import { createSliceWalletRegistryClient as createRegistryClient } from "./registry"
 import { readSliceWalletCredentialThroughFrame } from "./registryCredentialFrame"
 
