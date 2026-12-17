@@ -15,5 +15,6 @@ export {
 export {
   readStoredSliceWalletAccount,
   readStoredSliceWalletCall,
+  readStoredSliceWalletGrant,
   sliceWalletCallRetentionMs
 } from "./storage"
