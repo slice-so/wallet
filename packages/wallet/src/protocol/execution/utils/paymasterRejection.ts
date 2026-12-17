@@ -11,20 +11,34 @@ export const isSliceBundlerAdmissionRejectionCode = (
 ) => code !== undefined && bundlerAdmissionRejectionCodes.has(code)
 
 /** Alto and Rundler wrap the EntryPoint reason. Never match an inner revert. */
+const readEntryPointReason = (message: string) =>
+  /^(?:UserOperation reverted (?:during simulation )?with reason: |validation reverted: )?(AA\d{2})\b/i
+    .exec(message)?.[1]
+    ?.toUpperCase()
+
+/**
+ * Whether a bundler refused an operation because its paymaster's EntryPoint
+ * deposit doesn't cover it: Rundler's precheck, or EntryPoint's AA31.
+ */
+export const isSliceBundlerPaymasterDepositRejection = (
+  code: number,
+  message: string
+) =>
+  code === -32000
+    ? /^precheck failed: paymaster deposit is \d+ but must be at least \d+ to pay for this operation$/.test(
+        message
+      )
+    : isSliceBundlerAdmissionRejectionCode(code) &&
+      readEntryPointReason(message) === "AA31"
+
 export const isSliceBundlerPaymasterRejection = (
   code: number,
   message: string
 ) => {
-  if (code === -32000)
-    return /^precheck failed: paymaster deposit is \d+ but must be at least \d+ to pay for this operation$/.test(
-      message
-    )
+  if (isSliceBundlerPaymasterDepositRejection(code, message)) return true
   if (!isSliceBundlerAdmissionRejectionCode(code)) return false
-  const reason =
-    /^(?:UserOperation reverted (?:during simulation )?with reason: |validation reverted: )?(AA\d{2})\b/i.exec(
-      message
-    )
-  if (reason) return /^AA3[0-46]$/i.test(reason[1] ?? "")
+  const reason = readEntryPointReason(message)
+  if (reason !== undefined) return /^AA3[0-46]$/.test(reason)
   // Both providers also use reputation errors for other entities, and
   // Rundler uses the same code when its simulation capacity is exhausted.
   if (code === -32504)

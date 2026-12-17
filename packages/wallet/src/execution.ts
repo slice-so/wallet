@@ -9,6 +9,7 @@ export * from "./execution/utils/userOperationSettlement"
 export * from "./protocol/execution"
 export {
   isSliceBundlerAdmissionRejectionCode,
+  isSliceBundlerPaymasterDepositRejection,
   isSliceBundlerPaymasterRejection
 } from "./protocol/execution/utils/paymasterRejection"
 export type {
