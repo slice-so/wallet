@@ -6,7 +6,14 @@ import {
 import { generateSliceWalletLocalOwner } from "./protocol/localOwner"
 
 const account = "0x1111111111111111111111111111111111111111" as const
-const offer = { accounts: [account], spareKeys: [] }
+const newKey = async () =>
+  (await generateSliceWalletLocalOwner({ saveSeed: async () => {} })).publicKey
+const offer = {
+  deviceId: crypto.randomUUID(),
+  deviceName: "Home",
+  owners: [{ account, publicKey: await newKey() }],
+  spareKeys: []
+}
 for (const mode of ["qr", "typed"] as const) {
   test(
     mode +
@@ -20,10 +27,9 @@ for (const mode of ["qr", "typed"] as const) {
       await expect(existing.connect(joining.share)).rejects.toThrow()
       const invitation = await host.send(offer)
       expect(await device.receive(invitation)).toEqual(offer)
-      const { publicKey } = await generateSliceWalletLocalOwner({
-        saveSeed: async () => {}
-      })
+      const publicKey = await newKey()
       const answer = {
+        deviceId: crypto.randomUUID(),
         deviceName: "Office",
         owners: [{ account, publicKey }],
         spareKeys: []
@@ -51,3 +57,23 @@ for (const mode of ["qr", "typed"] as const) {
     }
   )
 }
+
+test("a device answers with its own id and fresh keys", async () => {
+  const answerWith = async (changed: object) => {
+    const existing = openSliceWalletDevicePairing("qr")
+    const joining = joinSliceWalletDevicePairing(existing.code)
+    const host = await existing.connect(joining.share)
+    const device = await joining.connect(existing.share)
+    await device.receive(await host.send(offer))
+    return device.send({
+      ...offer,
+      deviceId: crypto.randomUUID(),
+      owners: [{ account, publicKey: await newKey() }],
+      ...changed
+    })
+  }
+  await answerWith({})
+  await expect(answerWith({ deviceId: offer.deviceId })).rejects.toThrow()
+  await expect(answerWith({ owners: offer.owners })).rejects.toThrow()
+  await expect(answerWith({ deviceName: "  " })).rejects.toThrow()
+})

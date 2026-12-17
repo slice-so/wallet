@@ -24,20 +24,25 @@ const local = z.custom<Hex>(
     isHex(value, { strict: true }) &&
     readSliceWalletLocalOwnerKey(value) !== null
 )
-const spares = z.array(local).check(z.maxLength(4))
-const offer = z.strictObject({
-  accounts: z.readonly(z.array(address).check(z.minLength(1), z.maxLength(16))),
-  spareKeys: spares
-})
-const reply = z.strictObject({
-  deviceName: z
-    .string()
-    .check(z.minLength(1), z.maxLength(64), z.regex(/^[^\p{Cc}\p{Cf}]+$/u)),
+/**
+ * What each device tells the other: its own name and lasting id, by which a
+ * device linked to several accounts is later removed from all of them, and
+ * its key on each account.
+ */
+const device = z.strictObject({
+  deviceId: z.string().check(z.uuid()),
+  deviceName: z.string().check(
+    z.minLength(1),
+    z.maxLength(64),
+    z.regex(/^[^\p{Cc}\p{Cf}]+$/u),
+    z.refine((name) => name.trim().length > 0)
+  ),
   owners: z
     .array(z.strictObject({ account: address, publicKey: local }))
     .check(z.minLength(1), z.maxLength(16)),
-  spareKeys: spares
+  spareKeys: z.array(local).check(z.maxLength(4))
 })
+type Device = z.infer<typeof device>
 type Box = z.infer<typeof sliceWalletPairingBoxSchema>
 
 const distinct = (values: readonly string[]) => {
@@ -47,27 +52,29 @@ const distinct = (values: readonly string[]) => {
     throw new Error("Pairing requires distinct accounts and device keys.")
 }
 
-const verifyOffer = (message: z.infer<typeof offer>) => {
-  distinct(message.accounts)
-  distinct(message.spareKeys)
+const verifyOffer = (message: Device) => {
+  distinct(message.owners.map((owner) => owner.account))
+  distinct([
+    ...message.spareKeys,
+    ...message.owners.map((owner) => owner.publicKey)
+  ])
   return message
 }
-const verifyReply = (
-  message: z.infer<typeof reply>,
-  invitation: z.infer<typeof offer>
-) => {
+const verifyReply = (message: Device, invitation: Device) => {
   const { owners, spareKeys } = message
   if (
-    !message.deviceName.trim() ||
-    owners.length !== invitation.accounts.length ||
+    message.deviceId === invitation.deviceId ||
+    owners.length !== invitation.owners.length ||
     owners.some(
       ({ account }, index) =>
-        account.toLowerCase() !== invitation.accounts[index]?.toLowerCase()
+        account.toLowerCase() !==
+        invitation.owners[index]?.account.toLowerCase()
     )
   )
     throw new Error("The new device did not answer for the requested accounts.")
   distinct([
     ...invitation.spareKeys,
+    ...invitation.owners.map((owner) => owner.publicKey),
     ...spareKeys,
     ...owners.map((owner) => owner.publicKey)
   ])
@@ -100,20 +107,14 @@ const channel = async (secret: Uint8Array, sessionId: Hex, host: boolean) => {
     )
   let sent = false
   let received = false
-  let invitation: z.infer<typeof offer> | undefined
-  const send = async (
-    input: z.infer<typeof offer> | z.infer<typeof reply>
-  ): Promise<Box> => {
+  let invitation: Device | undefined
+  const send = async (input: Device): Promise<Box> => {
     if (sent) throw new Error("No outgoing pairing message expected.")
     sent = true
-    let message: typeof input
-    if (host) {
-      invitation = verifyOffer(offer.parse(input))
-      message = invitation
-    } else {
-      if (!invitation) throw new Error("Missing pairing offer.")
-      message = verifyReply(reply.parse(input), invitation)
-    }
+    const message = device.parse(input)
+    if (host) invitation = verifyOffer(message)
+    else if (invitation) verifyReply(message, invitation)
+    else throw new Error("Missing pairing offer.")
     const plaintext = utf8.encode(JSON.stringify(message))
     if (plaintext.length + 16 > sliceWalletPairingCiphertextBytes)
       throw new Error("Pairing message too large.")
@@ -140,11 +141,11 @@ const channel = async (secret: Uint8Array, sessionId: Hex, host: boolean) => {
       await key(additionalData),
       new Uint8Array(hexToBytes(ciphertext))
     )
-    const json = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(plaintext)
+    const message = device.parse(
+      JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(plaintext))
     )
-    if (host && invitation) return verifyReply(reply.parse(json), invitation)
-    invitation = verifyOffer(offer.parse(json))
+    if (host && invitation) return verifyReply(message, invitation)
+    invitation = verifyOffer(message)
     return invitation
   }
   return { receive, send }

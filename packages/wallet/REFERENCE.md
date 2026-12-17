@@ -324,7 +324,7 @@ Pass the same `owners` array to `predictSliceWalletKernelAccountAddress`, `getSl
 
 For a mixed creation, bind the other local owners' public keys in `getSliceWalletRegistryProofChallenge` and have each local owner sign `getSliceWalletLocalOwnerRegistrationHash` for the same registration. The registry client accepts their proofs in `localOwners`. For local-only creation supply an independent recovery guardian. Use `readSliceWalletCreationOwners` on a registration to recover the full creation set.
 
-`openSliceWalletDevicePairing("qr" | "typed")` creates a one-time code. Pass it directly to the new device's `joinSliceWalletDevicePairing`. Relay the session ID, public shares and encrypted messages only. Each side calls `connect` once with its peer's share (null for QR). Send the accounts first, then the new device's name and fresh public keys. Confirm the account changes separately before adding an owner. The typed exchange uses CPace and needs independent review before release.
+`openSliceWalletDevicePairing("qr" | "typed")` creates a one-time code. Pass it directly to the new device's `joinSliceWalletDevicePairing`. Relay the session ID, public shares and encrypted messages only. Each side calls `connect` once with its peer's share (null for QR). Each side sends its device ID, name and fresh public key for each account, the existing device first. Confirm the account changes separately before adding an owner. The typed exchange uses CPace and needs independent review before release.
 
 Chains keep independent state and nonces; an account's desired configuration lives in one signed **target** row, and each chain catches up from its own state via one bounded read and no log queries.
 
