@@ -142,4 +142,68 @@ describe("recovery wallet registry lookup", () => {
       })
     ).toBe(wallet.address)
   })
+
+  it("derives an account from its creation when its guardians were added or changed later", async () => {
+    const others = normalizeSliceWalletRecoveryGuardians({
+      guardians: [{ address: friend.address, weight: 1 }],
+      threshold: 1
+    })
+    const creations = [null, others]
+    const expected = await Promise.all(
+      creations.map(async (created) => {
+        const initConfig = created
+          ? (
+              await buildRecoveryPermissionInitConfig({
+                chainId: base.id,
+                recoveryGuardians: created
+              })
+            ).initConfig
+          : []
+        return {
+          account: predictSliceWalletKernelAccountAddressFromInitConfig({
+            chainId: base.id,
+            credential,
+            initConfig
+          }),
+          creation: {
+            accountIndex: 0,
+            credentialIdHash: credential.credentialIdHash,
+            credentialPublicKey: credential.publicKey,
+            factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
+            initConfig
+          },
+          recoveryGuardians
+        }
+      })
+    )
+    const row = (accountAddress: Hex, created: typeof others | null) => ({
+      accountAddress,
+      accountIndex: 0,
+      creationRecoveryGuardians: created,
+      credentialIdHash: credential.credentialIdHash,
+      factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
+      publicKey: credential.publicKey,
+      recoveryGuardians
+    })
+    const accounts = await lookupSliceWalletRecoveryWalletAccounts({
+      chainId: base.id,
+      fetch: (async (input: URL | RequestInfo) =>
+        Response.json(
+          String(input).endsWith("/challenges")
+            ? { challenge: `0x${"0c".repeat(32)}` }
+            : {
+                accounts: [
+                  ...expected.map(({ account }, at) =>
+                    row(account, creations[at] ?? null)
+                  ),
+                  // Another creation than the one its address derives from.
+                  row(expected[0]?.account as Hex, others)
+                ]
+              }
+        )) as typeof fetch,
+      signMessage: (message) => wallet.signMessage({ message }),
+      signerAddress: wallet.address
+    })
+    expect(accounts).toEqual(expected)
+  })
 })

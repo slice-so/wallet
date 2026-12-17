@@ -676,9 +676,9 @@ export type SliceWalletRecoveryAccountCreation = {
 }
 
 /**
- * An account a wallet was set up to recover when the account was created,
- * as a lookup answers it: its address, how it was created, and the
- * guardians it was created with.
+ * An account a guardian was set up to recover, at its creation or since, as a
+ * lookup answers it: its address, how it was created, and the guardians it
+ * recovers with, which may have changed since its creation.
  */
 export type SliceWalletRecoveryWalletAccount = {
   account: Address

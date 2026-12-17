@@ -49,6 +49,11 @@ type RegistryRecoveryRow = {
   factoryVersion: string
   creationLocalSigner?: Hex
   publicKey: Hex
+  /**
+   * The guardians its address derives from, where they changed since: null
+   * for an account created with none.
+   */
+  creationRecoveryGuardians?: SliceWalletRecoveryGuardians | null
   recoveryGuardians: SliceWalletRecoveryGuardians
 }
 
@@ -91,6 +96,16 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
         ? { creationLocalSigner: row.creationLocalSigner }
         : {}),
       publicKey: row.publicKey as Hex,
+      ...(row.creationRecoveryGuardians === undefined
+        ? {}
+        : {
+            creationRecoveryGuardians:
+              row.creationRecoveryGuardians === null
+                ? null
+                : parseSliceWalletRecoveryGuardians(
+                    row.creationRecoveryGuardians
+                  )
+          }),
       recoveryGuardians: parseSliceWalletRecoveryGuardians(
         row.recoveryGuardians
       )
@@ -101,14 +116,14 @@ const readRow = (value: unknown): RegistryRecoveryRow | null => {
 }
 
 /**
- * The accounts created with this wallet among their guardians, from the
- * Slice ID registry, including those never deployed: a convenience that
+ * The accounts this wallet is a guardian of, since their creation or added
+ * later, from the Slice ID registry, including those never deployed: a convenience that
  * fills in what a person could type (the account's address and its other
  * recovery wallets) and adds how the account was created, which lets
  * recovery deploy it where it has no code yet. Recovery never needs it. The
  * wallet signs a fresh challenge to prove it controls the address; each
- * answer is checked by deriving its address from its creation and
- * guardians, so the registry is not trusted.
+ * answer's address is derived from its creation, and the chains check its
+ * guardians before anything is signed, so the registry is not trusted.
  */
 export const lookupSliceWalletRecoveryWalletAccounts = async ({
   chainId,
@@ -198,11 +213,20 @@ const lookupRecoveryAccounts = async ({
           : {}),
         publicKey: row.publicKey
       }
-      const { initConfig } = await buildRecoveryPermissionInitConfig({
-        chainId,
-        factoryVersion,
-        recoveryGuardians: row.recoveryGuardians
-      })
+      const created =
+        row.creationRecoveryGuardians === undefined
+          ? row.recoveryGuardians
+          : row.creationRecoveryGuardians
+      const initConfig =
+        created === null
+          ? []
+          : (
+              await buildRecoveryPermissionInitConfig({
+                chainId,
+                factoryVersion,
+                recoveryGuardians: created
+              })
+            ).initConfig
       const account = predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId,
         owners: readSliceWalletCreationOwners(row),
@@ -210,7 +234,7 @@ const lookupRecoveryAccounts = async ({
         index: BigInt(row.accountIndex),
         initConfig
       })
-      // Only an account these guardians' recovery derives is kept.
+      // Only an account its creation derives is kept.
       if (!isAddressEqual(account, row.accountAddress)) continue
       accounts.push({
         account,
