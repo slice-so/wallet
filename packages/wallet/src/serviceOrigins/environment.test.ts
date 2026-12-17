@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
+import { getSliceWalletPaymasterUrl } from "../protocol/chains"
 import type { SliceService, SliceServiceOrigins } from "../types/serviceOrigins"
-import { getSliceServiceOrigin } from "./environment"
-import { getSliceServiceOrigin as getProductionOrigin } from "./production"
+import {
+  getSliceServiceOrigin,
+  isSliceLocalChainSponsored
+} from "./environment"
+import {
+  getSliceServiceOrigin as getProductionOrigin,
+  isSliceLocalChainSponsored as isProductionLocalChainSponsored
+} from "./production"
 
 const harnessOriginsKey = Symbol.for("slice.serviceOrigins")
-const selectors = ["NEXT_PUBLIC_SLICE_APP_ENV", "API_RUNTIME_ENVIRONMENT"]
+const selectors = [
+  "NEXT_PUBLIC_SLICE_APP_ENV",
+  "API_RUNTIME_ENVIRONMENT",
+  "NEXT_PUBLIC_SLICE_LOCAL_PAYMASTER"
+]
 const services: readonly SliceService[] = ["api", "id", "registry"]
 
 const productionOrigins: SliceServiceOrigins = {
@@ -39,6 +50,18 @@ describe("Slice service origins in a source build", () => {
       else process.env[name] = value
     }
     Reflect.deleteProperty(globalThis, harnessOriginsKey)
+  })
+
+  it("sponsors the local chain only where the stack was started to, never in a published build", () => {
+    expect(isSliceLocalChainSponsored()).toBe(false)
+    expect(getSliceWalletPaymasterUrl(31337)).toBeUndefined()
+    process.env.NEXT_PUBLIC_SLICE_LOCAL_PAYMASTER = "true"
+    process.env.NEXT_PUBLIC_SLICE_APP_ENV = "development"
+    expect(isSliceLocalChainSponsored()).toBe(true)
+    expect(getSliceWalletPaymasterUrl(31337)).toBe(
+      "http://localhost:3004/v1/wallet-rpc/31337/paymaster"
+    )
+    expect(isProductionLocalChainSponsored()).toBe(false)
   })
 
   it("reaches production without an environment selector", () => {

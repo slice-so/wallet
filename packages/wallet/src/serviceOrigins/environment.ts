@@ -60,6 +60,18 @@ const readEnvironment = (): string | undefined => {
   }
 }
 
+/**
+ * Whether the local stack runs a paymaster for its chain (`bun dev:sponsored`),
+ * so that chain's operations are sponsored as a hosted chain's are.
+ */
+export const isSliceLocalChainSponsored = (): boolean => {
+  try {
+    return process.env.NEXT_PUBLIC_SLICE_LOCAL_PAYMASTER === "true"
+  } catch {
+    return false
+  }
+}
+
 export const getSliceServiceOrigin = (service: SliceService): string => {
   const harnessOrigin = readHarnessOrigin(service)
   if (harnessOrigin !== undefined) return harnessOrigin

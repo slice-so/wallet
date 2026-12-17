@@ -1,6 +1,10 @@
 // Auto-generated from contracts deployment facts and wallet chain policy.
 // Run: bun run generate:chains
 
+import {
+  getSliceServiceOrigin,
+  isSliceLocalChainSponsored
+} from "@slicekit/wallet/service-origins"
 import type { Hex } from "viem"
 import type {
   SliceWalletChainManifest,
@@ -1031,18 +1035,24 @@ export const getSliceWalletChainManifest = (chainId: number) => {
 /**
  * Slice ID's paymaster on a chain where it sponsors operations (its manifest
  * lists sponsored ones), so any app using Slice ID can ask for sponsorship
- * without a paymaster of its own. None on a development chain, whose
- * manifest carries production transports, or where Slice ID sponsors nothing.
+ * without a paymaster of its own. None where Slice ID sponsors nothing, or on
+ * a development chain, unless Slice's local stack sponsors it.
  */
 export const getSliceWalletPaymasterUrl = (chainId: number) => {
   const manifest = sliceWalletChainManifests[chainId]
   if (
     manifest === undefined ||
-    sliceWalletDevelopmentChainIds.some((id) => id === chainId) ||
     manifest.funding.sponsoredSecurityOperations.length === 0
   )
     return undefined
-  return manifest.defaultTransports.paymasterUrl
+  if (!sliceWalletDevelopmentChainIds.some((id) => id === chainId))
+    return manifest.defaultTransports.paymasterUrl
+  return isSliceLocalChainSponsored()
+    ? new URL(
+        `/v1/wallet-rpc/${chainId}/paymaster`,
+        getSliceServiceOrigin("registry")
+      ).href
+    : undefined
 }
 
 export const getSliceWalletChainPolicy = (chainId: number) => {

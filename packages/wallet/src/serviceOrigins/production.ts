@@ -13,3 +13,6 @@ const productionOrigins: SliceServiceOrigins = {
  */
 export const getSliceServiceOrigin = (service: SliceService): string =>
   productionOrigins[service]
+
+/** Slice sponsors nothing on a local chain: only its own local stack does. */
+export const isSliceLocalChainSponsored = (): boolean => false

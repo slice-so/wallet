@@ -175,6 +175,10 @@ export const resolveCanonicalSliceWalletConfig = (
       )
     }
     const bundlerUrl = getSliceWalletBundlerUrl(chainId, overrides.bundlerUrl)
+    // Slice ID's own paymaster, where it sponsors: an app asks for
+    // sponsorship without naming a paymaster.
+    const paymasterUrl = getSliceWalletPaymasterUrl(chainId)
+    const sponsorship = paymasterUrl === undefined ? {} : { paymasterUrl }
     if (chainId === anvil.id) {
       if (overrides.rpcUrl === undefined) {
         throw invalidProviderRequest(
@@ -190,17 +194,15 @@ export const resolveCanonicalSliceWalletConfig = (
       return {
         bundlerUrl,
         chain: getSliceWalletChainManifest(chainId).chain,
+        ...sponsorship,
         rpcUrl
       }
     }
     const manifest = getSliceWalletChainManifest(chainId)
-    // Slice ID's own paymaster, where it sponsors: an app asks for
-    // sponsorship without naming a paymaster.
-    const paymasterUrl = getSliceWalletPaymasterUrl(chainId)
     return {
       bundlerUrl,
       chain: manifest.chain,
-      ...(paymasterUrl === undefined ? {} : { paymasterUrl }),
+      ...sponsorship,
       rpcUrl:
         overrides.rpcUrl === undefined
           ? manifest.defaultTransports.rpcUrl
