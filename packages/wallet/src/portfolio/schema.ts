@@ -38,6 +38,8 @@ export const portfolioSchema = z.object({
         symbol: z.string(),
         balance: decimal.nullable(),
         valueUsd: decimal.nullable(),
+        // The currency's logo, where the service that answers knows one.
+        logo: z.string().max(2048).optional(),
         holdings: z.array(portfolioHoldingSchema).max(10000)
       })
     )
