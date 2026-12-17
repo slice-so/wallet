@@ -31,3 +31,9 @@ export type SliceAcceptedPaymentTokensRequest = {
 export type SlicePaymasterRequest =
   | SlicePaymasterSponsorshipRequest
   | SliceAcceptedPaymentTokensRequest
+
+/**
+ * Why Slice ID's paymaster leaves a network fee to the account: it can't pay
+ * any for now, or the account used the free network fees of its day.
+ */
+export type SliceIdSponsorshipRefusal = "allowance" | "unavailable"

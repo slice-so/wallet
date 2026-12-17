@@ -1,7 +1,9 @@
 import { type Address, type Hex, isAddressEqual } from "viem"
 import { readSliceWalletGrantRevocation } from "../appAccountCalls"
 import { decodeSliceWalletRootUserOperationCalls } from "../protocol/calls"
+import { getSliceWalletPaymasterUrl } from "../protocol/chains"
 import { isSliceWalletManagementEndUpdate } from "../protocol/execution"
+import { getSliceIdSponsorshipRefusal } from "../protocol/execution/utils/sliceIdSponsorship"
 import type {
   SliceWalletPermissionAuthorization,
   SliceWalletProtocolValue
@@ -173,6 +175,15 @@ export const createSliceWalletCeremonyRootSigner =
       request.purpose === "user_operation" && inlineMount === undefined
         ? (readManagementOffer?.(request) ?? null)
         : null
+    // Why the account pays, as this operation's preparation learned it.
+    const sponsorshipRefusal =
+      request.purpose === "user_operation" &&
+      request.userOperation.paymaster === undefined
+        ? getSliceIdSponsorshipRefusal(getSliceWalletPaymasterUrl(chainId), {
+            account,
+            chainId
+          })
+        : undefined
     // The first attempt's nonce, which a popup continuation or a restart
     // keeps unless it takes a warm document bound to its own.
     let nonce: Hex | undefined
@@ -228,6 +239,7 @@ export const createSliceWalletCeremonyRootSigner =
           : { managementOffer: { signerId: managementOffer.signerId } }),
         nonce,
         request,
+        ...(sponsorshipRefusal === undefined ? {} : { sponsorshipRefusal }),
         type: "slice-wallet:root-sign-request",
         version: 1
       } as const satisfies SliceWalletCeremonyRootSignRequest

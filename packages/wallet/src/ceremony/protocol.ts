@@ -701,6 +701,7 @@ export const parseSliceWalletCeremonyRootSignRequest = (
       "extensionRoute",
       "grantRevocationProofs",
       "managementOffer",
+      "sponsorshipRefusal",
       "surface"
     ]
   )
@@ -753,12 +754,21 @@ export const parseSliceWalletCeremonyRootSignRequest = (
     }
     return input.surface
   })()
+  const { sponsorshipRefusal } = input
+  if (
+    sponsorshipRefusal !== undefined &&
+    sponsorshipRefusal !== "allowance" &&
+    sponsorshipRefusal !== "unavailable"
+  )
+    throw new Error("Root sponsorship refusal is invalid.")
   const request = record(input.request, "Root signature payload")
   if (
     request.purpose !== "user_operation" &&
     grantRevocationProofs !== undefined
   )
     throw new Error("Only an operation carries grant revocation proofs.")
+  if (request.purpose !== "user_operation" && sponsorshipRefusal !== undefined)
+    throw new Error("Only an operation carries a sponsorship refusal.")
   // A store-management key is offered beside an app's own operation only:
   // never a checkout's.
   if (
@@ -917,6 +927,7 @@ export const parseSliceWalletCeremonyRootSignRequest = (
       purpose: "user_operation",
       userOperation: userOperationValue(request.userOperation)
     },
+    ...(sponsorshipRefusal === undefined ? {} : { sponsorshipRefusal }),
     ...(surface === undefined ? {} : { surface }),
     type: "slice-wallet:root-sign-request",
     version: 1

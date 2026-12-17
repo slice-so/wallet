@@ -67,13 +67,17 @@ export const sendAgainOnUsedNonce = async ({
   try {
     return await send(observed)
   } catch (error) {
-    // The last operation signed is the one the bundler refused.
+    // The last operation signed is the one the bundler refused. One signed
+    // before it at its nonce, whose paymaster a bundler refused, may have run
+    // through another bundler.
     const refused = signed.at(-1)
     if (refused === undefined || !isSliceBundlerNonceUsedRejection(error))
       throw error
     const resolve = () =>
       resolveSliceUserOperations({
-        hashes: [refused.hash],
+        hashes: signed
+          .filter(({ nonce }) => nonce === refused.nonce)
+          .map(({ hash }) => hash),
         isUnincludable: () =>
           isSliceUserOperationUnincludable({ client, operation: refused }),
         readReceipt
@@ -85,6 +89,7 @@ export const sendAgainOnUsedNonce = async ({
         resolution = await resolve()
       }
       if (resolution.status === "dropped") return send(account)
+      if (resolution.status === "included") return resolution.userOperationHash
     } catch {
       // Its receipt couldn't be read: it may still have run.
     }

@@ -48,8 +48,10 @@ export * from "./permissionSigners"
 export * from "./protocol/accountTarget"
 export * from "./protocol/accountTargetMarkers"
 export {
+  getSliceIdSponsorshipRefusal,
   isSliceIdSponsorshipPaused,
   noteSliceIdPaymasterRejection,
+  pauseSliceIdSponsorship,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "./protocol/execution/utils/sliceIdSponsorship"

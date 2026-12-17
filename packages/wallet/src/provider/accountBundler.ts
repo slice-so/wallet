@@ -5,6 +5,8 @@ import {
   type EIP1193Parameters,
   type EIP1193RequestOptions,
   type Hash,
+  type Hex,
+  hexToBigInt,
   http,
   type JsonRpcAccount,
   type LocalAccount,
@@ -54,6 +56,7 @@ export const createSliceWalletAccountBundler = ({
   defaultPaymasterUrl,
   fetchSponsorshipRequest,
   paymasterService,
+  signsAgain = false,
   transportForUrl = http
 }: {
   account: SmartAccount
@@ -73,6 +76,14 @@ export const createSliceWalletAccountBundler = ({
   defaultPaymasterUrl?: string
   fetchSponsorshipRequest?: (request: Request) => Promise<Response>
   paymasterService?: SliceWalletRequestPaymasterService
+  /**
+   * Whether a send whose paymaster a bundler refuses after the signature is
+   * signed once more, at its nonce, for the account to pay: an app's send,
+   * which a grant's key signs within its fee allowance and the passkey signs
+   * in Slice ID's window, where the fee shows. Off where the caller shows
+   * the fee itself first.
+   */
+  signsAgain?: boolean
   transportForUrl?: (url: string) => Transport
 }): Client<
   Transport,
@@ -138,26 +149,32 @@ export const createSliceWalletAccountBundler = ({
     throw error
   }
   // Both separately signed operations and viem's combined action submit here.
-  // A signed refusal changes only the next preparation.
-  const request = (async (
-    args: EIP1193Parameters<BundlerRpcSchema>,
-    options?: EIP1193RequestOptions
-  ) => {
-    if (args.method !== "eth_sendUserOperation" || !mayDrop)
-      return bundler.request(args, options)
-    try {
-      return await bundler.request(args, { ...options, retryCount: 0 })
-    } catch (error) {
-      const [operation] = args.params
-      if (operation.paymaster !== undefined && paymasterUrl !== undefined)
-        noteSliceIdPaymasterRejection(
-          error,
-          paymasterUrl,
-          scope(operation.sender)
+  // A signed refusal leaves the paymaster out of the next preparation.
+  const requestWith = (onPaymasterRefusal?: (nonce: Hex) => void) =>
+    (async (
+      args: EIP1193Parameters<BundlerRpcSchema>,
+      options?: EIP1193RequestOptions
+    ) => {
+      if (args.method !== "eth_sendUserOperation" || !mayDrop)
+        return bundler.request(args, options)
+      try {
+        return await bundler.request(args, { ...options, retryCount: 0 })
+      } catch (error) {
+        const [operation] = args.params
+        if (
+          operation.paymaster !== undefined &&
+          paymasterUrl !== undefined &&
+          noteSliceIdPaymasterRejection(
+            error,
+            paymasterUrl,
+            scope(operation.sender)
+          )
         )
-      throw error
-    }
-  }) as typeof bundler.request
+          onPaymasterRefusal?.(operation.nonce)
+        throw error
+      }
+    }) as typeof bundler.request
+  const request = requestWith()
   const prepareUserOperation = async (
     parameters: Parameters<SliceWalletBundlerClient["prepareUserOperation"]>[0]
   ) => {
@@ -176,13 +193,35 @@ export const createSliceWalletAccountBundler = ({
     return normalizeSliceWalletUserOperation(operation as UserOperation<"0.9">)
   }
   const prepared = bundler.extend(() => ({ prepareUserOperation }))
-  // viem decodes RPC failures before they become wallet errors.
-  const clientWithFallback = { ...prepared, request }
   return {
     ...prepared.extend(() => ({
-      sendUserOperation: (
+      sendUserOperation: async (
         parameters: Parameters<SliceWalletBundlerClient["sendUserOperation"]>[0]
-      ) => sendUserOperation(clientWithFallback, parameters).catch(rethrow)
+      ) => {
+        let refusedNonce: Hex | undefined
+        // viem decodes RPC failures before they become wallet errors.
+        const client = {
+          ...prepared,
+          request: requestWith((nonce) => {
+            refusedNonce = nonce
+          })
+        }
+        return sendUserOperation(client, parameters)
+          .catch((error) => {
+            if (
+              !signsAgain ||
+              refusedNonce === undefined ||
+              parameters.signature !== undefined
+            )
+              throw error
+            // At the refused operation's nonce, only one of them can run.
+            return sendUserOperation(client, {
+              ...parameters,
+              nonce: hexToBigInt(refusedNonce)
+            } as typeof parameters)
+          })
+          .catch(rethrow)
+      }
     })),
     request: ((
       args: EIP1193Parameters<BundlerRpcSchema>,

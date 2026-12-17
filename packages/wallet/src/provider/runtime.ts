@@ -674,7 +674,8 @@ const createSliceWalletChainRuntime = (
       ...(config.paymasterUrl === undefined
         ? {}
         : { defaultPaymasterUrl: config.paymasterUrl }),
-      ...(paymasterService === undefined ? {} : { paymasterService })
+      ...(paymasterService === undefined ? {} : { paymasterService }),
+      signsAgain: true
     })
 
   /** Null while the operation has no receipt. */

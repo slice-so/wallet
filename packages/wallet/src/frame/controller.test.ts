@@ -1955,7 +1955,11 @@ describe("isolated signer-frame controller", () => {
       sender: account,
       verificationGasLimit: 1n
     })
-    const coSignRequest = (id: string, operationNonce: bigint) =>
+    const coSignRequest = (
+      id: string,
+      operationNonce: bigint,
+      fields: { callData?: Hex; paymaster?: Address } = {}
+    ) =>
       ({
         id,
         method: "signCoSignRequest",
@@ -1965,7 +1969,7 @@ describe("isolated signer-frame controller", () => {
           challengeIssuedAt: 100,
           walletPermissionId: "wallet-permission-1",
           session: sessionKey,
-          userOperation: userOperation(operationNonce),
+          userOperation: { ...userOperation(operationNonce), ...fields },
           validUntil: 150,
           windowEndExclusive: 2_000_000_001,
           windowId: "utc-month:2026-11",
@@ -2405,6 +2409,32 @@ describe("isolated signer-frame controller", () => {
         (await store.get("https://slice.so", sessionKey))?.checkoutKey?.payment
           ?.nonce
       ).toBe("6")
+      trusted.detach()
+    })
+
+    test("signs a sponsored payment's calls once more at its nonce, for the account to pay", async () => {
+      const { store } = await storeKey()
+      const trusted = await connect(store, "https://slice.so")
+      const signed = { result: { signature: expect.any(String) } }
+      const busy = {
+        error: { message: new SliceWalletCheckoutKeyBusyError().message }
+      }
+      const callData = "0x1234"
+      const ask = (
+        id: string,
+        fields: { callData: Hex; paymaster?: Address }
+      ) => trusted.request(coSignRequest(id, 5n, fields))
+
+      expect(
+        await ask("sponsored", { callData, paymaster: recipient })
+      ).toMatchObject(signed)
+      // Neither the same payment sponsored again, nor another payment.
+      expect(
+        await ask("sponsored-again", { callData, paymaster: recipient })
+      ).toMatchObject(busy)
+      expect(await ask("other", { callData: "0x5678" })).toMatchObject(busy)
+      expect(await ask("account", { callData })).toMatchObject(signed)
+      expect(await ask("account-again", { callData })).toMatchObject(busy)
       trusted.detach()
     })
   })

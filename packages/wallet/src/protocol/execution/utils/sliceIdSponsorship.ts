@@ -1,4 +1,5 @@
 import type { Address } from "viem"
+import type { SliceIdSponsorshipRefusal } from "../../types/paymaster"
 import { isPaymasterAdmissionError } from "./paymasterRejection"
 
 const sameUrl = (candidate: string, target: string) => {
@@ -42,6 +43,19 @@ const maximumPauseMs = 60 * 60_000
 /** Until when each Slice ID paymaster said it sponsors nothing on its chain. */
 const pausedUntil = new Map<string, number>()
 
+/** Keeps a pause of the paymaster at `paymasterUrl`, for `seconds` from now. */
+export const pauseSliceIdSponsorship = (
+  paymasterUrl: string,
+  seconds: number,
+  now = Date.now()
+) => {
+  if (!Number.isFinite(seconds) || seconds <= 0) return
+  pausedUntil.set(
+    new URL(paymasterUrl).href,
+    now + Math.min(seconds * 1000, maximumPauseMs)
+  )
+}
+
 type Scope = { account: Address; chainId: number }
 const refusalKey = (url: string, scope: Scope) =>
   JSON.stringify([
@@ -50,8 +64,24 @@ const refusalKey = (url: string, scope: Scope) =>
     scope.account.toLowerCase()
   ])
 
-// A bundler refuses one sender's operation. Workers share this map across requests.
+/** Both maps below are kept per account, and Workers share them across requests. */
+const maximumRefusals = 1024
+const keepRefusal = <Value>(
+  refusals: Map<string, Value>,
+  key: string,
+  value: Value
+) => {
+  refusals.delete(key)
+  const oldest = refusals.keys().next()
+  if (refusals.size >= maximumRefusals && !oldest.done)
+    refusals.delete(oldest.value)
+  refusals.set(key, value)
+}
+
+/** Until when a bundler's refusal leaves a paymaster out of a sender's operations. */
 const refusedUntil = new Map<string, number>()
+/** The accounts whose free network fees a paymaster's last answer said are used. */
+const allowanceUsed = new Map<string, true>()
 
 /**
  * Where a bundler refused an operation because of the paymaster at `url`,
@@ -65,12 +95,7 @@ export const noteSliceIdPaymasterRejection = <Failure>(
   now = Date.now()
 ) => {
   if (!isPaymasterAdmissionError(error)) return false
-  const key = refusalKey(url, scope)
-  refusedUntil.delete(key)
-  const oldest = refusedUntil.keys().next()
-  if (refusedUntil.size >= 1024 && !oldest.done)
-    refusedUntil.delete(oldest.value)
-  refusedUntil.set(key, now + 60_000)
+  keepRefusal(refusedUntil, refusalKey(url, scope), now + 60_000)
   return true
 }
 
@@ -99,6 +124,38 @@ export const isSliceIdSponsorshipPaused = (
 }
 
 /**
+ * Why the account pays an operation Slice ID's paymaster was asked for:
+ * `unavailable` while the paymaster pauses, `allowance` where its last answer
+ * said the account used its free network fees. Undefined where it sponsors
+ * the account's operations, or doesn't sponsor this kind.
+ */
+export const getSliceIdSponsorshipRefusal = (
+  paymasterUrl: string | undefined,
+  scope: Scope
+): SliceIdSponsorshipRefusal | undefined => {
+  if (paymasterUrl === undefined) return undefined
+  if (isSliceIdSponsorshipPaused(paymasterUrl, Date.now(), scope))
+    return "unavailable"
+  return allowanceUsed.has(refusalKey(paymasterUrl, scope))
+    ? "allowance"
+    : undefined
+}
+
+/** The `data` of the JSON-RPC error the paymaster at `paymasterUrl` answered. */
+const readPaymasterErrorData = (
+  error: unknown,
+  paymasterUrl: string
+): object => {
+  const failure = findPaymasterFailure(error, paymasterUrl)
+  return failure !== undefined &&
+    "data" in failure &&
+    typeof failure.data === "object" &&
+    failure.data !== null
+    ? failure.data
+    : {}
+}
+
+/**
  * Keeps the pause a failure of Slice ID's paymaster names: its JSON-RPC
  * error's `data.retryAfter`, in seconds, which it sends when no provider
  * serves the chain's EntryPoint for now. A refusal of one operation names
@@ -109,21 +166,9 @@ export const keepSliceIdSponsorshipPause = (
   paymasterUrl: string,
   now = Date.now()
 ) => {
-  const failure = findPaymasterFailure(error, paymasterUrl)
-  if (
-    failure === undefined ||
-    !("data" in failure) ||
-    typeof failure.data !== "object" ||
-    failure.data === null ||
-    !("retryAfter" in failure.data)
-  )
-    return
-  const seconds = Number(failure.data.retryAfter)
-  if (!Number.isFinite(seconds) || seconds <= 0) return
-  pausedUntil.set(
-    new URL(paymasterUrl).href,
-    now + Math.min(seconds * 1000, maximumPauseMs)
-  )
+  const data = readPaymasterErrorData(error, paymasterUrl)
+  if ("retryAfter" in data)
+    pauseSliceIdSponsorship(paymasterUrl, Number(data.retryAfter), now)
 }
 
 /**
@@ -131,43 +176,63 @@ export const keepSliceIdSponsorshipPause = (
  * The page shows the account’s fee and asks again before sending.
  */
 export class SliceIdSponsorshipRefusedError extends Error {
-  constructor(options?: ErrorOptions) {
+  readonly reason: SliceIdSponsorshipRefusal
+
+  constructor({
+    reason = "unavailable",
+    ...options
+  }: ErrorOptions & { reason?: SliceIdSponsorshipRefusal } = {}) {
     super("Slice ID doesn't cover this network fee now.", options)
     this.name = "SliceIdSponsorshipRefusedError"
+    this.reason = reason
   }
 }
 
 /**
  * A paymaster refusal happens before signing. Only a preparation callback
  * may also run again on a bundler refusal. A flow that already showed a
- * sponsored operation stops for review instead, even after signing.
+ * sponsored operation stops for review instead, even after signing. The
+ * reason is kept for `scope`, the account whose operation it is.
  */
 export const withSliceIdSponsorship = async <Result>(
   paymasterUrl: string | undefined,
   run: (paymasterUrl: string | undefined) => Promise<Result>,
   {
     unsponsored = "send",
-    preparation
-  }: { unsponsored?: "review" | "send"; preparation?: Scope } = {}
+    preparation,
+    scope = preparation
+  }: {
+    unsponsored?: "review" | "send"
+    preparation?: Scope
+    scope?: Scope
+  } = {}
 ): Promise<Result> => {
   if (paymasterUrl === undefined) return run(undefined)
-  if (isSliceIdSponsorshipPaused(paymasterUrl, Date.now(), preparation)) {
+  if (isSliceIdSponsorshipPaused(paymasterUrl, Date.now(), scope)) {
     // A page that showed the operation as sponsored shows the fee first.
     if (unsponsored === "review") throw new SliceIdSponsorshipRefusedError()
     return run(undefined)
   }
+  const key = scope === undefined ? undefined : refusalKey(paymasterUrl, scope)
+  if (key !== undefined) allowanceUsed.delete(key)
+  let reason: SliceIdSponsorshipRefusal = "unavailable"
   try {
     return await run(paymasterUrl)
   } catch (error) {
-    if (isSliceWalletPaymasterFailure(error, paymasterUrl))
+    if (isSliceWalletPaymasterFailure(error, paymasterUrl)) {
       keepSliceIdSponsorshipPause(error, paymasterUrl)
-    else if (preparation) {
+      const data = readPaymasterErrorData(error, paymasterUrl)
+      if ("reason" in data && data.reason === "allowance") {
+        reason = "allowance"
+        if (key !== undefined) keepRefusal(allowanceUsed, key, true)
+      }
+    } else if (preparation) {
       if (!noteSliceIdPaymasterRejection(error, paymasterUrl, preparation))
         throw error
     } else if (unsponsored !== "review" || !isPaymasterAdmissionError(error))
       throw error
     if (unsponsored === "review")
-      throw new SliceIdSponsorshipRefusedError({ cause: error })
+      throw new SliceIdSponsorshipRefusedError({ cause: error, reason })
     return run(undefined)
   }
 }

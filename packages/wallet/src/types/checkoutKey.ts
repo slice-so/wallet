@@ -28,9 +28,16 @@ export type SliceWalletStoredCheckoutKey = {
   replaces?: { signerId: Address; walletPermissionId: string }
   /**
    * The key's last co-signed payment: no other is signed at its nonce or
-   * below until the chain moves past it or `validUntil` passes.
+   * below until the chain moves past it or `validUntil` passes. Where a
+   * paymaster was to pay its fee, the same calls (`sponsoredCallsHash`) are
+   * signed once more at its nonce for the account to pay: one of them runs.
    */
-  payment?: { nonce: string; userOperationHash: Hex; validUntil: number }
+  payment?: {
+    nonce: string
+    sponsoredCallsHash?: Hex
+    userOperationHash: Hex
+    validUntil: number
+  }
 }
 
 /**

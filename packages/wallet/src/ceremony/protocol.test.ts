@@ -760,6 +760,43 @@ describe("wallet ceremony protocol parser", () => {
     ).toThrow("unknown field")
   })
 
+  it("reads why the account pays an operation's fee, and nothing else there", () => {
+    const request = {
+      account,
+      chainId: 8453,
+      nonce,
+      request: {
+        purpose: "user_operation",
+        userOperation: {
+          callData: "0x1234",
+          callGasLimit: 1n,
+          maxFeePerGas: 2n,
+          maxPriorityFeePerGas: 1n,
+          nonce: 3n,
+          preVerificationGas: 4n,
+          sender: account,
+          verificationGasLimit: 5n
+        }
+      },
+      type: "slice-wallet:root-sign-request",
+      version: 1
+    } as const satisfies SliceWalletProtocolValue
+
+    for (const sponsorshipRefusal of ["allowance", "unavailable"] as const)
+      expect(
+        parseSliceWalletCeremonyRootSignRequest({
+          ...request,
+          sponsorshipRefusal
+        }).sponsorshipRefusal
+      ).toBe(sponsorshipRefusal)
+    expect(() =>
+      parseSliceWalletCeremonyRootSignRequest({
+        ...request,
+        sponsorshipRefusal: "Slice ID pays"
+      })
+    ).toThrow("Root sponsorship refusal is invalid.")
+  })
+
   it("accepts complete root requests and rejects parent-provided digests", () => {
     const request = {
       account,

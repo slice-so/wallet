@@ -1,3 +1,4 @@
+import { type Hex, keccak256 } from "viem"
 import { createSliceWalletCosignedSigner } from "../cosignedSigning"
 import { SliceWalletCheckoutKeyBusyError } from "../execution/utils/slicePermissionErrors"
 import type { SliceWalletFrameSessionKey } from "../protocol/index"
@@ -12,15 +13,20 @@ import type {
  * Whether a checkout key may co-sign a payment at `nonce`: its last payment
  * can no longer take that nonce, because the chain moved past it (the new
  * operation's nonce, read from the chain, is above it) or its validity
- * ended. A best-effort local check: the record is read, checked and written
+ * ended; or this is that same payment, which the account pays in place of
+ * its paymaster: at one nonce, only one of them runs. A best-effort local
+ * check: the record is read, checked and written
  * in separate steps, so two documents can still race between them; the
  * API's nonce lineage is what refuses a second payment at one nonce.
  */
 const isSliceWalletCheckoutKeyNonceOpen = ({
+  accountPaidCallsHash,
   checkoutKey,
   nonce,
   now
 }: {
+  /** The payment's calls, where no paymaster pays its fee. */
+  accountPaidCallsHash: Hex | undefined
   checkoutKey: SliceWalletStoredCheckoutKey | undefined
   nonce: bigint
   now: number
@@ -29,7 +35,10 @@ const isSliceWalletCheckoutKeyNonceOpen = ({
   return (
     payment === undefined ||
     payment.validUntil <= now ||
-    nonce > BigInt(payment.nonce)
+    nonce > BigInt(payment.nonce) ||
+    (nonce === BigInt(payment.nonce) &&
+      accountPaidCallsHash !== undefined &&
+      payment.sponsoredCallsHash === accountPaidCallsHash)
   )
 }
 
@@ -78,8 +87,11 @@ export const createSliceWalletStoredCosignedSigner = ({
           record.session.signerId.toLowerCase()
       )
         throw new Error("The checkout key is unavailable.")
+      const callsHash = keccak256(params.userOperation.callData)
+      const sponsored = params.userOperation.paymaster !== undefined
       if (
         !isSliceWalletCheckoutKeyNonceOpen({
+          accountPaidCallsHash: sponsored ? undefined : callsHash,
           checkoutKey: current.checkoutKey,
           nonce: params.userOperation.nonce,
           now: now()
@@ -92,6 +104,7 @@ export const createSliceWalletStoredCosignedSigner = ({
           ...current.checkoutKey,
           payment: {
             nonce: params.userOperation.nonce.toString(),
+            ...(sponsored ? { sponsoredCallsHash: callsHash } : {}),
             userOperationHash: signed.userOperationHash,
             validUntil: params.validUntil
           }

@@ -5,6 +5,7 @@ import type {
   SliceWalletProtocolValue,
   SliceWalletRecoveryGuardians
 } from "../protocol/index"
+import type { SliceIdSponsorshipRefusal } from "../protocol/types/paymaster"
 import type {
   CreateSliceWalletRegisteredKernelAccountParameters,
   SliceWalletRootSignatureRequest
@@ -347,6 +348,11 @@ export type SliceWalletCeremonyRootSignRequest = {
   managementOffer?: { signerId: Address }
   nonce: Hex
   request: SliceWalletRootSignatureRequest
+  /**
+   * Why Slice ID's paymaster left the fee of an operation that names none to
+   * the account, for the line the review shows beside that fee.
+   */
+  sponsorshipRefusal?: SliceIdSponsorshipRefusal
   surface?: "checkout_frame"
   type: "slice-wallet:root-sign-request"
   version: 1

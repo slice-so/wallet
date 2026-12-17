@@ -1,13 +1,18 @@
 import { describe, expect, it, mock } from "bun:test"
 import { RpcRequestError } from "viem"
 import {
+  getSliceIdSponsorshipRefusal,
   isSliceIdSponsorshipPaused,
   noteSliceIdPaymasterRejection,
+  pauseSliceIdSponsorship,
   SliceIdSponsorshipRefusedError,
   withSliceIdSponsorship
 } from "./sliceIdSponsorship"
 
-const refusal = (url: string, data?: { retryAfter: number }) =>
+const refusal = (
+  url: string,
+  data?: { reason: "allowance" } | { retryAfter: number }
+) =>
   new Error("Preparation failed.", {
     cause: new RpcRequestError({
       body: { method: "pm_getPaymasterStubData" },
@@ -102,6 +107,64 @@ describe("withSliceIdSponsorship", () => {
     const run = mock(async (_paymasterUrl: string | undefined) => "sent")
     expect(await withSliceIdSponsorship(undefined, run)).toBe("sent")
     expect(run.mock.calls).toEqual([[undefined]])
+  })
+})
+
+describe("getSliceIdSponsorshipRefusal", () => {
+  const scope = {
+    account: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    chainId: 8453
+  } as const
+  const other = {
+    ...scope,
+    account: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  } as const
+
+  it("keeps a used allowance for its account only, until the paymaster answers it again", async () => {
+    const url = "https://id.slice.so/v1/paymaster?allowance"
+    const refuse = async (paymasterUrl: string | undefined) => {
+      if (paymasterUrl !== undefined)
+        throw refusal(url, { reason: "allowance" })
+      return "sent"
+    }
+    expect(
+      await withSliceIdSponsorship(url, refuse, { preparation: scope })
+    ).toBe("sent")
+    expect(getSliceIdSponsorshipRefusal(url, scope)).toBe("allowance")
+    expect(getSliceIdSponsorshipRefusal(url, other)).toBeUndefined()
+    // It pauses nothing: the next operation asks again.
+    expect(isSliceIdSponsorshipPaused(url, Date.now(), scope)).toBe(false)
+    await expect(
+      withSliceIdSponsorship(url, refuse, { scope, unsponsored: "review" })
+    ).rejects.toMatchObject({ reason: "allowance" })
+
+    await withSliceIdSponsorship(url, async () => "sent", { scope })
+    expect(getSliceIdSponsorshipRefusal(url, scope)).toBeUndefined()
+  })
+
+  it("names no reason for an operation the paymaster doesn't sponsor", async () => {
+    const url = "https://id.slice.so/v1/paymaster?unqualified"
+    await withSliceIdSponsorship(
+      url,
+      async (paymasterUrl) => {
+        if (paymasterUrl !== undefined) throw refusal(url)
+      },
+      { preparation: scope }
+    )
+    expect(getSliceIdSponsorshipRefusal(url, scope)).toBeUndefined()
+    expect(getSliceIdSponsorshipRefusal(undefined, scope)).toBeUndefined()
+  })
+
+  it("is unavailable for every account while a pause another answer named lasts", async () => {
+    const url = "https://id.slice.so/v1/paymaster?told"
+    pauseSliceIdSponsorship(url, 0)
+    expect(getSliceIdSponsorshipRefusal(url, scope)).toBeUndefined()
+    pauseSliceIdSponsorship(url, 300)
+    expect(getSliceIdSponsorshipRefusal(url, scope)).toBe("unavailable")
+    expect(getSliceIdSponsorshipRefusal(url, other)).toBe("unavailable")
+    await expect(
+      withSliceIdSponsorship(url, async () => "sent", { unsponsored: "review" })
+    ).rejects.toMatchObject({ reason: "unavailable" })
   })
 })
 

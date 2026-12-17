@@ -6,6 +6,7 @@ import {
   type Hex,
   http,
   numberToHex,
+  RpcRequestError,
   type RpcUserOperation,
   zeroAddress,
   zeroHash
@@ -189,10 +190,53 @@ const setup = async ({
         now += BigInt(ms / 1_000)
       }
     })
-  return { send, sent, signatures: () => signatures, waits }
+  return { account, client, send, sent, signatures: () => signatures, waits }
 }
 
 describe("sending again on a used nonce", () => {
+  it("answers with whichever operation ran at the nonce, the one signed before it too", async () => {
+    const signed: Hex[] = []
+    const { account, client } = await setup()
+    const operation = (maxFeePerGas: bigint) => ({
+      ...gas,
+      callData: "0x" as Hex,
+      maxFeePerGas,
+      nonce: 0n,
+      sender: zeroAddress,
+      signature: "0x" as Hex
+    })
+    const hash = await sendAgainOnUsedNonce({
+      account,
+      chainId: base.id,
+      client,
+      // The first ran through a bundler whose answer was lost.
+      readReceipt: async (candidate) =>
+        candidate === signed[0] ? { success: true } : null,
+      send: async (signer) => {
+        for (const maxFeePerGas of [2n, 3n]) {
+          const unsigned = operation(maxFeePerGas)
+          const signature = await signer.signUserOperation(unsigned)
+          signed.push(
+            getUserOperationHash({
+              chainId: base.id,
+              entryPointAddress: entryPoint09Address,
+              entryPointVersion: "0.9",
+              userOperation: { ...unsigned, signature }
+            })
+          )
+        }
+        throw new RpcRequestError({
+          body: {},
+          error: { code: -32500, message: usedNonce },
+          url: "https://bundler.example"
+        })
+      },
+      wait: async () => undefined
+    })
+    expect(signed).toHaveLength(2)
+    expect(hash).toBe(signed[0] as Hex)
+  })
+
   it("keeps an operation that ran though its answer was lost, never signing another", async () => {
     // The bundler took and ran the operation, its answer was lost, and the
     // fallback refused it at the nonce it had used. Its receipt shows late.

@@ -241,11 +241,13 @@ describe("account bundler sponsorship", () => {
       paymasterService?: Parameters<
         typeof createSliceWalletAccountBundler
       >[0]["paymasterService"],
-      accountPaysFees?: boolean
+      accountPaysFees?: boolean,
+      signsAgain?: boolean
     ) =>
       createSliceWalletAccountBundler({
         account,
         ...(accountPaysFees === undefined ? {} : { accountPaysFees }),
+        ...(signsAgain === undefined ? {} : { signsAgain }),
         bundlerUrl: "https://id-registry.slice.so/v1/wallet-rpc/8453/bundler",
         chain: base,
         client: publicClient,
@@ -313,6 +315,37 @@ describe("account bundler sponsorship", () => {
         expect(next.paymaster !== undefined).toBe(refuseAt === "lost")
       }
     )
+  it("signs once more at the refused nonce, for the account to pay, where the send asks for it", async () => {
+    const { bundlerFor, sent, sign } = await setup({
+      refuseAt: "send",
+      sliceIdPaymaster: `${sliceIdPaymaster}?again`
+    })
+    expect(
+      await bundlerFor(undefined, undefined, true).sendUserOperation({
+        calls,
+        ...gas
+      })
+    ).toBe(operationHash)
+    expect(sign).toHaveBeenCalledTimes(2)
+    expect(sent.map(({ nonce, paymaster }) => [nonce, paymaster])).toEqual([
+      ["0x0", "0x0000000000000000000000000000000000000001"],
+      ["0x0", undefined]
+    ])
+  })
+  it("never signs again when a bundler's answer leaves the operation's fate open", async () => {
+    const { bundlerFor, sent, sign } = await setup({
+      refuseAt: "lost",
+      sliceIdPaymaster: `${sliceIdPaymaster}?again-lost`
+    })
+    await expect(
+      bundlerFor(undefined, undefined, true).sendUserOperation({
+        calls,
+        ...gas
+      })
+    ).rejects.toThrow()
+    expect(sign).toHaveBeenCalledTimes(1)
+    expect(sent).toHaveLength(1)
+  })
   it("remembers a refusal through the separate signed RPC without resubmitting", async () => {
     const { bundlerFor, sent } = await setup({
       refuseAt: "send",

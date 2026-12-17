@@ -8,6 +8,7 @@ import {
 } from "viem"
 import {
   entryPoint09Address,
+  getUserOperationHash,
   type UserOperation
 } from "viem/account-abstraction"
 import { base } from "viem/chains"
@@ -302,18 +303,35 @@ describe("Slice account sponsorship", () => {
     })
   })
 
-  it("reports a refused signed payment as not broadcast and prepares the next one without sponsorship", async () => {
-    const sender = "0x0000000000000000000000000000000000000009"
-    const signUserOperation = mock(async () => "0x1234" as Hex)
+  const refusedPayment = (
+    sender: Address,
+    {
+      beforeSubmitUserOperation,
+      refusal = { code: -32508, message: "Paymaster balance too low" },
+      signAgain = async () => "0x5678" as Hex
+    }: {
+      beforeSubmitUserOperation?: NonNullable<
+        Parameters<
+          typeof createSliceKernelPasskeyTransport
+        >[0]["beforeSubmitUserOperation"]
+      >
+      refusal?: { code: number; message: string }
+      signAgain?: () => Promise<Hex>
+    } = {}
+  ) => {
+    const signUserOperation = mock(signAgain).mockImplementationOnce(
+      async () => "0x1234"
+    )
     const prepareUserOperation = mock(
       async (input: {
+        nonce?: bigint
         paymaster?: SliceKernelPasskeyPaymasterClient
       }): Promise<UserOperation<"0.9">> => ({
         callData: "0x1234",
         callGasLimit: 1n,
         maxFeePerGas: 2n,
         maxPriorityFeePerGas: 1n,
-        nonce: 17n,
+        nonce: input.nonce ?? 17n,
         preVerificationGas: 1n,
         sender,
         signature: "0x",
@@ -322,14 +340,21 @@ describe("Slice account sponsorship", () => {
       })
     )
     const sendPreparedUserOperation = mock(
-      async (operation: UserOperation<"0.9">) => {
+      async (operation: UserOperation<"0.9">): Promise<Hex> => {
         if (operation.paymaster)
           throw new RpcRequestError({
             body: {},
-            error: { code: -32508, message: "Paymaster balance too low" },
+            error: refusal,
             url: "https://bundler.example"
           })
-        return userOperationHash
+        return beforeSubmitUserOperation
+          ? getUserOperationHash({
+              chainId: base.id,
+              entryPointAddress: entryPoint09Address,
+              entryPointVersion: "0.9",
+              userOperation: operation
+            })
+          : userOperationHash
       }
     )
     const transport = createSliceKernelPasskeyTransport({
@@ -337,6 +362,9 @@ describe("Slice account sponsorship", () => {
         address: sender,
         signUserOperation
       } as never as SliceWalletKernelAccount,
+      ...(beforeSubmitUserOperation === undefined
+        ? {}
+        : { beforeSubmitUserOperation }),
       bundlerUrl: "https://bundler.example",
       client,
       createBundlerClient: () => ({
@@ -347,20 +375,89 @@ describe("Slice account sponsorship", () => {
       }),
       createPaymasterClient: () => paymaster
     })
-    const payment = {
-      ...request(sliceIdPaymasterUrl),
-      account: sender as Address
+    return {
+      pay: () =>
+        transport.submitCalls({
+          ...request(sliceIdPaymasterUrl),
+          account: sender
+        }),
+      prepareUserOperation,
+      sendPreparedUserOperation,
+      signUserOperation
     }
-    await expect(transport.submitCalls(payment)).rejects.toMatchObject({
-      wasBroadcast: false,
-      fallbackReason: "bundler-rejected"
+  }
+
+  it("signs a payment once more at its nonce, for the account to pay, where a bundler refuses its paymaster", async () => {
+    const payment = refusedPayment("0x0000000000000000000000000000000000000009")
+    expect(await payment.pay()).toEqual({ executionId: userOperationHash })
+    expect(payment.signUserOperation).toHaveBeenCalledTimes(2)
+    expect(
+      payment.sendPreparedUserOperation.mock.calls.map(([operation]) => [
+        operation.nonce,
+        operation.paymaster,
+        operation.signature
+      ])
+    ).toEqual([
+      [17n, accountAddress, "0x1234"],
+      [17n, undefined, "0x5678"]
+    ])
+    // The next payment asks no paymaster meanwhile.
+    expect(await payment.pay()).toEqual({ executionId: userOperationHash })
+    expect(
+      payment.prepareUserOperation.mock.calls.at(-1)?.[0].paymaster
+    ).toBeUndefined()
+    expect(payment.signUserOperation).toHaveBeenCalledTimes(3)
+  })
+
+  it("records the second signature of an observed payment before sending it", async () => {
+    const recorded: (Address | undefined)[] = []
+    const payment = refusedPayment(
+      "0x000000000000000000000000000000000000000a",
+      {
+        beforeSubmitUserOperation: async ({ userOperation }) => {
+          expect(payment.sendPreparedUserOperation).toHaveBeenCalledTimes(
+            recorded.length
+          )
+          recorded.push(userOperation.paymaster)
+        }
+      }
+    )
+    expect(await payment.pay()).toEqual({ executionId: expect.any(String) })
+    expect(recorded).toEqual([accountAddress, undefined])
+  })
+
+  it("leaves a payment past the key's fee allowance to the passkey, naming the refused one", async () => {
+    const recorded: Hex[] = []
+    const payment = refusedPayment(
+      "0x000000000000000000000000000000000000000b",
+      {
+        beforeSubmitUserOperation: async ({ userOperationHash: hash }) => {
+          recorded.push(hash)
+        },
+        signAgain: async () => {
+          throw new Error('{"error":"fee_allowance_exceeded"}')
+        }
+      }
+    )
+    const failure = await payment.pay().catch((error: Error) => error)
+    expect(failure).toMatchObject({
+      account: "0x000000000000000000000000000000000000000b",
+      fallbackReason: "outside-policy",
+      userOperationHash: recorded[0],
+      wasBroadcast: false
     })
-    expect(signUserOperation).toHaveBeenCalledTimes(1)
-    expect(sendPreparedUserOperation).toHaveBeenCalledTimes(1)
-    expect(await transport.submitCalls(payment)).toEqual({
-      executionId: userOperationHash
-    })
-    expect(prepareUserOperation.mock.calls[1]?.[0].paymaster).toBeUndefined()
+    expect(recorded).toHaveLength(1)
+    expect(payment.sendPreparedUserOperation).toHaveBeenCalledTimes(1)
+  })
+
+  it("never signs again when a bundler's answer leaves the payment's fate open", async () => {
+    const payment = refusedPayment(
+      "0x000000000000000000000000000000000000000c",
+      { refusal: { code: -32603, message: "Paymaster balance too low" } }
+    )
+    await expect(payment.pay()).rejects.toThrow()
+    expect(payment.signUserOperation).toHaveBeenCalledTimes(1)
+    expect(payment.sendPreparedUserOperation).toHaveBeenCalledTimes(1)
   })
 
   it("prepares again without Slice ID's paymaster before signing", async () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it, mock } from "bun:test"
-import type { Address, Hex } from "viem"
+import { type Address, type Hex, RpcRequestError } from "viem"
 import { encodeKernelCalls } from "../kernel/execution"
+import { getSliceWalletPaymasterUrl } from "../protocol/chains"
 import { createSliceStoreManagementPolicyDescriptor } from "../protocol/execution/commerce/policies"
+import { withSliceIdSponsorship } from "../protocol/execution/utils/sliceIdSponsorship"
 import {
   encodeSliceWalletSessionSigner,
   getSliceWalletSignerId,
@@ -862,6 +864,54 @@ describe("root signer with a warm dialog", () => {
         ).grantRevocationProofs
       ).toBeUndefined()
     } finally {
+      warm.cache.destroy()
+      warm.ports.port1.close()
+      warm.ports.port2.close()
+    }
+  })
+
+  it("tells the window why the account pays an operation no paymaster does", async () => {
+    const host = createHost()
+    const warm = createWarmDialog(host, answerRequest)
+    const paymasterUrl = getSliceWalletPaymasterUrl(8453) ?? ""
+    const scope = { account, chainId: 8453 }
+    const ask = (refuses: boolean) =>
+      withSliceIdSponsorship(
+        paymasterUrl,
+        async (url) => {
+          if (refuses && url !== undefined)
+            throw new RpcRequestError({
+              body: {},
+              error: {
+                code: -32000,
+                data: { reason: "allowance" },
+                message: "No Slice ID paymaster sponsors this operation"
+              },
+              url
+            })
+        },
+        { preparation: scope }
+      )
+    try {
+      await ask(true)
+      warm.cache.warm(warm.input)
+      const rootSigner = createSliceWalletCeremonyRootSigner({
+        account,
+        ceremonyBroker: createSliceWalletCeremonyBroker(),
+        ceremonyMode: "iframe",
+        chainId: 8453,
+        document: host.document,
+        surfaceCache: warm.cache,
+        window: host.window
+      })
+      await rootSigner(expectedHash, "user_operation", userOperationRequest)
+      expect(
+        parseSliceWalletCeremonyRootSignRequest(
+          warm.received[1] as SliceWalletProtocolValue
+        ).sponsorshipRefusal
+      ).toBe("allowance")
+    } finally {
+      await ask(false)
       warm.cache.destroy()
       warm.ports.port1.close()
       warm.ports.port2.close()
