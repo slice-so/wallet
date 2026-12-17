@@ -60,4 +60,14 @@ export type RegisterSliceWalletLocalOwnerInput = Pick<
         recoveryGuardians?: never
         recoveryGuardianSigners?: never
       }
+    | {
+        /** The key a recovery made the account's root, which signs its registration. */
+        registrationKind: "existing_account"
+        accountAddress: Address
+        factoryVersion: string
+        rootSignature: Hex
+        localOwners?: never
+        recoveryGuardians?: never
+        recoveryGuardianSigners?: never
+      }
   )
