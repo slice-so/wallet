@@ -6,6 +6,7 @@ import type {
 } from "../types/portfolio"
 import { portfolioSchema } from "./schema"
 
+export { getWalletCurrencyIdentity } from "../protocol/execution/currencyIdentity"
 export type {
   WalletPortfolio,
   WalletPortfolioHolding,

@@ -276,7 +276,10 @@ const createIframeSurface = ({
   iframe.allow = [
     `publickey-credentials-create ${origin}`,
     `clipboard-write ${origin}`,
-    `publickey-credentials-get ${origin}`
+    `publickey-credentials-get ${origin}`,
+    ...(["/dialog/account", "/dialog/fund"].includes(url.pathname)
+      ? [`web-share ${origin}`]
+      : [])
   ].join("; ")
   iframe.referrerPolicy = "no-referrer"
   iframe.sandbox.add(
