@@ -25,7 +25,7 @@ case "${1:-}" in
 esac
 
 load_env_files
-require_tools anvil bun forge jq
+require_tools anvil bun cast forge jq
 require_seed_source
 start_run
 
@@ -36,6 +36,8 @@ start_chain rpc_url_b chain-b --chain-id 8453
 
 seed_chain "${rpc_url_a}"
 seed_chain "${rpc_url_b}"
+seed_gas_price_oracle "${rpc_url_a}"
+seed_gas_price_oracle "${rpc_url_b}"
 
 cd "${sdk_wallet_dir}"
 for spec in recovery recovery-phrase recovery-eviction; do

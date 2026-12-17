@@ -337,3 +337,12 @@ seed_chain() {
   ) &
   wait_for_step "forge script"
 }
+
+# seed_gas_price_oracle <rpc url> puts a stand-in at OP Stack's GasPriceOracle,
+# a predeploy Base and OP Mainnet have and Anvil doesn't. It answers 1 gwei to
+# any call: what the SDK reads as a transaction's data and operator fees.
+seed_gas_price_oracle() {
+  cast rpc --rpc-url "$1" anvil_setCode \
+    0x420000000000000000000000000000000000000F \
+    0x633b9aca005f5260205ff3 >/dev/null
+}
