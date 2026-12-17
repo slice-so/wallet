@@ -161,8 +161,23 @@ describe("recovery session checkpoints", () => {
     expect(parseSliceWalletRecoverySession(JSON.stringify(session))).toEqual(
       session
     )
+    const [checkpoint] = createSession("verified").accounts
+    const verified = {
+      ...createSession("verified"),
+      accounts: [
+        {
+          ...checkpoint,
+          temporaryCredential: replacement,
+          verifiedRootPublicKey: local.publicKey
+        }
+      ]
+    }
+    expect(parseSliceWalletRecoverySession(JSON.stringify(verified))).toEqual(
+      verified
+    )
     replacement.credentialIdHash = credentialIdHash
     expect(parseSliceWalletRecoverySession(JSON.stringify(session))).toBeNull()
+    expect(parseSliceWalletRecoverySession(JSON.stringify(verified))).toBeNull()
   })
 
   it("round-trips every sibling phase boundary without persisting a secret", () => {

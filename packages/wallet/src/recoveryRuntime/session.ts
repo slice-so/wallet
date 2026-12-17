@@ -2,12 +2,13 @@ import { type Address, type Hex, hexToBytes, isAddress, isHex } from "viem"
 import {
   isSameSliceWalletRecoveryGuardians,
   parseSliceWalletRecoveryGuardians,
-  readSliceWalletLocalOwnerKey,
-  type SliceWalletRecoveryGuardians,
-  sliceWalletOwnerKeyPattern
+  type SliceWalletRecoveryGuardians
 } from "../protocol/index"
-import { isLocalOwnerCredential } from "../protocol/localOwner"
 import { parseSliceWalletRecoveryNonce } from "../recovery"
+import {
+  isRecoveryOwnerCredential,
+  isRecoveryOwnerKey
+} from "../recoveryReplacement"
 import { parseSliceWalletReplayableUserOperation } from "../rotation/serialization"
 import type {
   SliceWalletRecoverySession,
@@ -26,11 +27,10 @@ const isCredential = (value: Partial<SliceWalletRecoverySessionCredential>) =>
   isHex(value.credentialIdHash ?? "", { strict: true }) &&
   hexToBytes(value.credentialIdHash as Hex).length === 32 &&
   isHex(value.credentialPublicKey ?? "", { strict: true }) &&
-  (sliceWalletOwnerKeyPattern.test(value.credentialPublicKey as Hex) ||
-    isLocalOwnerCredential({
-      publicKey: value.credentialPublicKey as Hex,
-      credentialIdHash: value.credentialIdHash as Hex
-    }))
+  isRecoveryOwnerCredential({
+    publicKey: value.credentialPublicKey as Hex,
+    credentialIdHash: value.credentialIdHash as Hex
+  })
 
 const isReplacementCredential = (
   value: Partial<SliceWalletRecoveryTemporaryCredential>
@@ -163,12 +163,7 @@ export const parseSliceWalletRecoverySession = (
           !isHex(parsed.credentialIdHash ?? "", { strict: true }) ||
           hexToBytes(parsed.credentialIdHash as Hex).length !== 32 ||
           !isHex(parsed.credentialPublicKey ?? "", { strict: true }) ||
-          (!sliceWalletOwnerKeyPattern.test(
-            parsed.credentialPublicKey as Hex
-          ) &&
-            !readSliceWalletLocalOwnerKey(
-              parsed.credentialPublicKey as Hex
-            ))) ||
+          !isRecoveryOwnerKey(parsed.credentialPublicKey as Hex)) ||
       !isAddress(parsed.guardianAddress ?? "") ||
       (parsed.signer !== undefined &&
         parsed.signer !== "wallet" &&
@@ -195,8 +190,8 @@ export const parseSliceWalletRecoverySession = (
             account.invalidatedEpoch < 1)) ||
         !isReplacementCredential(account.temporaryCredential ?? {}) ||
         (account.phase === "verified"
-          ? !sliceWalletOwnerKeyPattern.test(
-              account.verifiedRootPublicKey ?? ""
+          ? !isRecoveryOwnerKey(
+              (account.verifiedRootPublicKey ?? "0x") as Hex
             ) ||
             !Array.isArray(account.verifiedChainIds) ||
             account.verifiedChainIds.length === 0 ||

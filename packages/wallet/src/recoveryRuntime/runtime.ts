@@ -20,7 +20,6 @@ import {
   createSliceWalletRecoveryGuardians,
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
-  getSliceWalletLocalOwner,
   getSliceWalletOwnerChallenge,
   getSliceWalletOwnerId,
   getSliceWalletRecoveryApprovalTypedData,
@@ -62,8 +61,8 @@ import { signSliceWalletRecoveryPasskeyTypedData } from "../recoveryApprovals"
 import { parseSliceWalletRecoveryCode } from "../recoveryCode"
 import { createSliceWalletRecoveryCodeSigner } from "../recoveryCodeKeys"
 import { recoveryCreationOwners } from "../recoveryCreation"
+import { recoveredCredentialHash } from "../recoveryReplacement"
 import { getSliceWalletRecoveryRequestOperations } from "../recoveryRequest"
-import { getSliceWalletCredentialIdHash } from "../registry"
 import {
   createSliceWalletLocalRootSigner,
   createSliceWalletRegisteredKernelAccount
@@ -350,11 +349,6 @@ const isSigned = (userOperation: SliceWalletReplayableUserOperation) =>
  * proposal may be submitted by anyone with an EOA payer; the timelock and
  * cancellation window apply independently on each chain.
  */
-const recoveredCredentialHash = (id: string, key: Hex) =>
-  isSliceWalletLocalSigner(key)
-    ? getSliceWalletLocalOwner(key).credentialIdHash
-    : getSliceWalletCredentialIdHash(id)
-
 export const createSliceWalletRecoveryRuntime = async ({
   approve,
   authorizations,

@@ -396,7 +396,11 @@ export type SliceWalletRecoveryWaitProgress = {
   startedAt: bigint
 }
 
-/** The replacement passkey a host creates for the proposal to install. */
+/**
+ * The replacement key a host creates for the proposal to install: a passkey
+ * under its WebAuthn credential id, or a local owner's signer under the id
+ * the host keeps its encrypted key by.
+ */
 export type SliceWalletRecoveryReplacementCredential = {
   id: string
   publicKey: Hex

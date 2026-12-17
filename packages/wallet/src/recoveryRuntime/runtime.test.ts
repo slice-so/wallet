@@ -52,6 +52,7 @@ import {
   encodeSliceWalletRecoveryGuardianSignature,
   encodeSliceWalletSecp256k1Approval,
   encodeSliceWalletSessionSigner,
+  generateSliceWalletLocalOwner,
   getSliceWalletRecoveryApprovalTypedData,
   getSliceWalletRecoveryConfigurationHash,
   getSliceWalletRecoveryFinalizationTypedData,
@@ -64,6 +65,7 @@ import {
   recoverSliceWalletRecoveryApprovalSigner,
   type SliceWalletProtocolValue,
   type SliceWalletRecoveryGuardians,
+  signSliceWalletLocalOwnerApproval,
   sliceRecoveryTimelockDelaySec,
   sliceRecoveryTimelockExpirationSec,
   sliceWalletKernelAddresses,
@@ -2825,6 +2827,102 @@ describe("recovery runtime", () => {
     })
     expect(session?.accounts[0]?.requests?.[0]).toBeUndefined()
     expect((await runtime.getStatus()).completed).toBe(true)
+  })
+
+  it("recovers to a local key: it alone is the root, signs apps out and registers, days after it was made", async () => {
+    const chains = await createChains({
+      account: keyAccount,
+      creationGuardians: keyGuardians
+    })
+    const [ethereum] = chains
+    for (const chain of chains) chain.deploy()
+    let seed = new Uint8Array()
+    const local = await generateSliceWalletLocalOwner({
+      saveSeed: async (bytes) => {
+        seed = bytes.slice()
+      }
+    })
+    // The host's name for the encrypted key: no WebAuthn credential's.
+    const id = "0d9f7f0e-6f5e-4a55-9a53-0c3f6b1f7a11"
+    const createReplacementCredential = mock(async () => ({
+      id,
+      publicKey: local.publicKey
+    }))
+    const signLocalOwner = mock((_id: string, publicKey: Hex, hash: Hex) =>
+      signSliceWalletLocalOwnerApproval({
+        hash,
+        publicKey,
+        readSeed: async () => seed.slice()
+      })
+    )
+    const storage = createStorage()
+    const visit = () =>
+      createSliceWalletRecoveryRuntime({
+        ...runtimeOptions(chains, {
+          createReplacementCredential,
+          signLocalOwner,
+          signOwner: () => {
+            throw new Error("A local key has no passkey to ask.")
+          },
+          storage
+        }),
+        source: keySource
+      })
+    await (await visit()).propose()
+    expect(
+      readSession(storage)?.accounts[0]?.temporaryCredential
+    ).toMatchObject({
+      credentialId: id,
+      credentialIdHash: local.credentialIdHash,
+      credentialPublicKey: local.publicKey
+    })
+    advanceAll(chains, delay + 10n)
+    const later = await visit()
+    await later.execute()
+    for (const chain of chains)
+      expect(chain.root).toEqual(ownerOf(local.publicKey))
+    expect(createReplacementCredential).toHaveBeenCalledTimes(1)
+    expect(await later.invalidateAuthorizations()).toBe(2)
+    const operation = ethereum.operations.at(-1)
+    if (operation === undefined || !ethereum.rootData)
+      throw new Error("Expected the recovered root's operation.")
+    expect(signLocalOwner.mock.calls).toEqual([
+      [
+        id,
+        local.publicKey,
+        getSliceWalletRootApprovalHash({
+          chainId: ethereum.chainId,
+          hash: getKernelUserOperationSigningHash({
+            chainId: ethereum.chainId,
+            entryPointAddress: entryPoint09Address,
+            userOperation: toSliceWalletReplayableViemUserOperation(operation)
+          }),
+          installHash: keccak256(ethereum.rootData),
+          nonce: operation.nonce,
+          validator: deployment.rootValidator
+        })
+      ]
+    ])
+    const register = mock<SliceWalletRecoveryRegistration>(
+      async ({ signMessage }) => {
+        await signMessage("Register this key.")
+      }
+    )
+    await later.completeInPlace(register)
+    expect(register.mock.calls[0]?.[0]).toMatchObject({
+      account: keyAccount,
+      credential: { id, publicKey: local.publicKey }
+    })
+    expect(signLocalOwner.mock.calls.at(-1)?.slice(0, 2)).toEqual([
+      id,
+      local.publicKey
+    ])
+    expect(signLocalOwner).toHaveBeenCalledTimes(2)
+    expect(readSession(storage)).toMatchObject({
+      accounts: [{ phase: "verified", verifiedRootPublicKey: local.publicKey }],
+      idCredential: { credentialIdHash: local.credentialIdHash }
+    })
+    expect((await (await visit()).getStatus()).completed).toBe(true)
   })
 
   it("hands the root over to Slice ID using current state and no extra event call", async () => {
