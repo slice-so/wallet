@@ -107,7 +107,9 @@ export { parseSliceWalletTokenSymbol } from "./tokenMetadata"
 export * from "./transfer"
 export {
   decodeSliceWalletTransferCall,
-  getSliceWalletSendTransferCall
+  getSliceWalletCancelCalls,
+  getSliceWalletSendTransferCall,
+  isSliceWalletCancelCallData
 } from "./transferCall"
 export type * from "./types"
 export * from "./userRejectedRequest"

@@ -207,7 +207,9 @@ export {
 } from "./transfer"
 export {
   decodeSliceWalletTransferCall,
-  getSliceWalletSendTransferCall
+  getSliceWalletCancelCalls,
+  getSliceWalletSendTransferCall,
+  isSliceWalletCancelCallData
 } from "./transferCall"
 export type {
   CreateSliceWalletKernelAccountParameters,

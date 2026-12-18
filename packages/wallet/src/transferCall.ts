@@ -1,12 +1,15 @@
 import {
+  type Address,
   decodeFunctionData,
   encodeFunctionData,
   erc20Abi,
   getAddress,
+  type Hex,
   isAddressEqual,
   maxUint256,
   zeroAddress
 } from "viem"
+import { encodeKernelCalls } from "./kernel/execution"
 import { readSliceWalletAccountTargetMarkers } from "./protocol/accountTargetMarkers"
 import {
   classifySliceSmartAccountCall,
@@ -110,3 +113,22 @@ export const getSliceWalletSendTransferCall = ({
   const intent = decodeSliceWalletTransferCall({ call, chainId })
   return intent === null ? null : { call, intent }
 }
+
+/**
+ * The calls of an operation that cancels one of the account's pending
+ * operations: a call to itself that does nothing, signed under the same
+ * nonce, which takes the nonce where it is included first.
+ */
+export const getSliceWalletCancelCalls = (account: Address) =>
+  [{ data: "0x" as const, to: getAddress(account), value: 0n }] as const
+
+/** Whether `callData` is the account's cancel, as its root encodes it. */
+export const isSliceWalletCancelCallData = ({
+  callData,
+  sender
+}: {
+  callData: Hex
+  sender: Address
+}) =>
+  callData.toLowerCase() ===
+  encodeKernelCalls(getSliceWalletCancelCalls(sender)).toLowerCase()
