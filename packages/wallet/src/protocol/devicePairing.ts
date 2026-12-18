@@ -7,7 +7,7 @@ const bytes = (length: number) =>
   )
 const sessionId = bytes(8)
 const share = z.nullable(bytes(32))
-export const sliceWalletPairingCiphertextBytes = 4096
+export const sliceWalletPairingCiphertextBytes = 8192
 export const sliceWalletPairingBoxSchema = z.strictObject({
   iv: bytes(12),
   ciphertext: z.custom<Hex>(

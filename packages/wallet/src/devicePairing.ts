@@ -38,7 +38,19 @@ const device = z.strictObject({
     z.refine((name) => name.trim().length > 0)
   ),
   owners: z
-    .array(z.strictObject({ account: address, publicKey: local }))
+    .array(
+      z.strictObject({
+        account: address,
+        publicKey: local,
+        // Encrypted with the account and its new owner, never sent separately.
+        // An uncompressed P-256 point and a random 32-byte binding.
+        contact: z.optional(
+          z.custom<Hex>(
+            (v) => typeof v === "string" && /^0x04[\da-f]{192}$/.test(v)
+          )
+        )
+      })
+    )
     .check(z.minLength(1), z.maxLength(16)),
   spareKeys: z.array(local).check(z.maxLength(4))
 })
