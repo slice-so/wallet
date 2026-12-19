@@ -3,6 +3,13 @@
 Lean 4 proofs about the wallet contracts, on their runtime bytecode as `ethereum/EthLib`'s EVM
 interpreter runs it. What is not proved is in [`LIMITATIONS.md`](LIMITATIONS.md).
 
+Each `check-contract.sh` reads the wallet contracts' `deployments/addresses.json` with Python 3.
+For each chain it compares the contract's `runtimeCodeHashes` entry with `CODE_HASH`, skipping
+only a `null` entry. For `WeightedValidator` it checks the address and the per-chain hashes in
+`CodeHash.lean` instead. Lean's interpreter checks those hashes against `codeWith imm` with
+`constructorValues` at that address and the chain id as the cached deployment chain.
+These checks use the manifest and make no RPC calls.
+
 ## `bytecode_logic`
 
 The logic that the projects share and that speaks of no contract, library `BytecodeLogic` in

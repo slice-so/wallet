@@ -48,4 +48,5 @@ expected = {"_" + name: [{"start": int(offset), "length": 32}] for name, offset 
 if runtime["object"] != sys.argv[2] or len(expected) != 5 or refs != expected:
     sys.exit(f"WeightedValidator immutable references differ: {refs} vs {expected}")
 PYTHON
+check_deployments "$contracts" "$contract" "$lean_hash"
 echo "$contract: the proofs' bytecode ($expected)"

@@ -376,6 +376,13 @@ installation and owner mutation are unproved. The entry and message theorems tak
 for arbitrary words. The constructor fills five zero operands of `CODE`. Check the deployed bytes
 and constructor values as described in `README.md`.
 
+`message_sound` takes `hash` as given. The EIP-712 domain of
+`WeightedMessage(bytes32 hash,bytes32 installHash)` names the validator contract shared by all
+accounts and omits the chain id. `isValidSignatureWithSender` reads the caller's `installHash`,
+which two accounts can share. The account's ERC-1271 wrapping must bind `hash` to that account
+and, unless the message is replayable, to one chain. These proofs do not cover Kernel's nested
+typed-data encoding.
+
 - `op_entry` takes `hfork` (Shapella or later), `hcode` (runtime), `hdata` (canonical ABI),
   `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
 - `operationFinal` starts in the decoded frame at `0x19df`. It takes `hf` (Shapella or later),

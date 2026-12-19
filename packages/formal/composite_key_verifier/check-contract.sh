@@ -27,4 +27,5 @@ if [[ "$lean_hash" != "$expected" ]]; then
   echo "CODE_HASH in Code.lean is $lean_hash, not $expected" >&2
   exit 1
 fi
+check_deployments "$contracts" "$contract" "$lean_hash"
 echo "$contract: the proofs' bytecode ($expected)"
