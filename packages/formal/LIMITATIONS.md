@@ -371,8 +371,13 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-User operations, installation and owner mutation are outside the proof.
+Only entry is proved for `validateUserOp`. Installation and owner mutation remain outside the proof.
 
+- `op_entry` takes `hfork` (Shapella or later), `hcode` (runtime), `hdata` (canonical ABI),
+  `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
+- Unproved `op_sound` takes those conditions from Dencun plus `hvalue`, `hprecompile`, `hrecover`,
+  `hrun` and `herr` as for `message_sound`. It takes userOpHash as given. A validation revert,
+  including one for an invalid non-final approval, is a refusal for EntryPoint outside `herr`.
 - `message_sound` assumes `hfork` (Dencun or later), the code, data, value and bounds of
   `message_entry` below, `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
   at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error). It uses
@@ -484,8 +489,8 @@ User operations, installation and owner mutation are outside the proof.
   `Gas.lean`, as the statement of the gas that the `_runs` theorems ask, with
   `BytecodeLogic/StorageGas.lean`.
 - `weighted_validator` uses `Spec.lean` for the ABI, the caller's storage layout, the
-  chain-independent digest, the packed approvals and acceptance. It shares `Bytes.lean`,
-  `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`. The latter's
+  message and operation hashes, Merkle proofs, packed approvals and acceptance. It shares
+  `Bytes.lean`, `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`. The latter's
   `recovered`, `Accepting` and `verifierAnswers` are defined in `Signatures.lean`.
 - Each `Code.lean`'s bytes are tied to the source by `check-contract.sh`, which needs Foundry, and
   to `CODE_HASH` by a build-time `#guard`, run by Lean's interpreter: a test, not a theorem.

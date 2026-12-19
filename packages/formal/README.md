@@ -347,6 +347,13 @@ is zero or the signature is empty, every error-free `processMessage` run returns
 word and leaves a state that reads as the starting state. `message_refusal_hypotheses` gives
 an error-free run on Dencun with empty storage and an empty signature.
 
+For `validateUserOp`, `op_entry` proves that at any gas the dispatcher and ABI decoder
+either stop with an error or reach the body with the tuple at byte 68 and the supplied
+hash, preserving state and substate. `op_entry_hypotheses` gives a Shapella call.
+The body reads the tuple fields. `Spec.lean` defines `acceptsOp` for one operation and for
+two Merkle proofs followed by approvals of the roots. The implication from a successful
+return to `acceptsOp` is unproved (`op_sound` in `Wip/Operation.lean`).
+
 The bytecode proofs also cover these segments:
 
 - `message_entry` runs the dispatcher and decoder at any gas. It reaches the function body
@@ -414,4 +421,4 @@ The bytecode proofs also cover these segments:
 `runtimeDigest_eq` identifies the runtime digest with `digest` by definition. Both use
 Keccak-256 of the UTF-8 bytes of the name and version. `CodeHash.lean` checks the two
 hashes against their documented values at build time. `message_sound_hypotheses` uses
-the error-free Dencun refusal run. User operations remain outside the proof.
+the error-free Dencun refusal run.

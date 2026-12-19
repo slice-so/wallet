@@ -1,3 +1,5 @@
+import WeightedValidator.Proofs.OpCalldata
+import WeightedValidator.Proofs.OpEntry
 import WeightedValidator.Proofs.VerifyApprovals
 import WeightedValidator.Proofs.KeyArguments
 import WeightedValidator.Proofs.KeyReturn
@@ -83,6 +85,53 @@ def exampleMessage (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork w
   shouldTransferValue := true
   isStatic := false
   disablePrecompiles := false
+
+/-- At any gas, dispatch and decoding either fail or enter validateUserOp with the
+tuple at byte 68 and the supplied hash, preserving state and substate. -/
+theorem op_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
+    (state : TransactionState) (substate : Substate) {op : PackedUserOperation} {hash : Nat}
+    (hcode : message.code = CODE) (hdata : message.data = opCalldata op hash)
+    (hhash : hash < 2 ^ 256) (hsize : message.data.size < 2 ^ 61) :
+    ∃ frame, Reaches (Step fork)
+        (startFrame message state substate (GasMeter.start message.gas message.reservoir)) frame ∧
+      (KnownAny CODE message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
+        96 [(64, wordBytes 128#256)] state substate .empty frame ∨ Failed frame) := by
+  have words := opWords op hash hhash
+  rw [← hdata] at words
+  obtain ⟨sel, offset, arg, size⟩ := words
+  refine any_of (cost := 297) (message := message) (state := state) (substate := substate)
+    (code := CODE) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
+    (R := KnownAny CODE message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
+      96 [(64, wordBytes 128#256)] state substate .empty) (fun _ _ h => KnownAny.of_addGas h) ?_ _
+    ⟨_, known_of_at_empty (at_startFrame hcode state substate)⟩
+  intro gas hg
+  exact Triple.consequence
+    (decodeOp (tail := message.data.size - 356) hfork sel offset arg (by omega) (by omega) hg)
+    (fun _ h => h) (fun _ h => ⟨_, h⟩)
+
+/--
+info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms op_entry
+
+/-- A Shapella call with all four byte strings empty satisfies the entry hypotheses. -/
+theorem op_entry_hypotheses :
+    ∃ (message : Message .shapella) (op : PackedUserOperation) (hash : Nat),
+      (.shapella : Fork) ≤ .shapella ∧ message.code = CODE ∧
+      message.data = opCalldata op hash ∧ hash < 2 ^ 256 ∧ message.data.size < 2 ^ 61 := by
+  let op : PackedUserOperation := ⟨toAddressMasked 0, 0, .empty, .empty, 0, 0, 0, .empty, .empty⟩
+  refine ⟨exampleMessage .shapella (opCalldata op 0) 10000, op, 0, by decide, rfl, rfl,
+    Nat.two_pow_pos _, ?_⟩
+  change (opCalldata op 0).size < 2 ^ 61
+  simp only [opCalldata, opTuple, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
+  decide
+
+/--
+info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms op_entry_hypotheses
 
 /-- The entry hypotheses hold for a call with an empty signature. -/
 theorem message_entry_hypotheses :

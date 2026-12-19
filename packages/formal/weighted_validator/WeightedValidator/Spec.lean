@@ -1,6 +1,6 @@
 import BytecodeLogic.Signatures
 
-/-! The message format of WeightedValidator and the configuration of its caller. -/
+/-! The message and operation formats of WeightedValidator and the configuration of its caller. -/
 
 namespace WeightedValidator
 
@@ -84,5 +84,105 @@ def accepts (answers : Nat → ByteArray → Bool) (self hash : Nat) (cfg : Conf
     (∀ a ∈ prior ++ [last], 0 < cfg.weight (signerId bound a) ∧ confirmed answers bound a) ∧
     let total := (prior.map (fun a => cfg.weight (signerId bound a))).sum
     total < cfg.threshold ∧ cfg.threshold ≤ total + cfg.weight (signerId bound last)
+
+/-- EntryPoint's packed operation, including the four dynamic byte strings. -/
+structure PackedUserOperation where
+  sender : Address
+  nonce : U256
+  initCode : ByteArray
+  callData : ByteArray
+  accountGasLimits : U256
+  preVerificationGas : U256
+  gasFees : U256
+  paymasterAndData : ByteArray
+  signature : ByteArray
+
+/-- The ABI tuple starts with nine words. Its offsets are relative to the tuple. -/
+def opTuple (op : PackedUserOperation) : ByteArray :=
+  let init := encodeBytes op.initCode
+  let calls := encodeBytes op.callData
+  let pay := encodeBytes op.paymasterAndData
+  let callOffset := 288 + init.size
+  let payOffset := callOffset + calls.size
+  word op.sender.toU256.toNat ++ word op.nonce.toNat ++ word 288 ++ word callOffset ++
+    word op.accountGasLimits.toNat ++ word op.preVerificationGas.toNat ++ word op.gasFees.toNat ++
+    word payOffset ++ word (payOffset + pay.size) ++ init ++ calls ++ pay ++ encodeBytes op.signature
+
+/-- validateUserOp takes the dynamic tuple and the raw userOpHash. -/
+def opCalldata (op : PackedUserOperation) (hash : Nat) : ByteArray :=
+  beBytes 4 0x97003203 ++ word 64 ++ word hash ++ opTuple op
+
+/-- The validation data returned by validateUserOp. -/
+def opWord (accepted : Bool) : ByteArray := word (if accepted then 0 else 1)
+
+/-- _hashForMode omits the chain id for replayable operations and both signed roots. -/
+def hashForMode (self chainId : Nat) (replayable : Bool) (structHash : Nat) : Nat :=
+  let domain := if replayable then
+      word DOMAIN_TYPEHASH ++ word NAME_HASH ++ word VERSION_HASH ++ word self
+    else
+      word (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat ++
+        word NAME_HASH ++ word VERSION_HASH ++ word chainId ++ word self
+  (keccak (beBytes 2 0x1901 ++ word (keccak domain).toNat ++ word structHash)).toNat
+
+/-- validateUserOp reads the replayable bit from the high byte of the nonce. -/
+def replayableMode (op : PackedUserOperation) : Bool := op.nonce.toNat.testBit 254
+
+/-- Proposal binds the operation sender, root id zero, calls, nonce and caller's install hash. -/
+def proposalHash (self chainId installHash : Nat) (op : PackedUserOperation) : Nat :=
+  let tag := keccak "Proposal(address account,bytes32 id,bytes callData,uint256 nonce,bytes32 installHash)".toUTF8
+  hashForMode self chainId (replayableMode op)
+    (keccak (word tag.toNat ++ word op.sender.toU256.toNat ++ word 0 ++
+      word (keccak op.callData).toNat ++ word op.nonce.toNat ++ word installHash)).toNat
+
+/-- WeightedUserOperation binds the supplied hash and the same install hash. -/
+def finalHash (self chainId installHash : Nat) (op : PackedUserOperation) (hash : Nat) : Nat :=
+  let tag := keccak "WeightedUserOperation(bytes32 userOpHash,bytes32 installHash)".toUTF8
+  hashForMode self chainId (replayableMode op)
+    (keccak (word tag.toNat ++ word hash ++ word installHash)).toNat
+
+/-- _verifyUserOp always checks the last approval. Its signer may have signed the proposal. -/
+def opApprovals (answers : Nat → ByteArray → Bool) (cfg : Configuration)
+    (proposal final : Nat) (signature : ByteArray) : Prop :=
+  0 < cfg.threshold ∧
+  ∃ prior last, Parsed signature 0 (prior ++ [last]) ∧
+    let ids := prior.map (signerId proposal)
+    let id := signerId final last
+    (0 :: ids).Pairwise (· < ·) ∧
+    (∀ a ∈ prior, 0 < cfg.weight (signerId proposal a) ∧ confirmed answers proposal a) ∧
+    0 < id ∧ 0 < cfg.weight id ∧ confirmed answers final last ∧
+    cfg.threshold ≤ (ids.map cfg.weight).sum + (if id ∈ ids then 0 else cfg.weight id)
+
+/-- One sorted pair in _merkleRoot, encoded as two big-endian words. -/
+def merklePair (node sibling : Nat) : Nat :=
+  (keccak (word (min node sibling) ++ word (max node sibling))).toNat
+
+/-- The named root and all counted siblings must fit, and the proof must reach that root. -/
+def merkleProof (sig : ByteArray) (offset leaf root next : Nat) : Prop :=
+  let count := (byteAtOrZero sig (offset + 32)).toNat
+  root = beAt sig offset 32 ∧ next = offset + 33 + count * 32 ∧ next ≤ sig.size ∧
+    (List.range count).foldl (fun node i =>
+      merklePair node (beAt sig (offset + 33 + i * 32) 32)) leaf = root
+
+/-- _verifyOperations reads the final proof first, then the proposal proof and approvals. -/
+def batchApprovals (answers : Nat → ByteArray → Bool) (cfg : Configuration)
+    (self proposal final : Nat) (sig : ByteArray) : Prop :=
+  ∃ root mid proposalRoot next,
+    merkleProof sig 1 final root mid ∧ merkleProof sig mid proposal proposalRoot next ∧
+    opApprovals answers cfg
+      (hashForMode self 0 true
+        (keccak (word (keccak "WeightedProposals(bytes32 root)".toUTF8).toNat ++ word proposalRoot)).toNat)
+      (hashForMode self 0 true
+        (keccak (word (keccak "WeightedUserOperations(bytes32 root)".toUTF8).toNat ++ word root)).toNat)
+      (slice sig next sig.size)
+
+/-- validateUserOp uses the caller's installation for both signature formats. -/
+def acceptsOp (answers : Nat → ByteArray → Bool) (state : TransactionState)
+    (self caller : Address) (chainId : Nat) (op : PackedUserOperation) (hash : Nat) : Prop :=
+  let cfg := installed state self caller
+  let proposal := proposalHash self.toU256.toNat chainId cfg.installHash op
+  let final := finalHash self.toU256.toNat chainId cfg.installHash op hash
+  if byteAtOrZero op.signature 0 = 0xff then
+    batchApprovals answers cfg self.toU256.toNat proposal final op.signature
+  else opApprovals answers cfg proposal final op.signature
 
 end WeightedValidator
