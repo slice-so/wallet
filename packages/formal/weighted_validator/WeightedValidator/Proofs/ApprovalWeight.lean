@@ -3,6 +3,8 @@ import BytecodeLogic.Addresses
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -23,8 +25,8 @@ theorem priorSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 25) :
     let stack := w i :: verifyLocals len count prev value (w total) (w threshold) digest message.caller.toU256
       (0x223b#256 :: tail)
-    Hoare fork (KnownAny CODE message 0x2a4b stack size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2a87 (ownerSlot message value ::
+    Hoare fork (KnownAny (codeWith imm) message 0x2a4b stack size facts state substate rd)
+      (fun e => KnownAny (codeWith imm) message 0x2a87 (ownerSlot message value ::
           value :: message.caller.toU256 :: 0 :: 0x2a93#256 :: 0 :: w i ::
           verifyLocals len count value value (w total) (w threshold) digest message.caller.toU256
             (0x223b#256 :: tail)) size facts state substate rd e ∨ Failed e) := by
@@ -37,20 +39,20 @@ theorem priorSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
   have k32 : keep 32 32 facts = facts := keep_all_apart fun q h => .inr (hm q h)
   unfold keep at k0 k32
   parse_until 10865
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 10872
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 10882
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 10885
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   evm_tidyK
   rw [k0, k32, k0, k32]
@@ -68,8 +70,8 @@ theorem lastSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 25) :
     let stack := verifyLocals len count prev value (w total) (w threshold) digest message.caller.toU256
       (0x223b#256 :: tail)
-    Hoare fork (KnownAny CODE message 0x2b30 stack size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2b64 (ownerSlot message value ::
+    Hoare fork (KnownAny (codeWith imm) message 0x2b30 stack size facts state substate rd)
+      (fun e => KnownAny (codeWith imm) message 0x2b64 (ownerSlot message value ::
           0 :: stack) size facts state substate rd e ∨ Failed e) := by
   intro stack
   refine any_of (cost := 350) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -80,20 +82,20 @@ theorem lastSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
   have k32 : keep 32 32 facts = facts := keep_all_apart fun q h => .inr (hm q h)
   unfold keep at k0 k32
   parse_until 11084
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 11091
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 11101
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 11104
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   evm_tidyK
   rw [k0, k32, k0, k32]
@@ -113,12 +115,12 @@ theorem priorWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 25)
     (hlt : total < threshold) (hb : threshold < 2 ^ 24) :
     let weight := (installed state message.currentTarget message.caller).weight (value.toNat % 2 ^ 160)
-    Hoare fork (KnownAny CODE message 0x2a4b (w i :: verifyLocals len count prev value (w total)
+    Hoare fork (KnownAny (codeWith imm) message 0x2a4b (w i :: verifyLocals len count prev value (w total)
       (w threshold) digest message.caller.toU256 (0x223b#256 :: tail)) size facts state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧
         (if weight = 0 ∨ threshold ≤ total + weight then
-          KnownAny CODE message 0x223b (0 :: tail) size facts st ss rd
-        else KnownAny CODE message 0x29e4 (w (i + 1) ::
+          KnownAny (codeWith imm) message 0x223b (0 :: tail) size facts st ss rd
+        else KnownAny (codeWith imm) message 0x29e4 (w (i + 1) ::
           verifyLocals len count value value (w (total + weight)) (w threshold) digest
             message.caller.toU256 (0x223b#256 :: tail)) size facts st ss rd) e) ∨ Failed e) := by
   intro weight
@@ -129,7 +131,7 @@ theorem priorWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     split at result <;> simp only [*, ite_true, ite_false] <;> exact KnownAny.of_addGas result
   intro g hg
   refine slotReadThen (cost := 400) (Nat.le_trans (by decide) hf)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) ?_
   intro remaining gas
   simp only [Nat.reduceAdd, verifyLocals]
@@ -170,12 +172,12 @@ theorem lastWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 25)
     (hlt : total < threshold) (hb : threshold < 2 ^ 24) :
     let weight := (installed state message.currentTarget message.caller).weight (value.toNat % 2 ^ 160)
-    Hoare fork (KnownAny CODE message 0x2b30 (verifyLocals len count prev value (w total)
+    Hoare fork (KnownAny (codeWith imm) message 0x2b30 (verifyLocals len count prev value (w total)
       (w threshold) digest message.caller.toU256 (0x223b#256 :: tail)) size facts state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧
         (if weight = 0 ∨ total + weight < threshold then
-          KnownAny CODE message 0x223b (0 :: tail) size facts st ss rd
-        else KnownAny CODE message 0x223b (1 :: tail) size facts st ss rd) e) ∨ Failed e) := by
+          KnownAny (codeWith imm) message 0x223b (0 :: tail) size facts st ss rd
+        else KnownAny (codeWith imm) message 0x223b (1 :: tail) size facts st ss rd) e) ∨ Failed e) := by
   intro weight
   refine Hoare.any_seq (lastSlot hf hs hm ht) ?_
   refine any_of (cost := 2500) ?_ ?_
@@ -184,7 +186,7 @@ theorem lastWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     split at result <;> simp only [*, ite_true, ite_false] <;> exact KnownAny.of_addGas result
   intro g hg
   refine slotReadThen (cost := 400) (Nat.le_trans (by decide) hf)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) ?_
   intro remaining gas
   simp only [Nat.reduceAdd, verifyLocals]

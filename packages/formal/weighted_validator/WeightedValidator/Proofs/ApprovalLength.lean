@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.KeySize
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 byteAtOrZero)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -40,10 +42,10 @@ theorem approvalLength (hf : .shapella ≤ fork)
     (hl : sig.size < 2 ^ 61) (hp : pos < sig.size)
     (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 35) :
     ∃ n, LengthResult sig pos n ∧
-      Hoare fork (KnownAny CODE message 0x3071 (w pos :: w sig.size :: w 132 :: w ret :: tail)
+      Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: w ret :: tail)
         size facts state substate .empty)
-        (fun e => KnownAny CODE message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
-  have kind := approvalKind (state := state) (substate := substate) (size := size) (facts := facts)
+        (fun e => KnownAny (codeWith imm) message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
+  have kind := approvalKind (imm := imm) (state := state) (substate := substate) (size := size) (facts := facts)
     hf hd hp hl (w ret :: tail) (by simp; omega)
   by_cases hw : (byteAtOrZero sig pos).toNat = 0
   · rw [hw] at kind
@@ -83,10 +85,10 @@ theorem approvalLength (hf : .shapella ≤ fork)
 
 def CountResult (message : Message fork) (state : State.TransactionState) (substate : Substate)
     (sig : ByteArray) (bound hash sender threshold : U256) (pos count : Nat) (e : Evm fork Nat) :=
-  KnownAny CODE message 0x223b
+  KnownAny (codeWith imm) message 0x223b
     [0, bound, threshold, 0, w sig.size, w 132, hash, sender, w 0x435, w 0xf551e2ee]
     416 [(64, wordBytes 416#256)] state substate .empty e ∨
-  ∃ xs ends, Ends sig pos xs ends ∧ KnownAny CODE message 0x2e8d
+  ∃ xs ends, Ends sig pos xs ends ∧ KnownAny (codeWith imm) message 0x2e8d
     (countStack sig.size sig.size (count + ends.length)
       (parseTail message sig.size bound hash sender threshold))
     384 [(64, wordBytes 384#256)] state substate .empty e
@@ -96,10 +98,10 @@ theorem countLoop (hf : .shapella ≤ fork) (hl : sig.size < 2 ^ 61)
     (bound hash sender threshold : U256)
     {fromArg value : Nat} (hd : message.data = messageCalldata fromArg value sig)
     (pos count : Nat) (hp : pos ≤ sig.size) (hc : count ≤ pos) :
-    Hoare fork (KnownAny CODE message 0x2e38
+    Hoare fork (KnownAny (codeWith imm) message 0x2e38
       (countStack sig.size pos count (parseTail message sig.size bound hash sender threshold))
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => CountResult message state substate sig bound hash sender threshold pos count e ∨ Failed e) := by
+      (fun e => CountResult (imm := imm) message state substate sig bound hash sender threshold pos count e ∨ Failed e) := by
   let tail := parseTail message sig.size bound hash sender threshold
   have ht : tail.length ≤ 30 := by simp [tail, parseTail]
   rcases Nat.eq_or_lt_of_le hp with rfl | lt
@@ -107,7 +109,7 @@ theorem countLoop (hf : .shapella ≤ fork) (hl : sig.size < 2 ^ 61)
     obtain ⟨last, steps, ok | fail⟩ := countDone hl tail ht e he
     · exact ⟨last, steps, .inl (.inr ⟨[], [], .done, ok⟩)⟩
     · exact ⟨last, steps, .inr fail⟩
-  obtain ⟨n, spec, call⟩ := approvalLength (state := state) (substate := substate)
+  obtain ⟨n, spec, call⟩ := approvalLength (imm := imm) (state := state) (substate := substate)
     (size := 384) (facts := [(64, wordBytes 384#256)]) (ret := 0x2e4c)
     (tail := 0 :: countStack sig.size pos count tail) hf hd hl lt
     (.inl rfl) (by simp [countStack, tail, parseTail])
@@ -132,10 +134,10 @@ termination_by sig.size - pos
 theorem countApprovals (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (bound threshold : U256) :
-    Hoare fork (KnownAny CODE message 0x2e33
+    Hoare fork (KnownAny (codeWith imm) message 0x2e33
       (w sig.size :: w 132 :: 0x29c8#256 :: parseTail message sig.size bound (w hash) (w sender) threshold)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => CountResult message state substate sig bound (w hash) (w sender) threshold 0 0 e ∨ Failed e) := by
+      (fun e => CountResult (imm := imm) message state substate sig bound (w hash) (w sender) threshold 0 0 e ∨ Failed e) := by
   refine Hoare.any_seq (countStart hf _ _ (by simp [parseTail]))
     (countLoop hf hl _ _ _ _ hd 0 0 (Nat.zero_le _) (Nat.le_refl _))
 

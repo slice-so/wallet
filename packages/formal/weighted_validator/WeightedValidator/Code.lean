@@ -3,7 +3,7 @@ import EthLib.Execution.Proofs.Evm.Logic
 /-!
 # The runtime bytecode
 
-`CODE` is the runtime bytecode of `WeightedValidator`, 15703 bytes, stored as one number
+`CODE` is the unpatched runtime bytecode of `WeightedValidator`, 15703 bytes, stored as one number
 (EthLib's `NatCode`): the big-endian number of its bytes. `check-contract.sh` checks that the
 hexadecimal literal below is what `forge inspect` gives for the contract that `CONTRACT` names,
 and that its Keccak-256 is the hash in `CONTRACT` and `CODE_HASH`; `CodeHash.lean` checks, when
@@ -26,5 +26,35 @@ def CODE : ByteArray := NatCode.ofNat CODE_NAT CODE_SIZE
 
 /-- The Keccak-256 of the runtime bytecode, as `CONTRACT` records it. -/
 def CODE_HASH : Nat := 0xa2d19ec1acc0ad222cc321fc8eef4362a48a26387c08cc5218d4e51f6c9db48b
+
+/-- The five words embedded by the EIP712 constructor. -/
+structure Immutables where
+  cachedThis : EthLib.Base.U256
+  cachedChainId : EthLib.Base.U256
+  cachedNameHash : EthLib.Base.U256
+  cachedVersionHash : EthLib.Base.U256
+  cachedDomainSeparator : EthLib.Base.U256
+
+-- First byte of each PUSH32 operand, checked against solc by check-contract.sh.
+def cachedDomainSeparatorOffset : Nat := 11191
+def cachedThisOffset : Nat := 11224
+def cachedChainIdOffset : Nat := 11259
+def cachedNameHashOffset : Nat := 11339
+def cachedVersionHashOffset : Nat := 11377
+
+/-- Replace only the 32 big-endian bytes starting at offset. -/
+def patchWord (i offset : Nat) (value : EthLib.Base.U256) (original : UInt8) : UInt8 :=
+  if offset ≤ i ∧ i < offset + 32 then NatCode.natByte value.toNat 32 (i - offset)
+  else original
+
+/-- The runtime returned by creation, with the supplied EIP712 words. -/
+def codeWith (imm : Immutables) : ByteArray :=
+  ⟨Array.ofFn (n := CODE_SIZE) fun i =>
+    patchWord i.val cachedDomainSeparatorOffset imm.cachedDomainSeparator <|
+    patchWord i.val cachedThisOffset imm.cachedThis <|
+    patchWord i.val cachedChainIdOffset imm.cachedChainId <|
+    patchWord i.val cachedNameHashOffset imm.cachedNameHash <|
+    patchWord i.val cachedVersionHashOffset imm.cachedVersionHash <|
+    NatCode.natByte CODE_NAT CODE_SIZE i.val⟩
 
 end WeightedValidator

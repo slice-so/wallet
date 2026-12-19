@@ -10,7 +10,9 @@ source ../contracts.sh
 contracts="$(wallet_contracts)"
 contract="$(sed -n 1p CONTRACT)"
 expected="$(sed -n 2p CONTRACT)"
-bytecode="$(cd "$contracts" && forge inspect "$contract" deployedBytecode | tr -d '\n')"
+# Build both artifacts together so the inherited declarations and references share AST ids.
+(cd "$contracts" && forge build --ast src/validators/WeightedValidator.sol)
+bytecode="$(cd "$contracts" && forge inspect --ast "$contract" deployedBytecode | tr -d '\n')"
 actual="$(cast keccak "$bytecode")"
 if [[ "$actual" != "$expected" ]]; then
   echo "$contract compiles to $actual, not the $expected the proofs run" >&2
@@ -27,4 +29,23 @@ if [[ "$lean_hash" != "$expected" ]]; then
   echo "CODE_HASH in Code.lean is $lean_hash, not $expected" >&2
   exit 1
 fi
+python3 - "$contracts/out" "$bytecode" <<'PYTHON'
+import json
+from pathlib import Path
+import re
+import sys
+
+out = Path(sys.argv[1])
+runtime = json.loads((out / "WeightedValidator.sol/WeightedValidator.json").read_text())["deployedBytecode"]
+ast = json.loads((out / "EIP712.sol/EIP712.json").read_text())["ast"]
+names = {str(node["id"]): node["name"] for contract in ast["nodes"]
+         if contract.get("name") == "EIP712" for node in contract["nodes"]
+         if node.get("mutability") == "immutable"}
+refs = {names[key]: value for key, value in runtime["immutableReferences"].items()}
+lean = Path("WeightedValidator/Code.lean").read_text()
+expected = {"_" + name: [{"start": int(offset), "length": 32}] for name, offset in
+            re.findall(r"^def (cached\w+)Offset : Nat := (\d+)$", lean, re.M)}
+if runtime["object"] != sys.argv[2] or len(expected) != 5 or refs != expected:
+    sys.exit(f"WeightedValidator immutable references differ: {refs} vs {expected}")
+PYTHON
 echo "$contract: the proofs' bytecode ($expected)"

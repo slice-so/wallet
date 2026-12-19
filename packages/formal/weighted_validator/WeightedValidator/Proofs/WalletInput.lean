@@ -5,6 +5,8 @@ import BytecodeLogic.Copies
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -20,9 +22,9 @@ out the digest, v, r and s below the array for the call to ECRECOVER. -/
 theorem walletInput (hf : .shapella ≤ fork) (ho : off < 2 ^ 62)
     (hs : 128 ≤ size) (hm : ∀ q ∈ facts, 128 ≤ q.1)
     (ptr digest : U256) (ht : tail.length ≤ 70) :
-    Hoare fork (KnownAny CODE message 0x3364 (w 65 :: w off :: digest :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3364 (w 65 :: w off :: digest :: tail)
       size ((64, wordBytes ptr) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x33de
+      (fun e => KnownAny (codeWith imm) message 0x33de
         (1 :: 0 :: w 128 :: w 64 :: w 32 :: ptr :: 0 :: w 65 :: w off :: digest :: tail)
         size ((0, wordBytes digest) ::
           (64, ⟨(bufferRead message.data off 64).toArray⟩) ::
@@ -32,20 +34,20 @@ theorem walletInput (hf : .shapella ≤ fork) (ho : off < 2 ^ 62)
   intro g hg
   parse_until 13257
   refine Triple.seq (mstore_inGA ?_ ?_ (by change 64 ≤ size; omega) (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 13263
   refine Triple.seq (calldatacopy_inGA ?_ ?_ (by decide) (by exact hs) (by evm_memGas)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   rw [show wordCount 64 = 2 by decide]
   simp only [Nat.reduceMul, Nat.reduceAdd]
   parse_until 13268
   refine Triple.seq (mstore_inGA ?_ ?_ (by change 32 ≤ size; omega) (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 13278
   have keep32 : keep 32 32 facts = facts :=
@@ -72,12 +74,12 @@ theorem walletCall (hf : .shapella ≤ fork) {bound : Nat}
           word (beAt message.data off 32) ++ word (beAt message.data (off + 32) 32)
       let out := Precompiles.Ecrecover.compute input
       ∀ g st ss frame, ReadsAs st state →
-        Known CODE message 0x33e0 (1 :: tail) size
+        Known (codeWith imm) message 0x33e0 (1 :: tail) size
           (callFacts 64#256 32#256 out facts) g st ss out frame → Safe bound runner Q frame)
     (fail : ∀ g st ss frame, ReadsAs st state →
-      Known CODE message 0x33e0 (0 :: tail) size facts g st ss .empty frame →
+      Known (codeWith imm) message 0x33e0 (0 :: tail) size facts g st ss .empty frame →
         Safe bound runner Q frame)
-    (h : Known CODE message 0x33de (1 :: 0 :: w 128 :: w 64 :: w 32 :: tail)
+    (h : Known (codeWith imm) message 0x33de (1 :: 0 :: w 128 :: w 64 :: w 32 :: tail)
       size ((0, wordBytes digest) ::
         (64, ⟨(bufferRead message.data off 64).toArray⟩) ::
         (32, wordBytes (w (beAt message.data (off + 64) 1))) :: facts)
@@ -97,11 +99,11 @@ theorem walletCall (hf : .shapella ≤ fork) {bound : Nat}
     rcases List.mem_cons.mp hq with rfl | old
     · exact List.mem_cons_self ..
     · repeat' first | exact old | apply List.mem_cons_of_mem)
-  refine gas_safe (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_room) ?_ ready
+  refine gas_safe (by validator_code)
+    (by validator_code) (by evm_room) ?_ ready
   intro G n frame hk
-  refine recoverStaticcall (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hf meets hp.1 hp.2 (input := input)
+  refine recoverStaticcall (by validator_code)
+    (by validator_code) hf meets hp.1 hp.2 (input := input)
     (by left) (by simp [input, size_word]) hs ?_ ?_ hk
   · intro g st ss after reads result
     apply ok g st ss after reads

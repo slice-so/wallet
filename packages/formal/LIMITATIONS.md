@@ -371,18 +371,19 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-Only entry is proved for `validateUserOp`. Installation and owner mutation remain outside the proof.
+Only entry is proved for `validateUserOp`. Creation, installation and owner mutation are unproved.
+The four proved calls take `codeWith imm` for arbitrary words. The constructor fills five zero
+operands of `CODE`. Check the deployed bytes and constructor values as described in `README.md`.
 
 - `op_entry` takes `hfork` (Shapella or later), `hcode` (runtime), `hdata` (canonical ABI),
   `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
-- Unproved `op_sound` takes those conditions from Dencun plus `hvalue`, `hprecompile`, `hrecover`,
-  `hrun` and `herr` as for `message_sound`. It takes userOpHash as given. A validation revert,
-  including one for an invalid non-final approval, is a refusal for EntryPoint outside `herr`.
+- Unproved `op_sound` takes the entry conditions from Dencun, `constructorValues message.currentTarget imm`,
+  `hvalue`, `hprecompile`, `hrecover`, `hrun` and `herr`. It takes userOpHash as given. Validation reverts,
+  including for invalid non-final approvals, are EntryPoint refusals outside `herr`.
 - `message_sound` assumes `hfork` (Dencun or later), the code, data, value and bounds of
   `message_entry` below, `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
   at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error). It uses
-  `verifierAnswers` for the starting state. Child calls can fail even for valid approvals.
-  `message_sound_hypotheses` exhibits an error-free Dencun refusal.
+  initial `verifierAnswers`. Child calls can fail. `message_sound_hypotheses` gives a Dencun refusal.
 - `message_refusal` takes the entry hypotheses, `hprecompile`, `hrun`, `herr` and `hzero`
   (zero threshold or empty signature). `message_refusal_hypotheses` gives both on Dencun
   with 10,000 gas and ECRECOVER ready.
@@ -488,10 +489,9 @@ Only entry is proved for `validateUserOp`. Installation and owner mutation remai
   `BytecodeLogic/Messages.lean` for `VerifierMessage`, `PrecompileReady` and `HasCode`; and
   `Gas.lean`, as the statement of the gas that the `_runs` theorems ask, with
   `BytecodeLogic/StorageGas.lean`.
-- `weighted_validator` uses `Spec.lean` for the ABI, the caller's storage layout, the
-  message and operation hashes, Merkle proofs, packed approvals and acceptance. It shares
-  `Bytes.lean`, `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`. The latter's
-  `recovered`, `Accepting` and `verifierAnswers` are defined in `Signatures.lean`.
+- `weighted_validator` trusts `Code.lean` for `codeWith` and `Spec.lean` for `constructorValues`,
+  ABI, storage, hashes, Merkle proofs, approvals and acceptance. It shares `Bytes.lean`,
+  `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`.
 - Each `Code.lean`'s bytes are tied to the source by `check-contract.sh`, which needs Foundry, and
   to `CODE_HASH` by a build-time `#guard`, run by Lean's interpreter: a test, not a theorem.
   `composite_key_verifier`'s four constants of the digest are checked the same way, and so are

@@ -1,3 +1,4 @@
+import BytecodeLogic.Boundaries
 import BytecodeLogic.VerifierCall
 import BytecodeLogic.RecoverBytes
 import BytecodeLogic.RecoverCall

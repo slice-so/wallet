@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.VerifierEncode
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -19,10 +21,10 @@ the first four bytes of the word before the argument head with the selector. -/
 theorem verifierFinish (hp : 128 ≤ p) (hb : q < 2 ^ 65) (hq : p + 68 ≤ q)
     (hs : q ≤ size) (ht : tail.length ≤ 65)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ (x.1 + x.2.size ≤ p ∨ p + 68 ≤ x.1)) :
-    Hoare fork (KnownAny CODE message 0x3d3e
+    Hoare fork (KnownAny (codeWith imm) message 0x3d3e
       (w q :: a :: b :: c :: d :: f :: g :: h :: i :: 0x32e9#256 :: tail)
       size ((p + 36, wordBytes 96#256) :: (64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x33f8 (w p :: tail) size
+      (fun e => KnownAny (codeWith imm) message 0x33f8 (w p :: tail) size
         ((p + 32, wordBytes selectorWord) ::
           (64, wordBytes (w q)) :: (p, wordBytes (w (q - p - 32))) ::
           (p + 64, memoryReadBytes (wordBytes 96#256) 28 4) :: facts) state substate rd e ∨
@@ -30,32 +32,32 @@ theorem verifierFinish (hp : 128 ≤ p) (hb : q < 2 ^ 65) (hq : p + 68 ≤ q)
   refine any_of (cost := 250) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro gas hg
   parse_until 13037
-  refine Triple.seq (mload_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (List.mem_cons_of_mem _ List.mem_cons_self)
+  refine Triple.seq (mload_wGA (by omega) (by validator_code)
+    (by validator_code) (List.mem_cons_of_mem _ List.mem_cons_self)
     (by omega)) ?_
   simp only [Nat.reduceAdd]
   parse_until 13076
   rw [sub_w (by omega) (by omega), add_neg32 (by omega) (by omega)]
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
   rw [w_toNat (by omega)]
   ekeep
   rw [keep_all_apart (by intro x hx; have := hm x hx; omega)]
   parse_until 13079
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 96 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 96 ≤ size; omega) (by omega)) ?_
   simp only [BitVec.reduceToNat]
   ekeep
   rw [keep_all_apart (by intro x hx; have := hm x hx; omega)]
   parse_until 13085
   cnorm [Nat.add_comm 32 p]
-  refine mload_sel (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by simp) (by omega) fun X hX => ?_
+  refine mload_sel (by omega) (by validator_code)
+    (by validator_code) (by simp) (by omega) fun X hX => ?_
   simp only [Nat.reduceAdd]
   parse_until 13151
   rw [hX, show bitwiseOr 0x024ad31800000000000000000000000000000000000000000000000000000000#256 0 = selectorWord by decide]
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
   rw [w_toNat (by omega)]
   ekeep
   rw [keep_all_apart (by intro x hx; have := hm x hx; omega)]
@@ -118,10 +120,10 @@ theorem verifierEncode (hf : .shapella ≤ fork) {ko so : Nat}
     (sf : so + signature.size ≤ message.data.size)
     (se : slice message.data so (so + signature.size) = signature) :
     let data := verifyCalldata key digest.toNat signature
-    Hoare fork (KnownAny CODE message 0x32d5
+    Hoare fork (KnownAny (codeWith imm) message 0x32d5
       (w signature.size :: w so :: digest :: w key.size :: w ko :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x33f8 (w p :: tail)
+      (fun e => KnownAny (codeWith imm) message 0x33f8 (w p :: tail)
         (argumentSize size p key signature)
         ((p, wordBytes (w data.size)) :: (p + 32, data) ::
           (64, wordBytes (w (payloadEnd p key signature))) :: facts) state substate rd e ∨

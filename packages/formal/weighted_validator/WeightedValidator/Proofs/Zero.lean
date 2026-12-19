@@ -4,6 +4,8 @@ import BytecodeLogic.Top
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -14,7 +16,7 @@ open BytecodeLogic
 theorem zeroExit {fork : Fork} (hf : .shapella ≤ fork) {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {gas : Nat}
     (hg : 1000 ≤ gas) (len hash sender bound : U256) :
-    HoareGA fork (Known CODE message 0x29ae
+    HoareGA fork (Known (codeWith imm) message 0x29ae
       [0, len, w 132, bound, message.caller.toU256, 0, 0x223b#256, bound,
        0, 0, len, w 132, hash, sender, 0x435#256, w 0xf551e2ee]
       384 [(64, wordBytes (w 384))] gas state substate .empty)

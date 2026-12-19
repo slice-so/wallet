@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.ApprovalLoop
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -37,11 +39,11 @@ theorem verifyApprovals {fork : Fork} {message : Message fork} {state start : Tr
     0 < cfg.threshold →
     (∀ st ss output frame q t (ok : Bool), ReadsAs st start → 128 ≤ q → q < 2 ^ 64 →
       (ok = true → Checked (verifierAnswers message start) d.toNat cfg 0 0 xs) →
-      KnownAny CODE message 0x223b
+      KnownAny (codeWith imm) message 0x223b
         [w (if ok then 1 else 0), d, w cfg.threshold, 0, w sig.size, w 132, w hash, w sender,
           w 0x435, w 0xf551e2ee] t [(64, wordBytes (w q))] st ss output frame →
         Safe bound (processRunner fork bound) Q frame) →
-    KnownAny CODE message 0x29e4
+    KnownAny (codeWith imm) message 0x29e4
       (verifyStack message sig.size ends.length d (w hash) (w sender) (w cfg.threshold))
       (memSize 416 (416 + 32 * ends.length)) (writeEnds 0 ends (arrayFacts ends.length))
       state substate .empty e → Safe bound (processRunner fork bound) Q e := by

@@ -3,6 +3,8 @@ import BytecodeLogic.ReturnWord
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -15,13 +17,13 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
 
 /-- The RETURN at `0x11a` of the word that the code wrote at `p`. -/
 theorem return_word {p size g : Nat} {X : U256} (hp : p < 2 ^ 64) :
-    HoareGA fork (Known CODE message 0x11a [w p, sub (add (32#256) (w p)) (w p), w 0xf551e2ee] size
+    HoareGA fork (Known (codeWith imm) message 0x11a [w p, sub (add (32#256) (w p)) (w p), w 0xf551e2ee] size
         [(p, wordBytes X), (64, wordBytes (w p))] g state substate rd)
       (fun evm => evm.running = false ∧ evm.error = none ∧ evm.output = wordBytes X ∧
         evm.state = state ∧ evm.substate = substate) := by
   rw [sub_add_32 p]
   refine Triple.consequence (return_knownGA (out := wordBytes X)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by rw [w_toNat (by omega)]; exact List.mem_cons_self ..)
     (by rw [size_wordBytes, w_toNat (by decide)]))
     (fun _ h => h) ?_
@@ -31,8 +33,8 @@ theorem return_word {p size g : Nat} {X : U256} (hp : p < 2 ^ 64) :
 macro "validator_store" : tactic => `(tactic| (
   refine' Triple.seq (mstore_wGA ?hp ?lt ?op ?gas) ?next
   case hp => omega
-  case lt => evm_code [CODE, CODE_NAT, CODE_SIZE]
-  case op => evm_code [CODE, CODE_NAT, CODE_SIZE]
+  case lt => validator_code
+  case op => validator_code
   case gas => omega
   simp (disch := omega) only [keep_cons_before, keep_cons_after, keep_nil']))
 
@@ -51,7 +53,7 @@ private theorem encoded (ok : Bool) :
 set_option maxHeartbeats 1500000 in
 theorem encodeResult {p size g : Nat} (ok : Bool) (hp : 128 ≤ p) (hp' : p < 2 ^ 64)
     (hg : 200 + growth size (p + 32) ≤ g) :
-    HoareGA fork (Known CODE message 0x435
+    HoareGA fork (Known (codeWith imm) message 0x435
         [w ((if ok then 0x1626ba7e else 0xffffffff) * 2 ^ 224), w 0xf551e2ee]
         size [(64, wordBytes (w p))] g state substate rd)
       (fun evm => evm.running = false ∧ evm.error = none ∧ evm.output = messageWord ok ∧

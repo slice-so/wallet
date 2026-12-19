@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.Body
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -14,11 +16,11 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
 /-- The nonzero threshold branch up to _approvalEnds at arbitrary gas. -/
 theorem enterParseAny (hf : .shapella ≤ fork)
     (len bound hash sender threshold : U256) (hn : threshold ≠ 0) :
-    Hoare fork (KnownAny CODE message 0x29ae
+    Hoare fork (KnownAny (codeWith imm) message 0x29ae
       [threshold, len, w 132, bound, message.caller.toU256, 0, w 0x223b, bound,
        threshold, 0, len, w 132, hash, sender, w 0x435, w 0xf551e2ee]
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x2e33
+      (fun e => KnownAny (codeWith imm) message 0x2e33
         [len, w 132, w 0x29c8, 0, 0, threshold, len, w 132, bound, message.caller.toU256,
          0, w 0x223b, bound, threshold, 0, len, w 132, hash, sender, w 0x435, w 0xf551e2ee]
         384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
@@ -34,11 +36,11 @@ set_option maxHeartbeats 1000000 in
 returns false from _verifySorted. -/
 theorem emptyParse (hf : .shapella ≤ fork)
     (bound hash sender threshold : U256) :
-    Hoare fork (KnownAny CODE message 0x2e33
+    Hoare fork (KnownAny (codeWith imm) message 0x2e33
         [0, w 132, 0x29c8#256, 0, 0, threshold, 0, w 132, bound, message.caller.toU256,
          0, 0x223b#256, bound, threshold, 0, 0, w 132, hash, sender, w 0x435, w 0xf551e2ee]
         384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x223b
+      (fun e => KnownAny (codeWith imm) message 0x223b
         [0, bound, threshold, 0, 0, w 132, hash, sender, w 0x435, w 0xf551e2ee]
         416 [(64, wordBytes 416#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 500) (fun _ _ h => KnownAny.of_addGas h) ?_

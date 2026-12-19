@@ -4,6 +4,8 @@ import BytecodeLogic.Top
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -42,9 +44,9 @@ theorem approvalLoop (hf : .shapella ≤ fork)
     (∀ st ss output frame q t (ok : Bool), ReadsAs st start → 128 ≤ q → q < 2 ^ 64 →
       (ok = true → Checked (verifierAnswers message start) d.toNat cfg
         (prev.toNat % 2 ^ 160) total (xs.drop i)) →
-      KnownAny CODE message 0x223b (w (if ok then 1 else 0) :: tail) t
+      KnownAny (codeWith imm) message 0x223b (w (if ok then 1 else 0) :: tail) t
         [(64, wordBytes (w q))] st ss output frame → Safe bound (processRunner fork bound) Q frame) →
-    KnownAny CODE message 0x29e4 (w i :: verifyLocals sig.size ends.length prev old (w total)
+    KnownAny (codeWith imm) message 0x29e4 (w i :: verifyLocals sig.size ends.length prev old (w total)
       (w cfg.threshold) d message.caller.toU256 (0x223b#256 :: tail))
       size ((64, wordBytes (w p)) :: facts) state substate rd e →
     Safe bound (processRunner fork bound) Q e := by
@@ -64,7 +66,7 @@ theorem approvalLoop (hf : .shapella ≤ fork)
     all_goals simp only [more, ite_true, ite_false] at stack
     all_goals
       refine approvalRecovered hf reads hr hd hl parsed hi hc he hp (by omega) fit (by omega)
-        hm (by simp [verifyLocals]; omega) (by evm_dest [CODE, CODE_NAT, CODE_SIZE]) ?_ stack
+        hm (by simp [verifyLocals]; omega) (by validator_dest) ?_ stack
       intro st ss output frame value q t same answer grows inside large returned
       have low : 128 ≤ q := by omega
       have upper : q < 2 ^ 64 := by omega
@@ -72,7 +74,7 @@ theorem approvalLoop (hf : .shapella ≤ fork)
         simp only [List.forall_mem_cons]
         exact ⟨by decide, fun x hx => by have := hm x hx; omega⟩
       have refuse : ∀ st' ss' frame', ReadsAs st' start →
-          KnownAny CODE message 0x223b (0 :: tail) t ((64, wordBytes (w q)) :: facts)
+          KnownAny (codeWith imm) message 0x223b (0 :: tail) t ((64, wordBytes (w q)) :: facts)
             st' ss' output frame' → Safe bound (processRunner fork bound) Q frame' := by
         rintro st' ss' frame' same' ⟨g, hk⟩
         exact finish st' ss' output frame' q t false same' low upper (by simp)

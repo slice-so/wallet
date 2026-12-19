@@ -3,6 +3,8 @@ import BytecodeLogic.Layout
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -20,9 +22,9 @@ theorem keySignerSlice (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (hp : pos + len ≤ sig.size)
     (hn : n = beAt sig (pos + 1) 2) (fit : 3 + n ≤ len) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x31fb (signerStack pos len digest tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x31fb (signerStack pos len digest tail)
       size facts state substate rd)
-      (fun e => KnownAny CODE message 0x3230
+      (fun e => KnownAny (codeWith imm) message 0x3230
         (w n :: w (135 + pos) :: w (3 + n) :: signerStack pos len digest tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 700) (fun _ _ h => KnownAny.of_addGas h) ?_

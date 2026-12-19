@@ -4,6 +4,8 @@ import BytecodeLogic.Writes
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -26,9 +28,9 @@ set_option maxHeartbeats 450000 in
 theorem approvalStart (hf : .shapella ≤ fork) (hi : i < count) (hb : count < 2 ^ 61)
     (ht : tail.length ≤ 50) (hc : (384, wordBytes (w count)) ∈ facts)
     (hp : if i = 0 then pos = 0 else (416 + 32 * (i - 1), wordBytes (w pos)) ∈ facts) :
-    Hoare fork (KnownAny CODE message 0x2f25 (approvalStack i len tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f25 (approvalStack i len tail)
       size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2f5a (sliceStack message.data.size i len pos tail)
+      (fun e => KnownAny (codeWith imm) message 0x2f5a (sliceStack message.data.size i len pos tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 300) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -39,15 +41,15 @@ theorem approvalStart (hf : .shapella ≤ fork) (hi : i < count) (hb : count < 2
     exact Triple.of_imp fun _ h => ⟨_, h⟩
   · parse_until 12093
     refine Triple.seq (mload_knownGA (word := w count) ?_ ?_ hc (by omega)) ?_
-    · evm_code [CODE, CODE_NAT, CODE_SIZE]
-    · evm_code [CODE, CODE_NAT, CODE_SIZE]
+    · validator_code
+    · validator_code
     simp only [Nat.reduceAdd]
     parse_until 12115
     have hm : mul 32#256 (w (i - 1)) = w (32 * (i - 1)) := (BitVec.ofNat_mul ..).symm
     cnorm [hm]
     refine Triple.seq (mload_wGA (word := w pos) (by omega) ?_ ?_ ?_ (by omega)) ?_
-    · evm_code [CODE, CODE_NAT, CODE_SIZE]
-    · evm_code [CODE, CODE_NAT, CODE_SIZE]
+    · validator_code
+    · validator_code
     · rw [show 32 + 32 * (i - 1) + 384 = 416 + 32 * (i - 1) by omega]; exact hp
     simp only [Nat.reduceAdd]
     parse_until 12122
@@ -61,24 +63,24 @@ theorem approvalEnd (hf : .shapella ≤ fork) (hi : i < count) (hb : count < 2 ^
     (ht : tail.length ≤ 50) (hc : (384, wordBytes (w count)) ∈ facts)
     (hn : (416 + 32 * i, wordBytes (w next)) ∈ facts)
     (hp : pos ≤ next) (he : next ≤ len) (hl : len < 2 ^ 61) :
-    Hoare fork (KnownAny CODE message 0x2f5a (sliceStack message.data.size i len pos tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f5a (sliceStack message.data.size i len pos tail)
       size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2f8f (w (next - pos) :: w (132 + pos) :: tail)
+      (fun e => KnownAny (codeWith imm) message 0x2f8f (w (next - pos) :: w (132 + pos) :: tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 400) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   unfold sliceStack approvalStack
   parse_until 12127
   refine Triple.seq (mload_knownGA (word := w count) ?_ ?_ hc (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd]
   parse_until 12149
   have hm : mul 32#256 (w i) = w (32 * i) := (BitVec.ofNat_mul ..).symm
   cnorm [hm]
   refine Triple.seq (mload_wGA (word := w next) (by omega) ?_ ?_ ?_ (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   · rw [show 32 + 32 * i + 384 = 416 + 32 * i by omega]; exact hn
   simp only [Nat.reduceAdd]
   parse_until 12175
@@ -111,13 +113,13 @@ theorem approvalSignerEntry (hf : .shapella ≤ fork) {sender hash : Nat}
     (hm : ∀ j (hj : j < ends.length), (416 + 32 * j, wordBytes (w ends[j])) ∈ facts)
     (bound : U256) (ht : tail.length ≤ 49) :
     let start := (0 :: ends)[i]'(by simp; omega)
-    Hoare fork (KnownAny CODE message 0x2f25 (approvalStack i sig.size (bound :: tail))
+    Hoare fork (KnownAny (codeWith imm) message 0x2f25 (approvalStack i sig.size (bound :: tail))
       size facts state substate rd)
       (fun e => (match xs[i]'(by rw [parsed.spec.2.1]; exact hi) with
-        | .wallet _ => KnownAny CODE message 0x3364
+        | .wallet _ => KnownAny (codeWith imm) message 0x3364
             (w 65 :: w (133 + start) :: bound :: 0x31f0#256 :: signerStack start 66 bound tail)
             size facts state substate rd
-        | .key _ _ => KnownAny CODE message 0x31fb
+        | .key _ _ => KnownAny (codeWith imm) message 0x31fb
             (signerStack start (ends[i] - start) bound tail) size facts state substate rd) e ∨
         Failed e) := by
   intro start
@@ -147,8 +149,8 @@ approval and using the return address of the final signer check in that case. -/
 theorem approvalCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30)
     (len : Nat) (last signer total threshold bound account : U256) :
     let locals := verifyLocals len count last signer total threshold bound account tail
-    Hoare fork (KnownAny CODE message 0x29e4 (w i :: locals) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2f25
+    Hoare fork (KnownAny (codeWith imm) message 0x29e4 (w i :: locals) size facts state substate rd)
+      (fun e => KnownAny (codeWith imm) message 0x2f25
         (approvalStack i len (bound :: account :: 0 ::
           (if i < count - 1 then 0x2a08#256 :: w i :: locals else 0x2aee#256 :: locals)))
         size facts state substate rd e ∨ Failed e) := by

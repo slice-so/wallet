@@ -3,6 +3,8 @@ import BytecodeLogic.Addresses
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -24,8 +26,8 @@ theorem keySlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     let stack := guardStack id len off digest message.caller.toU256 tail
     let slot := keccak (word message.caller.toU256.toNat ++
       word (keccak (word (id.toNat % 2 ^ 160) ++ word 1)).toNat)
-    Hoare fork (KnownAny CODE message 0x2faa (1 :: stack) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x2fdc (slot :: stack)
+    Hoare fork (KnownAny (codeWith imm) message 0x2faa (1 :: stack) size facts state substate rd)
+      (fun e => KnownAny (codeWith imm) message 0x2fdc (slot :: stack)
         size facts state substate rd e ∨ Failed e) := by
   intro stack slot
   refine any_of (cost := 350) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -36,20 +38,20 @@ theorem keySlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
   have k32 : keep 32 32 facts = facts := keep_all_apart fun q h => .inr (hm q h)
   unfold keep at k0 k32
   parse_until 12230
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 12237
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 12247
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 32 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 32 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   parse_until 12250
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by change 64 ≤ size; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by change 64 ≤ size; omega) (by omega)) ?_
   simp only [Nat.reduceAdd, BitVec.reduceToNat]
   evm_tidyK
   rw [k0, k32, k0, k32]
@@ -66,13 +68,13 @@ theorem keySlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
 Only a positive weight reaches _verifiesKey. -/
 theorem keyWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 35)
-    (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true) :
+    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let stack := guardStack id len off digest message.caller.toU256 (ret :: tail)
     let weight := (installed state message.currentTarget message.caller).weight (id.toNat % 2 ^ 160)
-    Hoare fork (KnownAny CODE message 0x2faa (1 :: stack) size facts state substate rd)
+    Hoare fork (KnownAny (codeWith imm) message 0x2faa (1 :: stack) size facts state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧
-        (if weight = 0 then KnownAny CODE message ret.toNat (0 :: tail) size facts st ss rd
-         else KnownAny CODE message 0x3256 (len :: off :: digest :: 0x2ff3#256 :: stack)
+        (if weight = 0 then KnownAny (codeWith imm) message ret.toNat (0 :: tail) size facts st ss rd
+         else KnownAny (codeWith imm) message 0x3256 (len :: off :: digest :: 0x2ff3#256 :: stack)
            size facts st ss rd) e) ∨ Failed e) := by
   intro stack weight
   refine Hoare.any_seq (keySlot hf hs hm (by simp; omega)) ?_
@@ -82,7 +84,7 @@ theorem keyWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     split at result <;> simp only [*, ite_true, ite_false] <;> exact KnownAny.of_addGas result
   intro g hg
   refine slotReadThen (cost := 250) (Nat.le_trans (by decide) hf)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) ?_
   intro remaining gas
   simp only [Nat.reduceAdd]
@@ -95,7 +97,7 @@ theorem keyWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
   · simp only [ite_eq_left zero]
     parse_until 9581
     refine Triple.seq (Known.of_atGA fun _ => jumpGA
-      (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+      (by validator_code) (by validator_code)
       (by evm_gas) hj) ?_
     exact Triple.of_imp fun _ h => ⟨_, _, (ReadsAs.refl state).recordStorageRead _ _, _, h⟩
   · simp only [ite_eq_right zero]

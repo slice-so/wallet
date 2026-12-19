@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.KeyHash
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -23,9 +25,9 @@ theorem verifierSlice (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (hp : pos + len ≤ sig.size)
     (hn : n = beAt sig (pos + 1) 2) (fit : 3 + n ≤ len) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x3256
+    Hoare fork (KnownAny (codeWith imm) message 0x3256
       (w len :: w (132 + pos) :: digest :: 0x2ff3#256 :: tail) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x3294 (verifierLocals pos len n digest tail)
+      (fun e => KnownAny (codeWith imm) message 0x3294 (verifierLocals pos len n digest tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 700) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -50,9 +52,9 @@ theorem verifierArguments (hf : .shapella ≤ fork)
     (hl : sig.size < 2 ^ 61) (hp : pos + len ≤ sig.size)
     (hn : 20 < n) (fit : 5 + n ≤ len) (ht : tail.length ≤ 50) :
     let signer := slice sig (pos + 3) (pos + 3 + n)
-    Hoare fork (KnownAny CODE message 0x3294 (verifierLocals pos len n digest tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3294 (verifierLocals pos len n digest tail)
       size facts state substate rd)
-      (fun e => KnownAny CODE message 0x32d5
+      (fun e => KnownAny (codeWith imm) message 0x32d5
         (w (len - (5 + n)) :: w (137 + pos + n) :: digest :: w (n - 20) :: w (155 + pos) ::
           w (beAt signer 0 20) :: 0x2287#256 :: verifierLocals pos len n digest tail)
         size facts state substate rd e ∨ Failed e) := by

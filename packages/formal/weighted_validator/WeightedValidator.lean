@@ -15,6 +15,8 @@ import WeightedValidator.Proofs.Return
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -26,12 +28,12 @@ open BytecodeLogic
 isValidSignatureWithSender with the supplied arguments and unchanged state and substate. -/
 theorem message_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
     (state : TransactionState) (substate : Substate) {sender hash : Nat} {signature : ByteArray}
-    (hcode : message.code = CODE) (hdata : message.data = messageCalldata sender hash signature)
+    (hcode : message.code = codeWith imm) (hdata : message.data = messageCalldata sender hash signature)
     (hvalue : message.value = 0) (hsender : sender < 2 ^ 160) (hhash : hash < 2 ^ 256)
     (hsig : signature.size < 2 ^ 61) :
     ∃ frame, Reaches (Step fork)
         (startFrame message state substate (GasMeter.start message.gas message.reservoir)) frame ∧
-      (KnownAny CODE message 0x21a9
+      (KnownAny (codeWith imm) message 0x21a9
         [w signature.size, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
         96 [(64, wordBytes 128#256)] state substate .empty frame ∨ Failed frame) := by
   have words := messageWords sender hash signature hsender hhash hsig
@@ -39,8 +41,8 @@ theorem message_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Mess
   obtain ⟨sel, a, b, c, d, size⟩ := words
   have := padded_lt signature.size
   refine any_of (cost := 613) (message := message) (state := state) (substate := substate)
-    (code := CODE) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
-    (R := KnownAny CODE message 0x21a9
+    (code := codeWith imm) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
+    (R := KnownAny (codeWith imm) message 0x21a9
       [w signature.size, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
       96 [(64, wordBytes 128#256)] state substate .empty) (fun _ _ h => KnownAny.of_addGas h) ?_ _
     ⟨_, known_of_at_empty (at_startFrame hcode state substate)⟩
@@ -55,7 +57,7 @@ info: 'WeightedValidator.message_entry' depends on axioms: [propext, Classical.c
 #guard_msgs in
 #print axioms message_entry
 
-def exampleMessage (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork where
+def exampleMessage (imm : Immutables) (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork where
   blockEnv :=
     { chainId := 1
       coinbase := 0
@@ -80,7 +82,7 @@ def exampleMessage (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork w
   value := 0
   data := data
   codeAddress := none
-  code := CODE
+  code := codeWith imm
   depth := 0
   shouldTransferValue := true
   isStatic := false
@@ -90,18 +92,18 @@ def exampleMessage (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork w
 tuple at byte 68 and the supplied hash, preserving state and substate. -/
 theorem op_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
     (state : TransactionState) (substate : Substate) {op : PackedUserOperation} {hash : Nat}
-    (hcode : message.code = CODE) (hdata : message.data = opCalldata op hash)
+    (hcode : message.code = codeWith imm) (hdata : message.data = opCalldata op hash)
     (hhash : hash < 2 ^ 256) (hsize : message.data.size < 2 ^ 61) :
     ∃ frame, Reaches (Step fork)
         (startFrame message state substate (GasMeter.start message.gas message.reservoir)) frame ∧
-      (KnownAny CODE message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
+      (KnownAny (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
         96 [(64, wordBytes 128#256)] state substate .empty frame ∨ Failed frame) := by
   have words := opWords op hash hhash
   rw [← hdata] at words
   obtain ⟨sel, offset, arg, size⟩ := words
   refine any_of (cost := 297) (message := message) (state := state) (substate := substate)
-    (code := CODE) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
-    (R := KnownAny CODE message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
+    (code := codeWith imm) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
+    (R := KnownAny (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
       96 [(64, wordBytes 128#256)] state substate .empty) (fun _ _ h => KnownAny.of_addGas h) ?_ _
     ⟨_, known_of_at_empty (at_startFrame hcode state substate)⟩
   intro gas hg
@@ -118,10 +120,10 @@ info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice
 /-- A Shapella call with all four byte strings empty satisfies the entry hypotheses. -/
 theorem op_entry_hypotheses :
     ∃ (message : Message .shapella) (op : PackedUserOperation) (hash : Nat),
-      (.shapella : Fork) ≤ .shapella ∧ message.code = CODE ∧
+      (.shapella : Fork) ≤ .shapella ∧ message.code = codeWith imm ∧
       message.data = opCalldata op hash ∧ hash < 2 ^ 256 ∧ message.data.size < 2 ^ 61 := by
   let op : PackedUserOperation := ⟨toAddressMasked 0, 0, .empty, .empty, 0, 0, 0, .empty, .empty⟩
-  refine ⟨exampleMessage .shapella (opCalldata op 0) 10000, op, 0, by decide, rfl, rfl,
+  refine ⟨exampleMessage imm .shapella (opCalldata op 0) 10000, op, 0, by decide, rfl, rfl,
     Nat.two_pow_pos _, ?_⟩
   change (opCalldata op 0).size < 2 ^ 61
   simp only [opCalldata, opTuple, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
@@ -136,10 +138,10 @@ info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.
 /-- The entry hypotheses hold for a call with an empty signature. -/
 theorem message_entry_hypotheses :
     ∃ (message : Message .shapella) (sender hash : Nat) (signature : ByteArray),
-      (.shapella : Fork) ≤ .shapella ∧ message.code = CODE ∧
+      (.shapella : Fork) ≤ .shapella ∧ message.code = codeWith imm ∧
       message.data = messageCalldata sender hash signature ∧ message.value = 0 ∧
       sender < 2 ^ 160 ∧ hash < 2 ^ 256 ∧ signature.size < 2 ^ 61 := by
-  exact ⟨exampleMessage .shapella (messageCalldata 0 0 .empty) 10000, 0, 0, .empty,
+  exact ⟨exampleMessage imm .shapella (messageCalldata 0 0 .empty) 10000, 0, 0, .empty,
     by decide, rfl, rfl, rfl, Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _⟩
 
 /--
@@ -171,12 +173,12 @@ returns its ERC-1271 word and keeps the state and substate. -/
 theorem message_return {fork : Fork} {message : Message fork} {state : TransactionState}
     {substate : Substate} {rd : ByteArray} {p size : Nat} (hp : 128 ≤ p) (hp' : p < 2 ^ 64)
     (ok : Bool) (a b c d e f g : EthLib.Base.U256) :
-    Hoare fork (KnownAny CODE message 0x223b
+    Hoare fork (KnownAny (codeWith imm) message 0x223b
       [w (if ok then 1 else 0), a, b, c, d, e, f, g, w 0x435, w 0xf551e2ee]
       size [(64, wordBytes (w p))] state substate rd)
       (fun evm => (evm.running = false ∧ evm.error = none ∧ evm.output = messageWord ok ∧
         evm.state = state ∧ evm.substate = substate) ∨ Failed evm) := by
-  refine Hoare.any_seq (Q := KnownAny CODE message 0x435
+  refine Hoare.any_seq (Q := KnownAny (codeWith imm) message 0x435
     [w ((if ok then 0x1626ba7e else 0xffffffff) * 2 ^ 224), w 0xf551e2ee]
     size [(64, wordBytes (w p))] state substate rd) ?_ ?_
   · exact any_of (cost := 100) (fun _ _ h => KnownAny.of_addGas h)
@@ -196,12 +198,13 @@ theorem zero_threshold_return {fork : Fork} (hfork : .shapella ≤ fork)
     {message : Message fork} {state : TransactionState} {substate : Substate} {rd : ByteArray}
     {p size : Nat} (hp : 128 ≤ p) (hp' : p < 2 ^ 64)
     (len offset bound account cfg a b c d e f g : EthLib.Base.U256) :
-    Hoare fork (KnownAny CODE message 0x29ae
+    Hoare fork (KnownAny (codeWith imm) message 0x29ae
       [0, len, offset, bound, account, cfg, w 0x223b, a, b, c, d, e, f, g, w 0x435, w 0xf551e2ee]
       size [(64, wordBytes (w p))] state substate rd)
       (fun evm => (evm.running = false ∧ evm.error = none ∧ evm.output = messageWord false ∧
         evm.state = state ∧ evm.substate = substate) ∨ Failed evm) := by
-  refine Hoare.any_seq ?_ (message_return (message := message) (size := size) (rd := rd) hp hp' false a b c d e f g)
+  refine Hoare.any_seq ?_ (message_return (imm := imm) (message := message)
+    (size := size) (rd := rd) hp hp' false a b c d e f g)
   exact any_of (cost := 100) (fun _ _ h => KnownAny.of_addGas h)
     (fun _ hg => zeroThreshold hfork hg len offset bound account cfg
       [a, b, c, d, e, f, g, w 0x435, w 0xf551e2ee] (by simp))
@@ -217,14 +220,14 @@ The frames here are constructed at their respective program counters. -/
 theorem result_hypotheses (ok : Bool) (state : TransactionState) (substate : Substate) :
     ∃ (m : Message .shapella) (p gas : Nat) (zero branch : Evm .shapella Nat),
       128 ≤ p ∧ p < 2 ^ 64 ∧ 100 ≤ gas ∧
-      Known CODE m 0x29ae
+      Known (codeWith imm) m 0x29ae
         [0, 0, w 132, 0, 0, 0, w 0x223b, 0, 0, 0, 0, 0, 0, 0, w 0x435, w 0xf551e2ee]
         96 [(64, wordBytes (w p))] gas state substate .empty zero ∧
-      Known CODE m 0x223b
+      Known (codeWith imm) m 0x223b
         [w (if ok then 1 else 0), 0, 0, 0, 0, 0, 0, 0, w 0x435, w 0xf551e2ee]
         96 [(64, wordBytes (w p))] gas state substate .empty branch := by
-  generalize CODE = code
-  let m := { exampleMessage .shapella (messageCalldata 0 0 .empty) 10000 with code := code }
+  generalize (codeWith imm) = code
+  let m := { exampleMessage imm .shapella (messageCalldata 0 0 .empty) 10000 with code := code }
   let base : Evm .shapella Nat :=
     { (startFrame m state substate (GasMeter.start m.gas m.reservoir : Nat)) with
       code := code, validJumpDestinations := validJumpDestinations code }
@@ -253,7 +256,7 @@ open EthLib.Execution.State.TransactionState (ReadsAs)
 /-- At any gas, a zero threshold or empty signature gives refusal on an error-free run. -/
 theorem message_refusal {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
     {state : TransactionState} {substate : Substate} {sender hash : Nat} {signature : ByteArray}
-    (hcode : message.code = CODE) (hdata : message.data = messageCalldata sender hash signature)
+    (hcode : message.code = codeWith imm) (hdata : message.data = messageCalldata sender hash signature)
     (hvalue : message.value = 0) (hprecompile : precompileAddress fork message = none)
     (hsender : sender < 2 ^ 160) (hhash : hash < 2 ^ 256) (hsig : signature.size < 2 ^ 61)
     (hzero : (installed state message.currentTarget message.caller).threshold = 0 ∨ signature.size = 0)
@@ -290,18 +293,18 @@ theorem message_refusal {fork : Fork} (hfork : .shapella ≤ fork) {message : Me
 theorem message_refusal_hypotheses :
     ∃ (m : Message .dencun) (s : TransactionState) (u : Substate) (sender hash : Nat)
         (sig : ByteArray) (e : Evm .dencun Nat),
-      (.shapella : Fork) ≤ .dencun ∧ m.code = CODE ∧ m.data = messageCalldata sender hash sig ∧
+      (.shapella : Fork) ≤ .dencun ∧ m.code = codeWith imm ∧ m.data = messageCalldata sender hash sig ∧
       m.value = 0 ∧ precompileAddress .dencun m = none ∧ sender < 2 ^ 160 ∧ hash < 2 ^ 256 ∧
       sig.size < 2 ^ 61 ∧ ((installed s m.currentTarget m.caller).threshold = 0 ∨ sig.size = 0) ∧
       (processMessage .dencun m s u).map Subtype.val = .ok e ∧ e.error = none ∧
       e.output = messageWord false ∧ ReadsAs e.state s ∧
       PrecompileReady m s (EthLib.Base.toAddressMasked 1) := by
-  let m := exampleMessage .dencun (messageCalldata 0 0 .empty) 10000
+  let m := exampleMessage imm .dencun (messageCalldata 0 0 .empty) 10000
   let s := TransactionState.ofBlock ⟨⟨∅, ∅, ∅⟩, ∅, ∅, ∅, ∅⟩
   have hz : (installed s m.currentTarget m.caller).threshold = 0 := by
     simp [installed, s, TransactionState.ofBlock, TransactionState.getStorage,
       State.State.getStorage, State.StorageMap.slot]
-  obtain ⟨e, run, err, out, reads⟩ := zeroRun (message := m) (substate := Substate.empty)
+  obtain ⟨e, run, err, out, reads⟩ := zeroRun (imm := imm) (message := m) (substate := Substate.empty)
     (sender := 0) (hash := 0) (signature := .empty) (by decide) rfl rfl rfl rfl
     (Nat.two_pow_pos _) (Nat.two_pow_pos _) (Nat.two_pow_pos _) hz (by change 7613 ≤ 10000; decide)
   refine ⟨m, s, .empty, 0, 0, .empty, e, by decide, rfl, rfl, rfl, rfl,
@@ -373,7 +376,7 @@ def MessageResult {fork : Fork} (message : Message fork) (state : TransactionSta
 refusal or the success word for a signature satisfying accepts. -/
 theorem message_sound {fork : Fork} (hfork : .dencun ≤ fork) {message : Message fork}
     {state : TransactionState} {substate : Substate} {sender hash : Nat} {signature : ByteArray}
-    (hcode : message.code = CODE) (hdata : message.data = messageCalldata sender hash signature)
+    (hcode : message.code = codeWith imm) (hdata : message.data = messageCalldata sender hash signature)
     (hvalue : message.value = 0) (hprecompile : precompileAddress fork message = none)
     (hsender : sender < 2 ^ 160) (hhash : hash < 2 ^ 256) (hsig : signature.size < 2 ^ 61)
     (hrecover : PrecompileReady message state (toAddressMasked 1)) {stopped : Evm fork Nat}
@@ -426,13 +429,13 @@ theorem message_sound {fork : Fork} (hfork : .dencun ≤ fork) {message : Messag
 theorem message_sound_hypotheses :
     ∃ (m : Message .dencun) (s : TransactionState) (u : Substate) (sender hash : Nat)
         (sig : ByteArray) (e : Evm .dencun Nat),
-      (.dencun : Fork) ≤ .dencun ∧ m.code = CODE ∧ m.data = messageCalldata sender hash sig ∧
+      (.dencun : Fork) ≤ .dencun ∧ m.code = codeWith imm ∧ m.data = messageCalldata sender hash sig ∧
       m.value = 0 ∧ precompileAddress .dencun m = none ∧ sender < 2 ^ 160 ∧ hash < 2 ^ 256 ∧
       sig.size < 2 ^ 61 ∧ PrecompileReady m s (toAddressMasked 1) ∧
       (processMessage .dencun m s u).map Subtype.val = .ok e ∧ e.error = none ∧
       e.output = messageWord false ∧ ReadsAs e.state s := by
   obtain ⟨m, s, u, sender, hash, sig, e, -, code, data, value, pre, address, word, len, -,
-    run, err, out, reads, ready⟩ := message_refusal_hypotheses
+    run, err, out, reads, ready⟩ := message_refusal_hypotheses (imm := imm)
   exact ⟨m, s, u, sender, hash, sig, e, by decide, code, data, value, pre, address, word, len,
     ready, run, err, out, reads⟩
 

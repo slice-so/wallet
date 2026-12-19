@@ -1,3 +1,4 @@
+import WeightedValidator.Code
 import BytecodeLogic.Signatures
 
 /-! The message and operation formats of WeightedValidator and the configuration of its caller. -/
@@ -115,13 +116,23 @@ def opCalldata (op : PackedUserOperation) (hash : Nat) : ByteArray :=
 /-- The validation data returned by validateUserOp. -/
 def opWord (accepted : Bool) : ByteArray := word (if accepted then 0 else 1)
 
+/-- The five words hashed by EIP712._buildDomainSeparator. -/
+def domainBytes (self chainId : Nat) : ByteArray :=
+  word (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat ++
+    word NAME_HASH ++ word VERSION_HASH ++ word chainId ++ word self
+
+/-- The constructor caches the deployment chain, which may differ from the current chain. -/
+def constructorValues (self : Address) (imm : Immutables) : Prop :=
+  imm.cachedThis = self.toU256 ∧
+  imm.cachedNameHash.toNat = NAME_HASH ∧ imm.cachedVersionHash.toNat = VERSION_HASH ∧
+  imm.cachedDomainSeparator = keccak (domainBytes self.toU256.toNat imm.cachedChainId.toNat)
+
 /-- _hashForMode omits the chain id for replayable operations and both signed roots. -/
 def hashForMode (self chainId : Nat) (replayable : Bool) (structHash : Nat) : Nat :=
   let domain := if replayable then
       word DOMAIN_TYPEHASH ++ word NAME_HASH ++ word VERSION_HASH ++ word self
     else
-      word (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat ++
-        word NAME_HASH ++ word VERSION_HASH ++ word chainId ++ word self
+      domainBytes self chainId
   (keccak (beBytes 2 0x1901 ++ word (keccak domain).toNat ++ word structHash)).toNat
 
 /-- validateUserOp reads the replayable bit from the high byte of the nonce. -/

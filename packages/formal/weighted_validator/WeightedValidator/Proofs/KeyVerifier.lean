@@ -4,6 +4,8 @@ import BytecodeLogic.PrecompileCall
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -22,9 +24,9 @@ def verifierRest (p v : Nat) (a b c d f g h : U256) (tail : List U256) :=
 /-- ERC7913.verifies tests the flag, size and selector before _verifiesKey returns. -/
 theorem verifierResult (hf : .shapella ≤ fork) (ht : tail.length ≤ 50)
     {flag m : Nat} (hok : flag < 2) (hm : m < 2 ^ 256) :
-    Hoare fork (KnownAny CODE message 0x342a (w flag :: verifierRest p v a b c d f g h tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x342a (w flag :: verifierRest p v a b c d f g h tail)
       size ((0, wordBytes (w m)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x2ff3
+      (fun e => KnownAny (codeWith imm) message 0x2ff3
         (w (if rd.size % 2 ^ 256 = 32 ∧ m = SELECTOR_WORD ∧ flag = 1 then 1 else 0) :: tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 200) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -32,7 +34,7 @@ theorem verifierResult (hf : .shapella ≤ fork) (ht : tail.length ≤ 50)
   unfold verifierRest
   parse_until 13362
   refine Triple.seq (Known.of_atGA fun _ => returndatasizeGA (Nat.le_trans (by decide) hf)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by evm_gas) (by evm_room)) ?_
   rw [ofNat_eq_w_mod]
   parse_until 12275
@@ -52,18 +54,18 @@ theorem keyVerifier (hf : .shapella ≤ fork) {bound : Nat}
     (p + 32, data) ∈ facts → p + 32 + data.size ≤ size →
     (∀ st ss output frame (accepted : Bool), ReadsAs st start →
       (accepted = true → confirmed (verifierAnswers message start) dg (.key signer signature)) →
-      KnownAny CODE message 0x2ff3 ((if accepted then 1 else 0) :: tail)
+      KnownAny (codeWith imm) message 0x2ff3 ((if accepted then 1 else 0) :: tail)
         size facts st ss output frame → Safe bound runner Q frame) →
-    Known CODE message 0x3428 (w to :: w (p + 32) :: w data.size :: 0 :: 32#256 ::
+    Known (codeWith imm) message 0x3428 (w to :: w (p + 32) :: w data.size :: 0 :: 32#256 ::
       verifierRest p to a b c d f g h tail) size facts gas state substate rd e →
     Safe bound runner Q e := by
   classical
   intro data to mem fit finish entry
-  refine gas_safe (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by unfold verifierRest; evm_room) ?_ entry
+  refine gas_safe (by validator_code)
+    (by validator_code) (by unfold verifierRest; evm_room) ?_ entry
   intro ask remaining before ready
-  refine verifierStaticcall (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hf meets hs fit (by omega) mem rfl hm reads ?_ ready
+  refine verifierStaticcall (by validator_code)
+    (by validator_code) hf meets hs fit (by omega) mem rfl hm reads ?_ ready
   rintro after ⟨G, st, ss, output, X, ok, known, width, same, answer⟩
   have flag : (if ok then (1 : U256) else 0) = w (if ok then 1 else 0) := by cases ok <;> rfl
   rw [flag, ← Recovery.wordBytes_beAt width] at known

@@ -4,6 +4,8 @@ import WeightedValidator.Proofs.WalletSigner
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -25,16 +27,16 @@ theorem approvalRecovered {fork : Fork} {message : Message fork}
     (he : ∀ j (hj : j < ends.length), (416 + 32 * j, wordBytes (w ends[j])) ∈ facts)
     (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 64) (fit : p ≤ size) (hs : size < 2 ^ 64)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true)
+    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat} :
     let a := xs[i]'(by rw [parsed.spec.2.1]; exact hi)
     (∀ st ss output frame (value : U256) q t, ReadsAs st start →
       (value = 0 ∨ value.toNat % 2 ^ 160 = signerId digest.toNat a ∧
         confirmed (verifierAnswers message start) digest.toNat a) →
       p ≤ q → q ≤ t → t ≤ max size (p + 2 ^ 18) →
-      KnownAny CODE message ret.toNat (value :: tail) t ((64, wordBytes (w q)) :: facts)
+      KnownAny (codeWith imm) message ret.toNat (value :: tail) t ((64, wordBytes (w q)) :: facts)
         st ss output frame → Safe bound (processRunner fork bound) Q frame) →
-    KnownAny CODE message 0x2f25
+    KnownAny (codeWith imm) message 0x2f25
       (approvalStack i sig.size (digest :: message.caller.toU256 :: 0 :: ret :: tail))
       size ((64, wordBytes (w p)) :: facts) state substate rd e →
     Safe bound (processRunner fork bound) Q e := by

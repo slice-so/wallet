@@ -3,6 +3,8 @@ import WeightedValidator.Proofs.Calldata
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -19,17 +21,17 @@ def VerifyStart (message : Message fork) (state : TransactionState) (len hash se
     (e : Evm fork Nat) : Prop :=
   let cfg := installed state message.currentTarget message.caller
   let b := runtimeDigest message.currentTarget.toU256.toNat hash cfg.installHash
-  ∃ s t, ReadsAs s state ∧ KnownAny CODE message 0x29ae
+  ∃ s t, ReadsAs s state ∧ KnownAny (codeWith imm) message 0x29ae
     [w cfg.threshold, w len, w 132, b, message.caller.toU256, 0, w 0x223b, b,
       w cfg.threshold, 0, w len, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
     384 [(64, wordBytes (w 384))] s t .empty e
 
 /-- At any gas the decoded message reaches _verifySorted or stops with an error. -/
 theorem bodyAny (hf : .shapella ≤ fork) {len : Nat} (hh : hash < 2 ^ 256) :
-    Hoare fork (KnownAny CODE message 0x21a9
+    Hoare fork (KnownAny (codeWith imm) message 0x21a9
       [w len, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
       96 [(64, wordBytes 128#256)] state substate .empty)
-      (fun e => VerifyStart message state len hash sender e ∨ Failed e) := by
+      (fun e => VerifyStart (imm := imm) message state len hash sender e ∨ Failed e) := by
   refine any_of (cost := 7000) ?_ ?_
   · rintro k e ⟨s, t, hs, hk⟩
     exact ⟨s, t, hs, KnownAny.of_addGas hk⟩
@@ -39,7 +41,7 @@ theorem bodyAny (hf : .shapella ≤ fork) {len : Nat} (hh : hash < 2 ^ 256) :
     exact ⟨s, t, hs, gas, hk⟩
 
 /-- Run the decoded call through both storage reads, the digest and the zero threshold exit. -/
-theorem zeroRun (hf : .shapella ≤ fork) (hc : message.code = CODE)
+theorem zeroRun (hf : .shapella ≤ fork) (hc : message.code = codeWith imm)
     (hd : message.data = messageCalldata sender hash signature) (hv : message.value = 0)
     (hp : precompileAddress fork message = none) (ha : sender < 2 ^ 160)
     (hh : hash < 2 ^ 256) (hs : signature.size < 2 ^ 61)
@@ -52,7 +54,7 @@ theorem zeroRun (hf : .shapella ≤ fork) (hc : message.code = CODE)
   rw [← hd] at words
   obtain ⟨sel, a, b, c, d, size⟩ := words
   have := padded_lt signature.size
-  have run : HoareGA fork (Known CODE message 0 [] 0 [] message.gas state substate .empty)
+  have run : HoareGA fork (Known (codeWith imm) message 0 [] 0 [] message.gas state substate .empty)
       (fun e => e.running = false ∧ e.error = none ∧ e.output = messageWord false ∧
         ReadsAs e.state state) := by
     refine Triple.seq (decode hf hv sel a b c d size ha (le_padded _) (by omega) (by omega)) ?_

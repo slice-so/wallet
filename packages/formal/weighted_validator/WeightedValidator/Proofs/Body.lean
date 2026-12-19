@@ -5,6 +5,8 @@ import BytecodeLogic.Reads
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -48,14 +50,14 @@ macro "validator_until " n:num : tactic =>
 set_option maxHeartbeats 5000000 in
 theorem messageBody (hfork : .shapella ≤ fork) {gas len hash sender : Nat}
     (hh : hash < 2 ^ 256) (hg : 7000 ≤ gas) :
-    HoareGA fork (Known CODE message 0x21a9
+    HoareGA fork (Known (codeWith imm) message 0x21a9
       [w len, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
       96 [(64, wordBytes 128#256)] gas state substate .empty)
       (fun e =>
         let b := runtimeDigest message.currentTarget.toU256.toNat hash
           (installed state message.currentTarget message.caller).installHash
         ∃ s t g, ReadsAs s state ∧ 1000 ≤ g ∧
-        Known CODE message 0x29ae
+        Known (codeWith imm) message 0x29ae
           [w (installed state message.currentTarget message.caller).threshold, w len, w 132,
            b, message.caller.toU256, 0, w 0x223b, b,
            w (installed state message.currentTarget message.caller).threshold,
@@ -63,13 +65,13 @@ theorem messageBody (hfork : .shapella ≤ fork) {gas len hash sender : Nat}
           384 [(64, wordBytes (w 384))] g s t .empty e) := by
   repeat validator_step
   refine slotReadThen (cost := 4500) (Nat.le_trans (by decide) hfork)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) ?_
   intro g h
   simp only [Nat.reduceAdd]
   repeat validator_step
   refine slotReadThen (cost := 2200) (Nat.le_trans (by decide) hfork)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) ?_
   intro g' h'
   simp only [Nat.reduceAdd]

@@ -1,9 +1,11 @@
-import WeightedValidator.Code
+import WeightedValidator.Proofs.Runtime
 import BytecodeLogic.Memory
 import BytecodeLogic.Calldata
 import BytecodeLogic.Frames
 
 namespace WeightedValidator
+
+variable {imm : Immutables}
 
 open EthLib.Base (Fork U256)
 open EthLib.Execution
@@ -11,7 +13,13 @@ open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
 open BytecodeLogic
 
-macro "validator_step" : tactic => `(tactic| evm_stepKGA [CODE, CODE_NAT, CODE_SIZE])
+macro "validator_code" : tactic => `(tactic| evm_code [runtimeSize, runtimeByte, runtimePush,
+  or_true, true_or, CODE, CODE_NAT, CODE_SIZE])
+
+macro "validator_dest" : tactic => `(tactic| evm_dest [runtimeDest, CODE, CODE_NAT, CODE_SIZE])
+
+macro "validator_step" : tactic => `(tactic| evm_stepKGA [runtimeSize, runtimeByte, runtimePush,
+  runtimeDest, or_true, true_or, CODE, CODE_NAT, CODE_SIZE])
 
 macro "validator_to" " [" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| repeat (first | (exact Triple.of_imp fun _ h => h) | validator_step |
@@ -30,8 +38,8 @@ theorem decode (hfork : .shapella ≤ fork) (hv : message.value = 0) {gas : Nat}
     (hcds : message.data.size = 132 + pad)
     (ha : sender < 2 ^ 160) (hl : len ≤ pad) (hp : pad < 2 ^ 62)
     (hg : 613 ≤ gas) :
-    HoareGA fork (Known CODE message 0 [] 0 [] gas state substate .empty)
-      (Known CODE message 0x21a9 [w len, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
+    HoareGA fork (Known (codeWith imm) message 0 [] 0 [] gas state substate .empty)
+      (Known (codeWith imm) message 0x21a9 [w len, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
         96 [(64, wordBytes 128#256)] (gas - 613) state substate .empty) := by
   have mask : sender &&& 1461501637330902918203684832716283019655932542975 = sender := by
     rw [show 1461501637330902918203684832716283019655932542975 = 2 ^ 160 - 1 by rfl,

@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.KeyWeight
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -18,7 +20,7 @@ theorem keyGuard {fork : Fork} {message : Message fork} {state : State.Transacti
     (hl : sig.size < 2 ^ 61) (ha : nextApproval sig pos = some (.key signer signature, next))
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hi : p ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1 ∧ q.1 + q.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true) :
+    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let len := w (next - pos)
     let off := w (132 + pos)
     let stack := guardStack (keccak signer) len off digest message.caller.toU256 (ret :: tail)
@@ -26,12 +28,12 @@ theorem keyGuard {fork : Fork} {message : Message fork} {state : State.Transacti
       (signerId digest.toNat (.key signer signature))
     let mem := (64, wordBytes (w p)) :: facts
     let size' := memSize (memSize size (p + signer.size)) (p + signer.size + 32)
-    Hoare fork (KnownAny CODE message 0x2f8f
+    Hoare fork (KnownAny (codeWith imm) message 0x2f8f
       (len :: off :: digest :: message.caller.toU256 :: 0 :: ret :: tail)
       size mem state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧
-        (if weight = 0 then KnownAny CODE message ret.toNat (0 :: tail) size' mem st ss rd
-         else KnownAny CODE message 0x3256 (len :: off :: digest :: 0x2ff3#256 :: stack)
+        (if weight = 0 then KnownAny (codeWith imm) message ret.toNat (0 :: tail) size' mem st ss rd
+         else KnownAny (codeWith imm) message 0x3256 (len :: off :: digest :: 0x2ff3#256 :: stack)
            size' mem st ss rd) e) ∨ Failed e) := by
   dsimp only
   refine Hoare.any_seq (signerEntry hf hd hl ha digest (by simp; omega)) ?_
@@ -67,13 +69,13 @@ on refusal. _verifySorted masks this word to an address. -/
 theorem keyExit {fork : Fork} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {size : Nat} {facts : List (Nat × ByteArray)} {rd : ByteArray}
     {tail : List U256} {id len off digest ret : U256} (hf : .shapella ≤ fork)
-    (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true) (ht : tail.length ≤ 35)
+    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) (ht : tail.length ≤ 35)
     (accepted : Bool) :
-    Hoare fork (KnownAny CODE message 0x2ff3
+    Hoare fork (KnownAny (codeWith imm) message 0x2ff3
       ((if accepted then 1 else 0) ::
         guardStack id len off digest message.caller.toU256 (ret :: tail))
       size facts state substate rd)
-      (fun e => KnownAny CODE message ret.toNat ((if accepted then id else 0) :: tail)
+      (fun e => KnownAny (codeWith imm) message ret.toNat ((if accepted then id else 0) :: tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 150) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -82,13 +84,13 @@ theorem keyExit {fork : Fork} {message : Message fork} {state : State.Transactio
   · simp only [Bool.false_eq_true, ite_false]
     parse_until 9581
     refine Triple.seq (Known.of_atGA fun _ => jumpGA
-      (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+      (by validator_code) (by validator_code)
       (by evm_gas) hj) ?_
     exact Triple.of_imp fun _ h => ⟨_, h⟩
   · simp only [ite_true]
     parse_until 12300
     refine Triple.seq (Known.of_atGA fun _ => jumpGA
-      (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+      (by validator_code) (by validator_code)
       (by evm_gas) hj) ?_
     exact Triple.of_imp fun _ h => ⟨_, h⟩
 

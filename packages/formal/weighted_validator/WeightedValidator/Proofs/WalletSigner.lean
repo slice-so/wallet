@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.WalletReturn
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -30,10 +32,10 @@ theorem walletRecovery (hd : message.data = messageCalldata sender hash sig)
 theorem walletOutput (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 50) (input : ByteArray) :
     let out := Precompiles.Ecrecover.compute input
-    Hoare fork (KnownAny CODE message 0x33e0
+    Hoare fork (KnownAny (codeWith imm) message 0x33e0
       (1 :: ptr :: 0 :: w 65 :: w (133 + pos) :: digest :: 0x31f0#256 :: tail)
       size (callFacts 64#256 32#256 out facts) state substate out)
-      (fun e => KnownAny CODE message 0x31f0 (w (recoverOut input) :: tail)
+      (fun e => KnownAny (codeWith imm) message 0x31f0 (w (recoverOut input) :: tail)
         size ((64, wordBytes ptr) :: facts) state substate out e ∨ Failed e) := by
   dsimp only [recoverOut]
   rcases compute_size input with empty | full
@@ -47,7 +49,7 @@ theorem walletOutput (hf : .shapella ≤ fork) (hs : 128 ≤ size)
       have := hm q hq
       simp [Apart, show 96 ≤ q.1 by omega]
     rw [apart]
-    have h := walletRead (message := message) (ptr := ptr) (pos := pos) (digest := digest)
+    have h := walletRead (imm := imm) (message := message) (ptr := ptr) (pos := pos) (digest := digest)
       (state := state) (substate := substate) hf hs hm ht 1
       (w (beAt (Precompiles.Ecrecover.compute input) 0 32)) (.inl full)
     rw [ite_eq_left full, wordBytes_beAt full] at h
@@ -62,13 +64,13 @@ theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
     {signature : ByteArray} {next : Nat}
     (ha : nextApproval sig pos = some (.wallet signature, next))
     (hs : 128 ≤ size) (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 35)
-    (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true)
+    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
     (finish : ∀ st ss data frame value, ReadsAs st state →
       (value = w (recovered digest.toNat signature) ∨ value = 0) →
-      KnownAny CODE message ret.toNat (value :: tail) size ((64, wordBytes ptr) :: facts)
+      KnownAny (codeWith imm) message ret.toNat (value :: tail) size ((64, wordBytes ptr) :: facts)
         st ss data frame → Safe bound runner Q frame)
-    (h : KnownAny CODE message 0x2f8f
+    (h : KnownAny (codeWith imm) message 0x2f8f
       (w (next - pos) :: w (132 + pos) :: digest :: account :: 0 :: ret :: tail)
       size ((64, wordBytes ptr) :: facts) state substate rd e) : Safe bound runner Q e := by
   refine Safe.of_any (signerEntry hf hd hl ha digest (by simp; omega)) ?_ h

@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.KeyArguments
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -15,10 +17,10 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
 /-- The encoder in _verifiesKey reserves four selector bytes and writes the key offset. -/
 theorem verifierHead (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
     (ht : tail.length ≤ 65) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p) :
-    Hoare fork (KnownAny CODE message 0x32d5
+    Hoare fork (KnownAny (codeWith imm) message 0x32d5
       (w n :: w so :: digest :: w k :: w ko :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x3ccb
+      (fun e => KnownAny (codeWith imm) message 0x3ccb
         (w ko :: w k :: w (p + 132) :: 0x3d25#256 :: 0 :: w (p + 36) ::
           w n :: w so :: digest :: w k :: w ko :: 0x32e9#256 :: tail)
         (memSize size (p + 68))
@@ -27,13 +29,13 @@ theorem verifierHead (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hb : p < 2 ^ 64
   refine any_of (cost := 200 + growth size (p + 68)) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   parse_until 13016
-  refine Triple.seq (mload_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) List.mem_cons_self (by omega)) ?_
+  refine Triple.seq (mload_wGA (by omega) (by validator_code)
+    (by validator_code) List.mem_cons_self (by omega)) ?_
   simp only [Nat.reduceAdd]
   parse_until 15638
   cnorm [Nat.add_comm 36 p]
-  refine Triple.seq (mstore_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by simp only [Nat.add_assoc, Nat.reduceAdd]; omega)) ?_
+  refine Triple.seq (mstore_wGA (by omega) (by validator_code)
+    (by validator_code) (by simp only [Nat.add_assoc, Nat.reduceAdd]; omega)) ?_
   rw [keep_all_apart (by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -57,10 +59,10 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
     (hb : p < 2 ^ 65) (ho : so < 2 ^ 64) (hn : b.size < 65536)
     (fit : so + b.size ≤ message.data.size) (eq : slice message.data so (so + b.size) = b)
     (ht : tail.length ≤ 75) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
-    (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true) :
-    Hoare fork (KnownAny CODE message 0x3ccb
+    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
+    Hoare fork (KnownAny (codeWith imm) message 0x3ccb
       (w so :: w b.size :: w p :: ret :: tail) size facts state substate rd)
-      (fun e => KnownAny CODE message ret.toNat (w (p + 32 + padded b.size) :: tail)
+      (fun e => KnownAny (codeWith imm) message ret.toNat (w (p + 32 + padded b.size) :: tail)
         (bytesSize size p b.size) (bytesFacts p b facts) state substate rd e ∨ Failed e) := by
   let s := memSize size (p + 32)
   let t := memSize s (p + 32 + b.size)
@@ -70,8 +72,8 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
   intro g hg
   dsimp only [t, s] at hg
   parse_until 15566
-  refine Triple.seq (mstore_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by omega)) ?_
+  refine Triple.seq (mstore_wGA (by omega) (by validator_code)
+    (by validator_code) (by omega)) ?_
   rw [keep_all_apart (fun q hq => .inl (hm q hq))]
   simp only [Nat.reduceAdd]
   parse_until 15573
@@ -82,8 +84,8 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
     · simp [size_wordBytes]
     · have := hm q old; omega
   refine Triple.seq (append_calldataGA (by omega) (by omega) (by omega)
-    (le_memSize' _ _) below fit eq (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by omega)) ?_
+    (le_memSize' _ _) below fit eq (by validator_code)
+    (by validator_code) (by omega)) ?_
   simp only [Nat.reduceAdd]
   generalize he : g - (7 + (3 + (growth size (p + 32) + 15))) -
     (3 + 3 * wordCount b.size + growth (memSize size (p + 32)) (p + 32 + b.size)) = remaining
@@ -92,8 +94,8 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
   parse_until 15582
   cnorm [← Nat.add_assoc, show p + (b.size + 32) = p + 32 + b.size by omega,
     show p + b.size + 32 = p + 32 + b.size by omega, show b.size + p + 32 = p + 32 + b.size by omega]
-  refine Triple.seq (mstore_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by omega)) ?_
+  refine Triple.seq (mstore_wGA (by omega) (by validator_code)
+    (by validator_code) (by omega)) ?_
   rw [keep_all_apart (by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -106,7 +108,7 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
   parse_until 15633
   cnorm [and_not31, ← Nat.add_assoc]
   refine Triple.seq (Known.of_atGA fun _ => jumpGA
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by omega) hj) ?_
   refine Triple.of_imp fun _ h => ?_
   have hz := h.read List.mem_cons_self (offset := 0) (length := padded b.size - b.size)
@@ -126,10 +128,10 @@ head words with the digest and the relative offset of the signature. -/
 theorem verifierOffsets (hb : p < 2 ^ 64)
     (hk : k < 65536) (hs : p + 132 ≤ size) (ht : tail.length ≤ 65)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p + 68 ∨ p + 132 ≤ q.1) :
-    Hoare fork (KnownAny CODE message 0x3d25
+    Hoare fork (KnownAny (codeWith imm) message 0x3d25
       (w (p + 164 + padded k) :: 0 :: w (p + 36) :: w n :: w so :: digest :: w k :: w ko ::
         0x32e9#256 :: tail) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x3ccb
+      (fun e => KnownAny (codeWith imm) message 0x3ccb
         (w so :: w n :: w (p + 164 + padded k) :: 0x3d3e#256 :: w (p + 164 + padded k) ::
           0 :: w (p + 36) :: w n :: w so :: digest :: w k :: w ko :: 0x32e9#256 :: tail)
         size ((p + 100, wordBytes (w (128 + padded k))) :: (p + 68, wordBytes digest) :: facts)
@@ -139,15 +141,15 @@ theorem verifierOffsets (hb : p < 2 ^ 64)
   have := padded_lt k
   parse_until 15659
   cnorm [show p + 36 + 32 = p + 68 by omega]
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
   rw [w_toNat (by omega), keep_all_apart (by intro q hq; have := hm q hq; omega)]
   simp only [Nat.reduceAdd]
   parse_until 15667
   cnorm [show p + 164 + padded k - (p + 36) = 128 + padded k by omega,
     show p + 36 + 64 = p + 100 by omega]
-  refine Triple.seq (mstore_inGA (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
+  refine Triple.seq (mstore_inGA (by validator_code)
+    (by validator_code) (by rw [w_toNat (by omega)]; omega) (by omega)) ?_
   rw [w_toNat (by omega), keep_all_apart (by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -177,10 +179,10 @@ theorem verifierPayload (hf : .shapella ≤ fork) {key signature : ByteArray}
     (hso : so < 2 ^ 64) (hn : signature.size < 65536)
     (sf : so + signature.size ≤ message.data.size)
     (se : slice message.data so (so + signature.size) = signature) :
-    Hoare fork (KnownAny CODE message 0x32d5
+    Hoare fork (KnownAny (codeWith imm) message 0x32d5
       (w signature.size :: w so :: digest :: w key.size :: w ko :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x3d3e
+      (fun e => KnownAny (codeWith imm) message 0x3d3e
         (w (p + 164 + padded key.size + 32 + padded signature.size) ::
           w (p + 164 + padded key.size) :: 0 :: w (p + 36) :: w signature.size :: w so ::
           digest :: w key.size :: w ko :: 0x32e9#256 :: tail)
@@ -194,7 +196,7 @@ theorem verifierPayload (hf : .shapella ≤ fork) {key signature : ByteArray}
   have kl := le_padded key.size
   refine Hoare.any_seq (verifierHead hf hp hb ht hm) ?_
   refine Hoare.any_seq (verifierBytes hf (by omega) hko hk kf ke (by simp; omega)
-    (fun q h => by have := early q h; omega) (by evm_dest [CODE, CODE_NAT, CODE_SIZE])) ?_
+    (fun q h => by have := early q h; omega) (by validator_dest)) ?_
   refine Hoare.any_seq (verifierOffsets hb hk ?_ ht ?_) ?_
   · unfold bytesSize
     exact Nat.le_trans (by omega) (le_memSize' _ _)
@@ -203,7 +205,7 @@ theorem verifierPayload (hf : .shapella ≤ fork) {key signature : ByteArray}
       .inl (by rw [size_wordBytes]; omega), .inl (by rw [size_wordBytes]; omega),
       fun q h => .inl (by have := hm q h; omega)⟩
   refine verifierBytes hf (by omega) hso hn sf se (by simp; omega) ?_
-    (by evm_dest [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_dest)
   simp only [bytesFacts, List.forall_mem_cons, size_wordBytes, size_zeros]
   exact ⟨by omega, by omega, by omega, by omega, by omega, by omega, by omega, fun q h => by
     have := hm q h; omega⟩

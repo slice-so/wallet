@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.ApprovalRecovered
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -20,13 +22,13 @@ theorem approvalOrder (hf : .shapella ≤ fork) (ht : tail.length ≤ 30) (index
     let locals := verifyLocals len count prev old total threshold digest account (0x223b#256 :: tail)
     let updated := verifyLocals len count prev value total threshold digest account (0x223b#256 :: tail)
     let before := match index with
-      | some i => KnownAny CODE message 0x2a08 (value :: i :: locals) size facts state substate rd
-      | none => KnownAny CODE message 0x2aee (value :: locals) size facts state substate rd
+      | some i => KnownAny (codeWith imm) message 0x2a08 (value :: i :: locals) size facts state substate rd
+      | none => KnownAny (codeWith imm) message 0x2aee (value :: locals) size facts state substate rd
     let after := match index with
-      | some i => KnownAny CODE message 0x2a4b (i :: updated) size facts state substate rd
-      | none => KnownAny CODE message 0x2b30 updated size facts state substate rd
+      | some i => KnownAny (codeWith imm) message 0x2a4b (i :: updated) size facts state substate rd
+      | none => KnownAny (codeWith imm) message 0x2b30 updated size facts state substate rd
     Hoare fork before (fun e => (if prev.toNat % 2 ^ 160 < value.toNat % 2 ^ 160 then after
-      else KnownAny CODE message 0x223b (0 :: tail) size facts state substate rd) e ∨ Failed e) := by
+      else KnownAny (codeWith imm) message 0x223b (0 :: tail) size facts state substate rd) e ∨ Failed e) := by
   dsimp only [verifyLocals]
   cases index <;> dsimp only <;>
     refine any_of (cost := 200) (by

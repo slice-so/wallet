@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.Kind
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256 byteAtOrZero)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -21,9 +23,9 @@ theorem signerTag (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (hp : pos + len ≤ sig.size) (hn : 0 < len)
     (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x2f8f (w len :: w (132 + pos) :: bound :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w len :: w (132 + pos) :: bound :: tail)
       size facts state substate rd)
-      (fun e => KnownAny CODE message 0x31d3
+      (fun e => KnownAny (codeWith imm) message 0x31d3
         (w (byteAtOrZero sig pos).toNat :: w len :: signerStack pos len bound tail)
         size facts state substate rd e ∨ Failed e) := by
   have hread : beAt message.data (132 + pos) 32 / 2 ^ 248 = (byteAtOrZero sig pos).toNat := by
@@ -36,12 +38,14 @@ theorem signerTag (hf : .shapella ≤ fork)
   cnorm [hread]
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
+-- The checked slice and jump to tryRecoverCalldata require fixed bytes at both sites.
+set_option maxHeartbeats 320000 in
 /-- A wallet approval passes the 65 bytes after the tag to tryRecoverCalldata. -/
 theorem walletSignerEntry (hf : .shapella ≤ fork)
     (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x31d3
+    Hoare fork (KnownAny (codeWith imm) message 0x31d3
       (0 :: w 66 :: signerStack pos 66 bound tail) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x3364
+      (fun e => KnownAny (codeWith imm) message 0x3364
         (w 65 :: w (133 + pos) :: bound :: 0x31f0#256 :: signerStack pos 66 bound tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 250) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -53,9 +57,9 @@ theorem walletSignerEntry (hf : .shapella ≤ fork)
 
 /-- A key approval enters the signer slice with the original approval still on the stack. -/
 theorem keySignerEntry (hf : .shapella ≤ fork) (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x31d3
+    Hoare fork (KnownAny (codeWith imm) message 0x31d3
       (w 1 :: w len :: signerStack pos len bound tail) size facts state substate rd)
-      (fun e => KnownAny CODE message 0x31fb (signerStack pos len bound tail)
+      (fun e => KnownAny (codeWith imm) message 0x31fb (signerStack pos len bound tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -68,13 +72,13 @@ theorem signerEntry (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) {a : Approval} {next : Nat}
     (ha : nextApproval sig pos = some (a, next)) (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny CODE message 0x2f8f (w (next - pos) :: w (132 + pos) :: bound :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w (next - pos) :: w (132 + pos) :: bound :: tail)
       size facts state substate rd)
       (fun e => (match a with
-        | .wallet _ => KnownAny CODE message 0x3364
+        | .wallet _ => KnownAny (codeWith imm) message 0x3364
             (w 65 :: w (133 + pos) :: bound :: 0x31f0#256 :: signerStack pos 66 bound tail)
             size facts state substate rd
-        | .key _ _ => KnownAny CODE message 0x31fb (signerStack pos (next - pos) bound tail)
+        | .key _ _ => KnownAny (codeWith imm) message 0x31fb (signerStack pos (next - pos) bound tail)
             size facts state substate rd) e ∨ Failed e) := by
   unfold nextApproval at ha
   split at ha

@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.Count
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -22,13 +24,14 @@ variable {size : Nat} {facts : List (Nat × ByteArray)} {sig : ByteArray}
   {sender hash pos len ret : Nat} {tail : List U256}
 
 -- The subtraction helper, bounds check and first calldata load share one cursor.
+set_option maxHeartbeats 300000 in
 theorem approvalKind (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hp : pos < sig.size) (hl : sig.size < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 40) :
-    Hoare fork (KnownAny CODE message 0x3071 (w pos :: w sig.size :: w 132 :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x309e
+      (fun e => KnownAny (codeWith imm) message 0x309e
         (w (EthLib.Base.byteAtOrZero sig pos).toNat :: w (sig.size - pos) :: 0 ::
           w pos :: w sig.size :: w 132 :: tail)
         size facts state substate .empty e ∨ Failed e) := by
@@ -48,9 +51,9 @@ def kindStack (kind len pos ret : Nat) (tail : List U256) :=
 -- The two wallet exits join at the same stack cleanup.
 theorem walletLength (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x309e (kindStack 0 len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack 0 len pos ret tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x2478
+      (fun e => KnownAny (codeWith imm) message 0x2478
         (w (if pos + 66 ≤ len then 66 else 0) :: w pos :: w len :: w 132 :: w ret :: tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 150) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -65,9 +68,9 @@ theorem walletLength (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 theorem lengthReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (n : Nat) :
-    Hoare fork (KnownAny CODE message 0x2478
+    Hoare fork (KnownAny (codeWith imm) message 0x2478
       (w n :: w pos :: w len :: w 132 :: w ret :: tail) size facts state substate .empty)
-      (fun e => KnownAny CODE message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
+      (fun e => KnownAny (codeWith imm) message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   validator_until 9342
@@ -76,9 +79,9 @@ theorem lengthReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (n : Nat) :
 -- The nonzero tag goes through a mask, a comparison and a short-circuit branch.
 theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
     (hu : 1 < k) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x309e (kindStack k len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack k len pos ret tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x2478
+      (fun e => KnownAny (codeWith imm) message 0x2478
         (0 :: w pos :: w len :: w 132 :: w ret :: tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 200) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -97,13 +100,14 @@ theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 -- A key needs a tag and both bytes of the first length before the slice.
+set_option maxHeartbeats 300000 in
 theorem keyHeader (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x309e (kindStack 1 len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack 1 len pos ret tail)
       size facts state substate .empty)
-      (fun e => (if pos + 3 ≤ len then KnownAny CODE message 0x30e2
+      (fun e => (if pos + 3 ≤ len then KnownAny (codeWith imm) message 0x30e2
         (kindStack 1 len pos ret tail) size facts state substate .empty
-        else KnownAny CODE message 0x2478 (0 :: w pos :: w len :: w 132 :: w ret :: tail)
+        else KnownAny (codeWith imm) message 0x2478 (0 :: w pos :: w len :: w 132 :: w ret :: tail)
           size facts state substate .empty) e ∨ Failed e) := by
   unfold kindStack
   by_cases hp : pos + 3 ≤ len <;> simp only [hp, ite_true, ite_false]

@@ -329,9 +329,24 @@ authorization_revocation_registry/check-contract.sh   # and for AuthorizationRev
 
 ## `weighted_validator`
 
-`WeightedValidator.sol`'s runtime bytecode has 15,703 bytes, Keccak-256
+The compiler's runtime template `CODE` for `WeightedValidator.sol` has 15,703 bytes, Keccak-256
 `0xa2d19ec1acc0ad222cc321fc8eef4362a48a26387c08cc5218d4e51f6c9db48b`. The build uses solc
 0.8.36, one million optimizer runs, the legacy pipeline, Osaka and no metadata hash.
+
+The compiler leaves five EIP712 words zero. The constructor returns `codeWith imm` with
+`constructorValues` at the deployment address. To check a deployment, read its runtime with
+`eth_getCode` and extract five 32-byte big-endian words at zero-based byte offsets 11191
+(separator), 11224 (address), 11259 (deployment chain id), 11339 (name hash) and 11377
+(version hash). Zero just those ranges and compare the entire result with `CODE` or its hash
+above. For `constructorValues`, also compare the address and deployment chain id, hash the
+UTF-8 strings `WeightedValidator` and `0.0.1` with Keccak-256 and check the separator against
+Keccak-256 of `domainBytes` for that address and chain id. The current chain id can differ.
+
+`check-contract.sh` checks the offsets against solc's immutable references by declaration name.
+`message_entry`, `message_refusal`, `message_sound` and `op_entry` hold for every five words.
+`runtimeDest` proves that the opcode scan skips their bytes. The step proofs use `runtimeByte`
+and `runtimePush` outside the cache region. Only the unfinished `op_sound` requires
+`constructorValues` because the chain-bound path of `_hashForMode` uses the cache.
 
 Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
 for the first three projects only.
@@ -352,7 +367,10 @@ either stop with an error or reach the body with the tuple at byte 68 and the su
 hash, preserving state and substate. `op_entry_hypotheses` gives a Shapella call.
 The body reads the tuple fields. `Spec.lean` defines `acceptsOp` for one operation and for
 two Merkle proofs followed by approvals of the roots. The implication from a successful
-return to `acceptsOp` is unproved (`op_sound` in `Wip/Operation.lean`).
+return to `acceptsOp` is unproved (`op_sound` in `Wip/Operation.lean`). That file also contains
+`operationStorage` through the first call to `_hashForMode`, `cacheWords` for the five PUSH32
+operands and `operationDomain` for the two ways to obtain the chain-bound domain. These
+lemmas are outside the build and do not yet establish the result of `_hashForMode`.
 
 The bytecode proofs also cover these segments:
 

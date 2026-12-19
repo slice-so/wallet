@@ -4,6 +4,8 @@ import BytecodeLogic.RecoverBytes
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -43,9 +45,9 @@ theorem keyCopy (hf : .shapella ≤ fork)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
     (hi : p ≤ size) (ht : tail.length ≤ 65) :
     let bytes := slice sig (pos + 3) (pos + 3 + n)
-    Hoare fork (KnownAny CODE message 0x3230 (w n :: w (135 + pos) :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3230 (w n :: w (135 + pos) :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x323e (w (p + n) :: tail)
+      (fun e => KnownAny (codeWith imm) message 0x323e (w (p + n) :: tail)
         (memSize (memSize size (p + n)) (p + n + 32))
         ((p, bytes) :: (64, wordBytes (w p)) :: facts) state substate rd e ∨ Failed e) := by
   intro bytes
@@ -64,7 +66,7 @@ theorem keyCopy (hf : .shapella ≤ fork)
   rw [← hn]
   refine Triple.seq (append_calldataGA (bytes := bytes) (by omega) (by omega) (by omega)
     hi below (by rw [hn]; exact fit) (by rw [hn]; exact eq)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by rw [hn]; omega)) ?_
   rw [hn]
   simp only [Nat.reduceAdd]
@@ -72,8 +74,8 @@ theorem keyCopy (hf : .shapella ≤ fork)
   have gas : 150 + growth (memSize size (p + n)) (p + n + 32) ≤ remaining := by omega
   parse_until 14828
   cnorm [Nat.add_comm n p]
-  refine Triple.seq (mstore_wGA (by omega) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by omega)) ?_
+  refine Triple.seq (mstore_wGA (by omega) (by validator_code)
+    (by validator_code) (by omega)) ?_
   rw [keep_all_apart (by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -89,10 +91,10 @@ theorem keyCopy (hf : .shapella ≤ fork)
 The weight guard receives the full hash and masks it to an address. -/
 theorem keyHash (hf : .shapella ≤ fork) (hb : p < 2 ^ 64) (hn : n < 65536)
     (ht : tail.length ≤ 50) {bytes : ByteArray} (hs : bytes.size = n) :
-    Hoare fork (KnownAny CODE message 0x323e
+    Hoare fork (KnownAny (codeWith imm) message 0x323e
       (w (p + n) :: w (3 + n) :: signerStack pos len digest tail)
       size ((p, bytes) :: (64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x2faa
+      (fun e => KnownAny (codeWith imm) message 0x2faa
         (1 :: 0 :: keccak bytes :: w len :: w (132 + pos) :: digest :: tail)
         size ((64, wordBytes (w p)) :: facts) state substate rd e ∨ Failed e) := by
   refine any_of (cost := 250 + keccak256Cost (w n)) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -100,13 +102,13 @@ theorem keyHash (hf : .shapella ≤ fork) (hb : p < 2 ^ 64) (hn : n < 65536)
   unfold signerStack
   parse_until 12865
   refine Triple.seq (mload_knownGA (word := w p)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (List.mem_cons_of_mem _ (List.mem_cons_self ..)) (by omega)) ?_
   simp only [Nat.reduceAdd]
   parse_until 12871
   cnorm [Nat.add_sub_cancel_left]
   refine Triple.seq (keccak256_knownGA (bytes := bytes)
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by validator_code) (by validator_code)
     (by rw [w_toNat (by omega)]; exact List.mem_cons_self ..)
     (by rw [w_toNat (by omega)]; exact hs) (by omega)) ?_
   simp only [Nat.reduceAdd]

@@ -3,6 +3,8 @@ import WeightedValidator.Proofs.KeyReturn
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -23,10 +25,10 @@ theorem keyPayload (hf : .shapella ≤ fork)
     let key := slice signer 20 signer.size
     let data := verifyCalldata key digest.toNat signature
     let len := next - pos
-    Hoare fork (KnownAny CODE message 0x3256
+    Hoare fork (KnownAny (codeWith imm) message 0x3256
       (w len :: w (132 + pos) :: digest :: 0x2ff3#256 :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
-      (fun e => KnownAny CODE message 0x33f8
+      (fun e => KnownAny (codeWith imm) message 0x33f8
         (w p :: w (beAt signer 0 20) :: 0x2287#256 :: verifierLocals pos len signer.size digest tail)
         (argumentSize size p key signature)
         ((p, wordBytes (w data.size)) :: (p + 32, data) ::
@@ -72,14 +74,14 @@ theorem keyPayload (hf : .shapella ≤ fork)
     have hpos : pos + len ≤ sig.size := by unfold stop at hfit; omega
     refine Hoare.any_seq (verifierSlice (n := n) hf hd hl hpos rfl (by omega) ht) ?_
     refine Hoare.any_seq (verifierArguments hf hd hl hpos hfit.1 (by omega) ht) ?_
-    change Hoare fork (KnownAny CODE message 0x32d5
+    change Hoare fork (KnownAny (codeWith imm) message 0x32d5
       (w (len - (5 + n)) :: w (137 + pos + n) :: digest :: w (n - 20) :: w (155 + pos) ::
         w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals pos len n digest tail) _ _ _ _ _) _
     rw [show len - (5 + n) = proof.size by omega, ← hk,
       show 137 + pos + n = 132 + (stop + 2) by unfold stop; omega,
       show 155 + pos = 132 + (pos + 23) by omega]
     have hm16 : m < 65536 := beAt_lt sig stop 2
-    have enc := verifierEncode (so := 132 + (stop + 2)) (ko := 132 + (pos + 23)) (digest := digest) (state := state) (substate := substate)
+    have enc := verifierEncode (imm := imm) (so := 132 + (stop + 2)) (ko := 132 + (pos + 23)) (digest := digest) (state := state) (substate := substate)
       (size := size) (rd := rd) (signature := proof)
       (tail := w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals pos len n digest tail)
       hf hp hb (by simp [verifierLocals]; omega) hm (by omega) (by omega) kf ke
@@ -148,7 +150,7 @@ theorem keySigner (hf : .shapella ≤ fork) {bound : Nat}
     (ha : nextApproval sig pos = some (.key signer signature, next))
     (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 64) (hi : p ≤ size) (hs : size < 2 ^ 64)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations CODE) ret.toNat = true)
+    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
     (finish : ∀ st ss output frame value q t, ReadsAs st start →
       (value = 0 ∨ value = keccak signer ∧
@@ -156,9 +158,9 @@ theorem keySigner (hf : .shapella ≤ fork) {bound : Nat}
           (signerId digest.toNat (.key signer signature)) ∧
         confirmed (verifierAnswers message start) digest.toNat (.key signer signature)) →
       p ≤ q → q ≤ t → t ≤ max size (p + 2 ^ 18) →
-      KnownAny CODE message ret.toNat (value :: tail) t ((64, wordBytes (w q)) :: facts)
+      KnownAny (codeWith imm) message ret.toNat (value :: tail) t ((64, wordBytes (w q)) :: facts)
         st ss output frame → Safe bound runner Q frame)
-    (entry : KnownAny CODE message 0x2f8f
+    (entry : KnownAny (codeWith imm) message 0x2f8f
       (w (next - pos) :: w (132 + pos) :: digest :: message.caller.toU256 :: 0 :: ret :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd e) : Safe bound runner Q e := by
   obtain ⟨small, grows, inside, large, fit⟩ := keyMemory (digest := digest) ha size p

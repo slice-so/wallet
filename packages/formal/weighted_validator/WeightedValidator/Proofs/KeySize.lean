@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.Kind
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -17,9 +19,9 @@ set_option maxHeartbeats 1000000 in
 theorem signerLength (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hp : pos + 3 ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x30e2 (kindStack 1 sig.size pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x30e2 (kindStack 1 sig.size pos ret tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x3116
+      (fun e => KnownAny (codeWith imm) message 0x3116
         (w (beAt sig (pos + 1) 2) :: 0 :: kindStack 1 sig.size pos ret tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 600) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -38,10 +40,11 @@ def keyStack (n len pos ret : Nat) (tail : List U256) :=
   w (n + 5) :: w n :: kindStack 1 len pos ret tail
 
 -- The two additions use the checked helper before the signer size and fit checks.
+set_option maxHeartbeats 320000 in
 theorem keyOffset (hf : .shapella ≤ fork) (hn : n < 65536) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x3116
+    Hoare fork (KnownAny (codeWith imm) message 0x3116
       (w n :: 0 :: kindStack 1 len pos ret tail) size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x3131 (keyStack n len pos ret tail)
+      (fun e => KnownAny (codeWith imm) message 0x3131 (keyStack n len pos ret tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 350) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -53,11 +56,11 @@ theorem keyOffset (hf : .shapella ≤ fork) (hn : n < 65536) (ht : tail.length �
 set_option maxHeartbeats 500000 in
 theorem keyFits (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (hn : n < 65536) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x3131 (keyStack n len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3131 (keyStack n len pos ret tail)
       size facts state substate .empty)
-      (fun e => (if 20 < n ∧ pos + (n + 5) ≤ len then KnownAny CODE message 0x3150
+      (fun e => (if 20 < n ∧ pos + (n + 5) ≤ len then KnownAny (codeWith imm) message 0x3150
         (keyStack n len pos ret tail) size facts state substate .empty
-        else KnownAny CODE message 0x2478 (0 :: w pos :: w len :: w 132 :: w ret :: tail)
+        else KnownAny (codeWith imm) message 0x2478 (0 :: w pos :: w len :: w 132 :: w ret :: tail)
           size facts state substate .empty) e ∨ Failed e) := by
   unfold keyStack kindStack
   by_cases hp : 20 < n ∧ pos + (n + 5) ≤ len
@@ -76,9 +79,9 @@ set_option maxHeartbeats 1200000 in
 theorem signatureLength (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hp : pos + (n + 5) ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x3150 (keyStack n sig.size pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3150 (keyStack n sig.size pos ret tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x3192
+      (fun e => KnownAny (codeWith imm) message 0x3192
         (w (beAt sig (pos + 3 + n) 2) :: 0x3197#256 :: 0 :: keyStack n sig.size pos ret tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 800) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -96,10 +99,10 @@ theorem signatureLength (hf : .shapella ≤ fork)
 set_option maxHeartbeats 500000 in
 theorem keyEnd (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (hn : n < 65536) (hm : m < 65536) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny CODE message 0x3192
+    Hoare fork (KnownAny (codeWith imm) message 0x3192
       (w m :: 0x3197#256 :: 0 :: keyStack n len pos ret tail)
       size facts state substate .empty)
-      (fun e => KnownAny CODE message 0x31b5
+      (fun e => KnownAny (codeWith imm) message 0x31b5
         (w ret :: w (if pos + (n + 5 + m) ≤ len then n + 5 + m else 0) :: tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 300) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -116,9 +119,9 @@ theorem keyEnd (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 theorem keyReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (k : Nat) :
-    Hoare fork (KnownAny CODE message 0x31b5
+    Hoare fork (KnownAny (codeWith imm) message 0x31b5
       (w ret :: w k :: tail) size facts state substate .empty)
-      (fun e => KnownAny CODE message ret (w k :: tail) size facts state substate .empty e ∨ Failed e) := by
+      (fun e => KnownAny (codeWith imm) message ret (w k :: tail) size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 10) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   rcases hr with rfl | rfl <;> validator_step <;> exact Triple.of_imp fun _ h => ⟨_, h⟩

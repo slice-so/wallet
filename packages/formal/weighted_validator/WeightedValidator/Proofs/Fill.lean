@@ -4,6 +4,8 @@ import BytecodeLogic.Copies
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -21,9 +23,9 @@ def arrayFacts (count : Nat) :=
 
 -- The count check, allocation and pointer update precede the zero fill.
 theorem allocateHead (hc : 0 < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2e8d (countStack len len count tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2e8d (countStack len len count tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x2ecb
+      (fun e => KnownAny (codeWith imm) message 0x2ecb
         (416#256 :: w message.data.size :: w (32 * count) :: w (32 * count) :: 416#256 ::
           w count :: 384#256 :: countStack len len count tail)
         416 (arrayFacts count) state substate .empty e ∨ Failed e) := by
@@ -41,19 +43,19 @@ theorem allocateHead (hc : 0 < count) (hb : count < 2 ^ 61) (ht : tail.length �
 /-- The copy from the end of calldata grows memory through the last array element. -/
 theorem allocateCopy (hf : .shapella ≤ fork) (hc : 0 < count) (hb : count < 2 ^ 61)
     (hd : message.data.size < 2 ^ 256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2ecb
+    Hoare fork (KnownAny (codeWith imm) message 0x2ecb
       (416#256 :: w message.data.size :: w (32 * count) :: w (32 * count) :: 416#256 ::
         w count :: 384#256 :: countStack len len count tail)
       416 (arrayFacts count) state substate .empty)
-      (fun e => KnownAny CODE message 0x2ed7 (fillStack len count 0 0 tail)
+      (fun e => KnownAny (codeWith imm) message 0x2ed7 (fillStack len count 0 0 tail)
         (memSize 416 (416 + 32 * count)) (arrayFacts count) state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 100 + 3 * wordCount (32 * count) + growth 416 (416 + 32 * count))
     (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   refine Triple.seq (calldatacopy_wGA (start := 416) (len := 32 * count) (by omega)
     (by decide) hd (by omega) ?_ ?_ (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [countStack, List.cons_append, List.nil_append, arrayFacts, fillStack]
   ekeep
   simp only [wordCount, ceil32, WORD_BYTES] at hg ⊢
@@ -63,9 +65,9 @@ theorem allocateCopy (hf : .shapella ≤ fork) (hc : 0 < count) (hb : count < 2 
 variable {facts : List (Nat × ByteArray)} {pos i n : Nat}
 
 theorem fillCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2ed7 (fillStack len count pos i tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2ed7 (fillStack len count pos i tail)
       (memSize 416 (416 + 32 * count)) facts state substate .empty)
-      (fun e => KnownAny CODE message 0x3071
+      (fun e => KnownAny (codeWith imm) message 0x3071
         (w pos :: w len :: w 132 :: w 0x2eea :: fillStack len count pos i tail)
         (memSize 416 (416 + 32 * count)) facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 100) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -77,9 +79,9 @@ theorem fillCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30
 -- The checked addition, array bounds check and address computation lead to MSTORE.
 theorem fillIndex (hi : i < count) (hb : count < 2 ^ 61) (hp : pos + n ≤ len)
     (hl : len < 2 ^ 61) (ht : tail.length ≤ 30) (hc : (384, wordBytes (w count)) ∈ facts) :
-    Hoare fork (KnownAny CODE message 0x2eea (w n :: fillStack len count pos i tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2eea (w n :: fillStack len count pos i tail)
       (memSize 416 (416 + 32 * count)) facts state substate .empty)
-      (fun e => KnownAny CODE message 0x2f14
+      (fun e => KnownAny (codeWith imm) message 0x2f14
         (w (416 + 32 * i) :: w (pos + n) :: fillStack len count (pos + n) i tail)
         (memSize 416 (416 + 32 * count)) facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 300) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -87,8 +89,8 @@ theorem fillIndex (hi : i < count) (hb : count < 2 ^ 61) (hp : pos + n ≤ len)
   unfold fillStack
   parse_until 12027
   refine Triple.seq (mload_knownGA (word := w count) ?_ ?_ hc (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd]
   parse_until 12052
   have hm : mul 32#256 (w i) = w (32 * i) := (BitVec.ofNat_mul ..).symm
@@ -101,10 +103,10 @@ theorem fillIndex (hi : i < count) (hb : count < 2 ^ 61) (hp : pos + n ≤ len)
 
 theorem fillStore (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ 416 + 32 * i) :
-    Hoare fork (KnownAny CODE message 0x2f14
+    Hoare fork (KnownAny (codeWith imm) message 0x2f14
       (w (416 + 32 * i) :: w pos :: fillStack len count pos i tail)
       (memSize 416 (416 + 32 * count)) facts state substate .empty)
-      (fun e => KnownAny CODE message 0x2ed7 (fillStack len count pos (i + 1) tail)
+      (fun e => KnownAny (codeWith imm) message 0x2ed7 (fillStack len count pos (i + 1) tail)
         (memSize 416 (416 + 32 * count)) ((416 + 32 * i, wordBytes (w pos)) :: facts)
         state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -112,8 +114,8 @@ theorem fillStore (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 3
   have hw := w_toNat (show 416 + 32 * i < 2 ^ 256 by omega)
   have hs := le_memSize' 416 (416 + 32 * count)
   refine Triple.seq (mstore_inGA ?_ ?_ (by rw [hw]; omega) (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   rw [hw, keep_all_apart (fun q h => .inl (hm q h))]
   simp only [fillStack, Nat.reduceAdd]
   validator_until 11991
@@ -127,10 +129,10 @@ def verifyStack (message : Message fork) (len count : Nat) (bound hash sender th
 -- The loop exit returns the array, loads its count and starts _verifySorted's loop.
 theorem fillDone (hf : .shapella ≤ fork) (hp : 0 < count) (hb : count < 2 ^ 61)
     (hc : (384, wordBytes (w count)) ∈ facts) (bound hash sender threshold : U256) :
-    Hoare fork (KnownAny CODE message 0x2ed7
+    Hoare fork (KnownAny (codeWith imm) message 0x2ed7
       (fillStack len count len count (parseTail message len bound hash sender threshold))
       (memSize 416 (416 + 32 * count)) facts state substate .empty)
-      (fun e => KnownAny CODE message 0x29e4
+      (fun e => KnownAny (codeWith imm) message 0x29e4
         (verifyStack message len count bound hash sender threshold)
         (memSize 416 (416 + 32 * count)) facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 200) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -145,8 +147,8 @@ theorem fillDone (hf : .shapella ≤ fork) (hp : 0 < count) (hb : count < 2 ^ 61
   unfold fillStack parseTail verifyStack
   parse_until 10698
   refine Triple.seq (mload_knownGA (word := w count) ?_ ?_ hc (by omega)) ?_
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
-  · evm_code [CODE, CODE_NAT, CODE_SIZE]
+  · validator_code
+  · validator_code
   simp only [Nat.reduceAdd]
   validator_until 10724
   exact Triple.of_imp fun _ h => ⟨_, h⟩

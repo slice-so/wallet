@@ -3,6 +3,8 @@ import WeightedValidator.Proofs.Fill
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -50,10 +52,10 @@ theorem fillLoop (hf : .shapella ≤ fork)
     (i : Nat) (hi : i + ends.length = count) (facts : List (Nat × ByteArray))
     (hc : (384, wordBytes (w count)) ∈ facts)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ 416 + 32 * i) :
-    Hoare fork (KnownAny CODE message 0x2ed7
+    Hoare fork (KnownAny (codeWith imm) message 0x2ed7
       (fillStack sig.size count pos i (parseTail message sig.size bound (w hash) (w sender) threshold))
       (memSize 416 (416 + 32 * count)) facts state substate .empty)
-      (fun e => KnownAny CODE message 0x29e4
+      (fun e => KnownAny (codeWith imm) message 0x29e4
         (verifyStack message sig.size count bound (w hash) (w sender) threshold)
         (memSize 416 (416 + 32 * count)) (writeEnds i ends facts) state substate .empty e ∨ Failed e) := by
   induction parsed generalizing i facts with
@@ -67,7 +69,7 @@ theorem fillLoop (hf : .shapella ≤ fork)
     have fit := hrest.spec.2.2
     rw [List.length_cons] at hi
     have hi' : i < count := by omega
-    obtain ⟨n, spec, call⟩ := approvalLength (state := state) (substate := substate)
+    obtain ⟨n, spec, call⟩ := approvalLength (imm := imm) (state := state) (substate := substate)
       (size := memSize 416 (416 + 32 * count)) (facts := facts) (ret := 0x2eea)
       (tail := fillStack sig.size count p i tail) hf hd hl (by omega : p < sig.size)
       (.inr rfl) (by simp [fillStack]; omega)
@@ -93,15 +95,15 @@ a nonempty array containing the end of each approval in a complete parse. -/
 theorem approvalEnds (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (hne : sig.size ≠ 0) (bound threshold : U256) :
-    Hoare fork (KnownAny CODE message 0x2e33
+    Hoare fork (KnownAny (codeWith imm) message 0x2e33
       (w sig.size :: w 132 :: 0x29c8#256 :: parseTail message sig.size bound (w hash) (w sender) threshold)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => (KnownAny CODE message 0x223b
+      (fun e => (KnownAny (codeWith imm) message 0x223b
         [0, bound, threshold, 0, w sig.size, w 132, w hash, w sender, w 0x435, w 0xf551e2ee]
         416 [(64, wordBytes 416#256)] state substate .empty e ∨
         ∃ xs ends, Ends sig 0 xs ends ∧ Parsed sig 0 xs ∧ 0 < ends.length ∧
           416 + 32 * ends.length < 2 ^ 64 ∧
-          KnownAny CODE message 0x29e4
+          KnownAny (codeWith imm) message 0x29e4
             (verifyStack message sig.size ends.length bound (w hash) (w sender) threshold)
             (memSize 416 (416 + 32 * ends.length)) (writeEnds 0 ends (arrayFacts ends.length))
             state substate .empty e) ∨ Failed e) := by
@@ -123,7 +125,7 @@ theorem approvalEnds (hf : .shapella ≤ fork)
   have ht : (parseTail message sig.size bound (w hash) (w sender) threshold).length ≤ 30 := by
     simp [parseTail]
   rw [Nat.zero_add] at hk
-  have fill := fillLoop (state := state) (substate := substate) hf hd hl bound threshold hp hb
+  have fill := fillLoop (imm := imm) (state := state) (substate := substate) hf hd hl bound threshold hp hb
     parsed 0 (Nat.zero_add _) (arrayFacts ends.length) (by simp [arrayFacts])
     (by simp [arrayFacts, size_wordBytes])
   obtain ⟨last, steps, ok | fail⟩ := Hoare.any_seq (allocateHead hp hb ht)

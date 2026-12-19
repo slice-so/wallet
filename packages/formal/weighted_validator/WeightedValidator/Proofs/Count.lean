@@ -2,6 +2,8 @@ import WeightedValidator.Proofs.Parse
 
 namespace WeightedValidator
 
+variable {imm : Immutables}
+
 open EthLib.Base (Fork U256)
 open EthLib.Execution
 open EthLib.Execution.Evm
@@ -20,9 +22,9 @@ def countStack (len pos count : Nat) (tail : List U256) :=
 
 theorem countCall (hf : .shapella ≤ fork) {len pos count : Nat}
     (hp : pos < len) (hl : len < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2e38 (countStack len pos count tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStack len pos count tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x3071
+      (fun e => KnownAny (codeWith imm) message 0x3071
         ([w pos, w len, w 132, w 0x2e4c, 0] ++ countStack len pos count tail)
         384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 100) (fun _ _ h => KnownAny.of_addGas h) ?_
@@ -36,10 +38,10 @@ set_option maxHeartbeats 600000 in
 theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
     (hn : 0 < n) (hp : pos + n ≤ len) (hc : count ≤ pos) (hl : len < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2e4c
+    Hoare fork (KnownAny (codeWith imm) message 0x2e4c
       ([w n, 0] ++ countStack len pos count tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x2e38 (countStack len (pos + n) (count + 1) tail)
+      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStack len (pos + n) (count + 1) tail)
         384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 300) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -64,9 +66,9 @@ theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
 
 theorem countStart (hf : .shapella ≤ fork) (len : Nat)
     (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2e33 (w len :: w 132 :: 0x29c8#256 :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2e33 (w len :: w 132 :: 0x29c8#256 :: tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x2e38 (countStack len 0 0 tail)
+      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStack len 0 0 tail)
         384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 20) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -75,9 +77,9 @@ theorem countStart (hf : .shapella ≤ fork) (len : Nat)
 
 theorem countDone {len count : Nat} (hl : len < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny CODE message 0x2e38 (countStack len len count tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStack len len count tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x2e8d (countStack len len count tail)
+      (fun e => KnownAny (codeWith imm) message 0x2e8d (countStack len len count tail)
         384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -89,12 +91,12 @@ theorem countDone {len count : Nat} (hl : len < 2 ^ 61)
 set_option maxHeartbeats 600000 in
 theorem countReject (hf : .shapella ≤ fork) (len pos count : Nat)
     (bound hash sender threshold : U256) :
-    Hoare fork (KnownAny CODE message 0x2e4c
+    Hoare fork (KnownAny (codeWith imm) message 0x2e4c
       (0 :: 0 :: countStack len pos count
         [0, 0, threshold, w len, w 132, bound, message.caller.toU256,
          0, 0x223b#256, bound, threshold, 0, w len, w 132, hash, sender, w 0x435, w 0xf551e2ee])
       384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny CODE message 0x223b
+      (fun e => KnownAny (codeWith imm) message 0x223b
         [0, bound, threshold, 0, w len, w 132, hash, sender, w 0x435, w 0xf551e2ee]
         416 [(64, wordBytes 416#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 400) (fun _ _ h => KnownAny.of_addGas h) ?_
