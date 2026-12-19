@@ -29,6 +29,14 @@ All configurations use basic rule sanity checks and assume collision-free hashin
 | `installedParameters` | Installation passes the expected account, ID, key and every encoded byte to the writer exactly once. |
 | `storedParameters` | Writing preserves the length and every word on readback and leaves a distinct absent key empty. |
 
+| Reinstallation rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `unusedHasNoRules` | An unused ID has a clear header, including both packed selectors. Words 0 through 127 are zero at every rule key. | `reset-rule-status` |
+| `firstInstallationOnly` | Install takes an unused ID to Live, even for an empty permission list. | `reopen-rules` |
+| `retainedConfigurationBlocksInstall` | Removal takes a live ID to Deprecated. Every install at a Live or Deprecated ID reverts. | `reopen-rules`, `reset-rule-status` |
+
+Install checks status before decoding permissions. One iteration bounds the permission list.
+
 Both authorization rules start at the shared per-execution check. They do not check how the outer decoder forwards calls. Only `ScopedConditions` replaces the storage reader with a lookup for one account, ID and key. It returns an empty result elsewhere. Two iterations cover one condition with a symbolic offset and operands. EQUAL, GREATER_THAN, LESS_THAN, GREATER_THAN_OR_EQUAL, LESS_THAN_OR_EQUAL and NOT_EQUAL take one operand each. ONE_OF takes zero, one or two. The independent model checks membership by scanning the list and evaluates comparisons separately from the policy.
 
 The three installation and storage configurations use two fixed 64-byte hashes for the rule slot, assuming the contract's concatenation of the same words. They check separate stages, leaving slot construction, multi-entry installation and an end-to-end conditioned install and call outside these rules.
@@ -56,6 +64,13 @@ Halmos checks three batch entries (`check_threeCalls`), nested bounds (`check_ne
 | `permitBudget` | A single Permit2 approval charges its full amount, excludes self and maximum allowance, and expires within the day. |
 | `repeatedApprovals` | Two replacement approvals charge both amounts in full under the same restrictions. |
 
+| Reinstallation rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `retainedConfigurationBlocksInstall` | A nonempty list makes every install for the same account and ID revert. | `replace-list` |
+| `freshConfiguration` | The list length, tokens, allowances and periods match the payload. Spending, windows and the account's active context start at zero. | `keep-counters` |
+
+`freshConfiguration` uses `budget` for an arbitrary index inside or outside either list.
+
 `SpendingApprovals` uses four iterations for the four argument words, one listed non-native token, a daily period, a 48-bit timestamp and zero native call value. The batch shares one spender and expiry. These rules check the returned context and leave token execution outside the model.
 
 Halmos checks ERC-20 transfer and transferFrom charging (`check_transfer`), direct approvals (`check_approval`), combined transfers and grants (`check_batch`), mixed budgets (`check_mixed`) and successive windows (`check_sequence`, `check_adjacentWindows`).
@@ -75,6 +90,14 @@ This configuration uses the prover's default loop handling. The account supplies
 | `proposalIsolation` | Creation, cancellation and validation preserve proposals for other account and ID pairs. |
 | `noAccountCharge` | Validation fails for a nonzero maximum fee with short paymaster data or a zero paymaster address. |
 
+| `TimelockReinstall` rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `retainedState` | An inactive policy has zero guardian and EntryPoint override. Proposal and commitment epochs are at most the current epoch. | `keep-guardian`, `erase-epoch` |
+| `retainedConfigurationBlocksInstall` | A nonzero delay makes every replacement install revert. | `replace-timelock` |
+| `freshConfiguration` | Install sets the supplied delay, duration and guardian, selects the default or explicit EntryPoint and advances the epoch by one. Earlier proposals and commitments have lower epochs. | `keep-guardian`, `erase-epoch` |
+
+After reinstall, old proposal keys stay occupied and pending proposals remain cancellable. Execution and consumption of same-transaction commitments require the current epoch.
+
 Halmos checks commitment binding (`check_commitment`, `check_commitmentEpoch`), timestamp boundaries (`check_boundaries`), sponsored creation (`check_sponsoredCreation`) and malformed creation requests (`check_malformedCreation`).
 
 ## WeightedSigner
@@ -88,6 +111,13 @@ Three iterations cover up to three members or approvals. Domain hashes are arbit
 | `recordsAgree` | Reachable records agree with total weight, threshold, list termination and the single-member representation. |
 | `signerIsolation` | Validation preserves signer state, and install and removal preserve unrelated configurations and records. |
 | `freshConfiguration` | Removal clears weight, configuration hash and signer records, and reinstalling different data changes the hash. |
+
+| `WeightedSignerReinstall` rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `retainedConfigurationBlocksInstall` | A nonzero total weight makes every replacement install revert. | `replace-signers` |
+| `installedSigners` | The payload determines the head, links, weights, total, threshold, single-signer flag and configuration hash. Omitted signers have zero weight and link. | `keep-signer` |
+
+`installedSigners` uses `recordsAgree` for an arbitrary signer and up to three members. A single signer occupies only the header. The hash covers the payload after the ID. Identical bytes restore the same hash. A new salt changes it.
 
 Halmos checks proposal and final digest binding (`check_proposal`, `check_final`), wallet recovery (`check_wallet`), verifier handling (`check_verifier`, `check_badVerifier`), malformed approvals (`check_malformed`) and stateless validation (`check_stateless`).
 
@@ -173,6 +203,49 @@ The patches in `mutants/WeightedValidator/` use paths relative to the wallet dir
 - Callers enforce grant validity, ancestry, attenuation, revocation and HTTP authorization.
 
 For these three contracts, apply each patch in a temporary wallet copy with `patch -p1 < certora/mutants/<Contract>/<mutation>.patch`. Run `bash ../scripts/certora.sh <configuration> --rule <rule>` there.
+
+## ParentExecutor
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `parentAuthority` | Each outgoing call targets the named account and requires its stored nonzero parent as caller. | `open-unlinked` |
+| `linkIsolation` | Install and removal preserve every other account's link. Execution preserves all links. | `wrong-account` |
+| `installedLink` | Install requires an empty link, a nonzero parent distinct from the caller and the current generation. It sets that parent and preserves the generation. | `stale-generation` |
+| `removedLink` | Removal requires and clears a parent. The generation becomes `uint96(uint256(keccak256(abi.encode(chainId, account, generation))))`. | `omit-chain` |
+
+A persistent CALL hook records attempts across reverts. The authority rule uses a nonzero caller. Isolation covers direct writes with `HAVOC_ECF` for the account call. Three iterations bound copies and return decoding. CVL computes the removal hash.
+
+## DomainSignaturePolicy
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `domainBounds` | Each live ID has 1–8 domains and a clear retirement flag. Inactive IDs have zero domains. | `ninth-domain` |
+| `refusesOperations` | Every operation check returns 1. | `allow-operations` |
+| `authorizedMessage` | Success requires a live ID, a canonical slot, an index below the count and the nested digest in that stored domain on this chain. It returns `validUntil << 160`. | `ignore-chain`, `past-end` |
+| `configurationIsolation` | Install and removal preserve every other pair's configuration and domains. Operation checks preserve all pairs. | `shared-domain` |
+| `retirement` | Removal requires a live ID, clears its expiry, count and listed domains and marks it retired. | `forget-retirement` |
+| `retiredIdBlocksInstall` | Every install at a retired ID reverts. | `reuse-retired` |
+
+Nine iterations cover the eight-domain limit and a ninth entry. CVL rebuilds the separator. The harness matches the policy's 2-, 32- and 32-byte writes for the EIP-712 hash. The nested hash is an arbitrary function of caller, type, contents and replay mode. Kernel enforces expiry.
+
+## GasPolicy
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `budget` | Spending stays within allowance. Unused IDs and lifetime budgets keep both periodic counters at zero. | `over-budget` |
+| `refusesMessages` | Signature checks return 1 or revert. | `allow-messages` |
+| `lifecycle` | Install requires NA and sets Live. Removal requires Live and sets Deprecated. The window stays the same or advances. | `reinstall` |
+| `configurationIsolation` | Install, removal and validation preserve status and all six budget fields for every other account and ID pair. | `wrong-budget` |
+| `checkEffects` | Success requires Live. Checks preserve status and terms. Failures and optional sponsorship preserve all counters. | `charge-failure` |
+| `paymasterRequired` | Success requires a nonzero payer for supplied or required sponsorship and a match for any enforced address. | `ignore-pin` |
+| `lifetimeCharge` | A charged operation fits the remaining allowance and deducts its maximum cost exactly. | `omit-preverification` |
+| `periodicCharge` | Charged operations use the window in nonce bytes 6–11. The window stays the same or advances. Spending carries only in the same window and increases by the maximum cost. Validation returns the exact bounds. | `late-start`, `rollback-window` |
+
+CVL multiplies the sum of pre-verification gas, both account limits and both paymaster limits by the maximum fee per gas. Only required sponsorship counts against the budget. The harness reads the 52-byte paymaster prefix.
+
+For charged window `w` and period `p`, EntryPoint enforces `validAfter = max(w * p - 1, 0)` and `validUntil = (w + 1) * p - 1`, with `0 < validUntil < 2^47`.
+
+For these three modules, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary wallet copy, then run `bash ../scripts/certora.sh <Contract> --rule <rule>`.
 
 ## Recovery
 
