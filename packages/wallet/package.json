@@ -243,9 +243,9 @@
   "devDependencies": {
     "@slice/typescript-config": "workspace:*",
     "@slicekit/commerce": "workspace:*",
-    "@typescript/typescript6": "6.0.2",
     "@types/node": "catalog:",
-    "fake-indexeddb": "^6.2.9"
+    "@typescript/typescript6": "6.0.2",
+    "fake-indexeddb": "catalog:"
   },
   "repository": {
     "type": "git",
