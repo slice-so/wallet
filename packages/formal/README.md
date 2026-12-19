@@ -345,8 +345,9 @@ Keccak-256 of `domainBytes` for that address and chain id. The current chain id 
 `check-contract.sh` checks the offsets against solc's immutable references by declaration name.
 `message_entry`, `message_refusal`, `message_sound` and `op_entry` hold for every five words.
 `runtimeDest` proves that the opcode scan skips their bytes. The step proofs use `runtimeByte`
-and `runtimePush` outside the cache region. Only the unfinished `op_sound` requires
-`constructorValues` because the chain-bound path of `_hashForMode` uses the cache.
+and `runtimePush` outside the cache region. Inside it, `fixedByte` and `fixedPush` cover instructions
+between the five operands. `cacheWords` reads the operands themselves. The chain-bound proof
+uses `constructorValues` to relate those words to the current address and deployment chain.
 
 Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
 for the first three projects only.
@@ -365,12 +366,20 @@ an error-free run on Dencun with empty storage and an empty signature.
 For `validateUserOp`, `op_entry` proves that at any gas the dispatcher and ABI decoder
 either stop with an error or reach the body with the tuple at byte 68 and the supplied
 hash, preserving state and substate. `op_entry_hypotheses` gives a Shapella call.
-The body reads the tuple fields. `Spec.lean` defines `acceptsOp` for one operation and for
-two Merkle proofs followed by approvals of the roots. The implication from a successful
-return to `acceptsOp` is unproved (`op_sound` in `Wip/Operation.lean`). That file also contains
-`operationStorage` through the first call to `_hashForMode`, `cacheWords` for the five PUSH32
-operands and `operationDomain` for the two ways to obtain the chain-bound domain. These
-lemmas are outside the build and do not yet establish the result of `_hashForMode`.
+
+From that frame, `operationFinal` proves that at any gas execution fails or reaches
+`0x1a8c` with `finalHash` and a state that reads as the initial state. `operationStorage`
+reads the caller's threshold and install hash. `opNonce` and `opMode` identify the nonce
+and its replayable bit. At the first call to `_hashForMode`, `replayHash` hashes the
+domain without a chain id. `chainHash` uses the cached separator on the deployment chain
+and rebuilds it on a different chain. The free-memory pointer is 384 after the replayable
+path and 256 after either chain-bound path. The two type-hash equalities in `operationFinal` are hypotheses
+checked separately by the interpreter in `CodeHash.lean`.
+
+The proposal computation from `0x1a8c` through the second return at `0x1b54`, the signature
+dispatch, `_verifyUserOp` at `0x256e`, `_verifyOperations` at `0x247f` and `_merkleRoot` at
+`0x2ccb` remain unproved. `op_sound` in `Wip/Operation.lean` states the implication from
+an error-free return to refusal or success with `acceptsOp`.
 
 The bytecode proofs also cover these segments:
 

@@ -1,3 +1,4 @@
+import WeightedValidator.Proofs.OpFinal
 import WeightedValidator.Proofs.OpCalldata
 import WeightedValidator.Proofs.OpEntry
 import WeightedValidator.Proofs.VerifyApprovals
@@ -116,6 +117,12 @@ info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice
 -/
 #guard_msgs in
 #print axioms op_entry
+
+/--
+info: 'WeightedValidator.operationFinal' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms operationFinal
 
 /-- A Shapella call with all four byte strings empty satisfies the entry hypotheses. -/
 theorem op_entry_hypotheses :

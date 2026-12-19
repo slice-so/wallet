@@ -18,7 +18,7 @@ private theorem arrayByte {n : Nat} (f : Fin n → UInt8) (i : Nat)
     (⟨Array.ofFn f⟩ : ByteArray)[i] = f ⟨i, by simpa [ByteArray.size] using hi⟩ :=
   show (Array.ofFn f)[i]'(by simpa [ByteArray.size] using hi) = _ from Array.getElem_ofFn ..
 
-private theorem fixedByte {i : Nat} (hi : i < (codeWith imm).size)
+theorem fixedByte {i : Nat} (hi : i < (codeWith imm).size)
     (a : i < 11191 ∨ 11222 < i) (b : i < 11224 ∨ 11255 < i)
     (c : i < 11259 ∨ 11290 < i) (d : i < 11339 ∨ 11370 < i)
     (e : i < 11377 ∨ 11408 < i) :
@@ -38,7 +38,10 @@ theorem runtimeByte {i : Nat} (hi : i < (codeWith imm).size) (h : i < 11191 ∨ 
     (codeWith imm)[i] = NatCode.natByte CODE_NAT CODE_SIZE i :=
   fixedByte hi (by omega) (by omega) (by omega) (by omega) (by omega)
 
-theorem runtimePush {pc k : Nat} (h : pc + k < 11191 ∨ 11408 < pc)
+theorem fixedPush {pc k : Nat}
+    (a : pc + k < 11191 ∨ 11222 ≤ pc) (b : pc + k < 11224 ∨ 11255 ≤ pc)
+    (c : pc + k < 11259 ∨ 11290 ≤ pc) (d : pc + k < 11339 ∨ 11370 ≤ pc)
+    (e : pc + k < 11377 ∨ 11408 ≤ pc)
     (fit : pc + k < 15703) :
     pushData (codeWith imm) pc k = pushData CODE pc k := by
   unfold pushData
@@ -50,7 +53,12 @@ theorem runtimePush {pc k : Nat} (h : pc + k < 11191 ∨ 11408 < pc)
   rw [CODE, NatCode.byteAtOrZero_ofNat]
   unfold byteAtOrZero
   rw [dite_eq_left (show pc + 1 + j < (codeWith imm).size by rw [runtimeSize, CODE_SIZE]; omega)]
-  exact runtimeByte _ (by omega)
+  exact fixedByte _ (by omega) (by omega) (by omega) (by omega) (by omega)
+
+theorem runtimePush {pc k : Nat} (h : pc + k < 11191 ∨ 11408 < pc)
+    (fit : pc + k < 15703) :
+    pushData (codeWith imm) pc k = pushData CODE pc k :=
+  fixedPush (by omega) (by omega) (by omega) (by omega) (by omega) fit
 
 private theorem outsidePush {pc i : Nat} (hi : BoundaryFrom CODE 0 i)
     (bound : pc < CODE_SIZE) (walk : NatCode.walk CODE_NAT CODE_SIZE CODE_SIZE 0 pc = true)

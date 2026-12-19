@@ -371,12 +371,22 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-Only entry is proved for `validateUserOp`. Creation, installation and owner mutation are unproved.
-The four proved calls take `codeWith imm` for arbitrary words. The constructor fills five zero
+For `validateUserOp`, entry and the first typed hash are proved. Creation, installation and owner
+mutation are unproved. The entry and message theorems take `codeWith imm` for arbitrary words. The constructor fills five zero
 operands of `CODE`. Check the deployed bytes and constructor values as described in `README.md`.
 
 - `op_entry` takes `hfork` (Shapella or later), `hcode` (runtime), `hdata` (canonical ABI),
   `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
+- `operationFinal` starts in the decoded frame at `0x19df`. It takes `hf` (Shapella or later),
+  `hc` (constructor values at the current target), `hd` (canonical calldata), `hh` (word-sized
+  userOpHash), `hdomain` and `htag` (the runtime literals equal the hashes of the chain-bound
+  EIP712Domain and WeightedUserOperation type strings). The last two are build-time tests in
+  `CodeHash.lean`. The theorem ends at `0x1a8c`, before the proposal and signature checks.
+- `operationStorage` assumes Shapella or later and at least 7000 gas. `operationFinal` removes
+  the gas bound. `opNonce`, `opMode` and `cacheWords` need no hypotheses. `operationDomain` takes
+  constructor values. `replayHash` and `chainHash` take the first hash frame, Shapella or later
+  and at most 40 trailing stack words. `chainHash` also takes constructor values and the domain
+  type-hash equality.
 - Unproved `op_sound` takes the entry conditions from Dencun, `constructorValues message.currentTarget imm`,
   `hvalue`, `hprecompile`, `hrecover`, `hrun` and `herr`. It takes userOpHash as given. Validation reverts,
   including for invalid non-final approvals, are EntryPoint refusals outside `herr`.
