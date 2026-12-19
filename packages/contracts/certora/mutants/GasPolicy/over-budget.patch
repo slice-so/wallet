@@ -1,0 +1,11 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -121,7 +121,7 @@
+             return SIG_VALIDATION_FAILED_UINT;
+         }
+         uint256 spent = window == config.window ? config.spent : 0;
+-        if (maxAmount > config.allowed - spent) {
++        if (maxAmount > config.allowed) {
+             return SIG_VALIDATION_FAILED_UINT;
+         }
+         config.window = window;

@@ -1,0 +1,11 @@
+--- a/src/executors/ParentExecutor.sol
++++ b/src/executors/ParentExecutor.sol
+@@ -41,7 +41,7 @@
+         (address newParent, uint256 generation_) = abi.decode(data, (address, uint256));
+         if (newParent == address(0) || newParent == msg.sender) revert InvalidParent();
+         if (generation_ != link.generation) revert StaleLink(msg.sender, link.generation);
+-        links[msg.sender].parent = newParent;
++        links[newParent].parent = newParent;
+         if (SliceAccount.isProxy(msg.sender)) emit ParentSet(msg.sender, newParent, link.generation);
+     }
+ 

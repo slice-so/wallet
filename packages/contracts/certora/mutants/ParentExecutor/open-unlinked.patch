@@ -1,0 +1,11 @@
+--- a/src/executors/ParentExecutor.sol
++++ b/src/executors/ParentExecutor.sol
+@@ -75,7 +75,7 @@
+         payable
+         returns (bytes[] memory)
+     {
+-        if (msg.sender != links[account].parent) revert Unauthorized();
++        if (links[account].parent != address(0) && msg.sender != links[account].parent) revert Unauthorized();
+         return IExecutorAccount(account).executeFromExecutor{value: msg.value}(mode, executionData);
+     }
+ }

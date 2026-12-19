@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -100,7 +100,7 @@
+         bool replayable
+     ) internal view returns (uint256) {
+         Configuration memory config = configuration[id][msg.sender];
+-        if (config.validUntil == 0 || index >= config.domainCount) return SIG_VALIDATION_FAILED_UINT;
++        if (config.validUntil == 0 || index > config.domainCount) return SIG_VALIDATION_FAILED_UINT;
+         SignatureDomain memory domain = domains[index][id][msg.sender];
+         bytes32 separator = keccak256(
+             abi.encode(DOMAIN_TYPEHASH, domain.nameHash, domain.versionHash, block.chainid, domain.verifyingContract)

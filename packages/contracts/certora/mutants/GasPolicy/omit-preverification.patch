@@ -1,0 +1,12 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -99,8 +99,7 @@
+ 
+         (uint256 verificationGasLimit, uint256 callGasLimit) = UserOperationLib.unpackUints(userOp.accountGasLimits);
+         uint256 maxAmount =
+-            (userOp.preVerificationGas
+-                    + verificationGasLimit
++            (verificationGasLimit
+                     + callGasLimit
+                     + paymasterVerificationGasLimit
+                     + paymasterPostOpGasLimit) * UserOperationLib.unpackMaxFeePerGas(userOp);

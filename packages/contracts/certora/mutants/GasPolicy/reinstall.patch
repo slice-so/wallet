@@ -1,0 +1,11 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -142,7 +142,7 @@
+     }
+ 
+     function _policyOninstall(bytes32 id, bytes calldata _data) internal override {
+-        require(status[id][msg.sender] == Status.NA, PolicyAlreadyInstalled());
++        require(status[id][msg.sender] != Status.Live, PolicyAlreadyInstalled());
+         (uint128 allowed, bool enforcePaymaster, address allowedPaymaster, uint48 period) =
+             abi.decode(_data, (uint128, bool, address, uint48));
+         gasPolicyConfig[id][msg.sender] = GasPolicyConfig(allowed, enforcePaymaster, allowedPaymaster, period, 0, 0);

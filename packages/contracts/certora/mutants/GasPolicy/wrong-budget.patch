@@ -1,0 +1,11 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -86,7 +86,7 @@
+             if (paymaster == address(0)) return SIG_VALIDATION_FAILED_UINT;
+         }
+ 
+-        GasPolicyConfig storage config = gasPolicyConfig[id][msg.sender];
++        GasPolicyConfig storage config = gasPolicyConfig[id][userOp.sender];
+         if (config.enforcePaymaster) {
+             if (paymaster == address(0)) return SIG_VALIDATION_FAILED_UINT;
+             if (config.allowedPaymaster != address(0) && paymaster != config.allowedPaymaster) {

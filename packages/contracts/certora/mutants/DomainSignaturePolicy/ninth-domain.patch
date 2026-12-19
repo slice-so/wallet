@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -52,7 +52,7 @@
+         Configuration memory config = configuration[id][msg.sender];
+         if (config.validUntil != 0) revert AlreadyInitialized(msg.sender);
+         if (config.retired) revert RetiredId(id, msg.sender);
+-        if (validUntil == 0 || allowed.length == 0 || allowed.length > 8) revert InvalidConfiguration();
++        if (validUntil == 0 || allowed.length == 0 || allowed.length > 9) revert InvalidConfiguration();
+         configuration[id][msg.sender] = Configuration(validUntil, uint8(allowed.length), false);
+         for (uint256 i; i < allowed.length; i++) {
+             domains[i][id][msg.sender] = allowed[i];

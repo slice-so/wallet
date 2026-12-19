@@ -1,0 +1,11 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -117,7 +117,7 @@
+         uint256 end = start + period - 1;
+         // EntryPoint reads a bound from 2^47 up as a block number, not a time, and an end of zero
+         // (a one-second period's first) as no end at all.
+-        if (window < config.window || end == 0 || end >= 1 << 47) {
++        if (end == 0 || end >= 1 << 47) {
+             return SIG_VALIDATION_FAILED_UINT;
+         }
+         uint256 spent = window == config.window ? config.spent : 0;

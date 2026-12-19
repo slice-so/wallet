@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -103,7 +103,7 @@
+         if (config.validUntil == 0 || index >= config.domainCount) return SIG_VALIDATION_FAILED_UINT;
+         SignatureDomain memory domain = domains[index][id][msg.sender];
+         bytes32 separator = keccak256(
+-            abi.encode(DOMAIN_TYPEHASH, domain.nameHash, domain.versionHash, block.chainid, domain.verifyingContract)
++            abi.encode(DOMAIN_TYPEHASH, domain.nameHash, domain.versionHash, uint256(0), domain.verifyingContract)
+         );
+         bytes32 nested = _nestedHash(nestedTypeHash, contents, replayable);
+         if (keccak256(abi.encodePacked(hex"1901", separator, nested)) != hash) return SIG_VALIDATION_FAILED_UINT;

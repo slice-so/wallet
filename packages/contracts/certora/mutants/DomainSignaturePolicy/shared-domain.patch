@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -55,7 +55,7 @@
+         if (validUntil == 0 || allowed.length == 0 || allowed.length > 8) revert InvalidConfiguration();
+         configuration[id][msg.sender] = Configuration(validUntil, uint8(allowed.length), false);
+         for (uint256 i; i < allowed.length; i++) {
+-            domains[i][id][msg.sender] = allowed[i];
++            domains[i][bytes32(0)][msg.sender] = allowed[i];
+         }
+         if (SliceAccount.isProxy(msg.sender)) emit ConfigurationInstalled(id, msg.sender, validUntil, allowed);
+     }

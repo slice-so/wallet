@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -66,7 +66,7 @@
+         for (uint256 i; i < length; i++) {
+             delete domains[i][id][msg.sender];
+         }
+-        configuration[id][msg.sender] = Configuration(0, 0, true);
++        configuration[id][msg.sender] = Configuration(0, 0, false);
+         if (SliceAccount.isProxy(msg.sender)) emit ConfigurationRemoved(id, msg.sender);
+     }
+ 

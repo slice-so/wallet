@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -71,7 +71,7 @@
+     }
+ 
+     function checkUserOpPolicy(bytes32, PackedUserOperation calldata) external payable override returns (uint256) {
+-        return SIG_VALIDATION_FAILED_UINT;
++        return 0;
+     }
+ 
+     function checkSignaturePolicy(bytes32 id, address, bytes32 hash, bytes calldata sig)

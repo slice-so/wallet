@@ -1,0 +1,11 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -128,7 +128,7 @@
+         config.spent = uint128(spent + maxAmount);
+         // EntryPoint takes the operation only within the period it was charged to, its first second
+         // included: it takes an operation strictly after `validAfter`.
+-        return packValidationData(ValidAfter.wrap(uint48(start == 0 ? 0 : start - 1)), ValidUntil.wrap(uint48(end)));
++        return packValidationData(ValidAfter.wrap(uint48(start)), ValidUntil.wrap(uint48(end)));
+     }
+ 
+     function checkSignaturePolicy(bytes32 id, address, bytes32, bytes calldata)

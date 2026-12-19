@@ -1,0 +1,11 @@
+--- a/src/executors/ParentExecutor.sol
++++ b/src/executors/ParentExecutor.sol
+@@ -48,7 +48,7 @@
+     function onUninstall(bytes calldata) external payable override {
+         Link memory link = links[msg.sender];
+         if (link.parent == address(0)) revert NotInitialized(msg.sender);
+-        uint96 next = uint96(uint256(keccak256(abi.encode(block.chainid, msg.sender, link.generation))));
++        uint96 next = uint96(uint256(keccak256(abi.encode(msg.sender, link.generation))));
+         links[msg.sender] = Link(address(0), next);
+         if (SliceAccount.isProxy(msg.sender)) emit ParentSet(msg.sender, address(0), next);
+     }
