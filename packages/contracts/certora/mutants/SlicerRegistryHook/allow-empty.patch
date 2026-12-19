@@ -1,0 +1,8 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -69,5 +69,4 @@
+         _add(scope, add);
+         scope.count = scope.count - remove.length + add.length;
+-        if (scope.count == 0) revert InvalidConfiguration();
+     }
+ 

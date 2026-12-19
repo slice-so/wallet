@@ -1,0 +1,9 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -213,5 +213,5 @@
+         assembly ("memory-safe") {
+             read := staticcall(gas(), target, add(data, 0x20), mload(data), 0x00, 0x20)
+-            read := and(read, eq(returndatasize(), 0x20))
++            read := and(read, iszero(lt(returndatasize(), 0x20)))
+             word := mload(0x00)
+         }

@@ -1,0 +1,11 @@
+--- a/src/factories/Erc6492BootstrapFactory.sol
++++ b/src/factories/Erc6492BootstrapFactory.sol
+@@ -40,5 +40,7 @@
+     {
+         account = IKernelFactoryDeploy(KERNEL_FACTORY).deploy(packages, nonce);
+-        (bool success, bytes memory result) = account.call(data);
++        bytes memory action = data;
++        if (action.length >= 4) action[3] = 0;
++        (bool success, bytes memory result) = account.call(action);
+         if (!success) {
+             assembly ("memory-safe") {

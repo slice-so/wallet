@@ -1,0 +1,14 @@
+--- a/src/factories/Erc6492BootstrapFactory.sol
++++ b/src/factories/Erc6492BootstrapFactory.sol
+@@ -26,4 +26,5 @@
+ /// chain and derives the same account.
+ contract Erc6492BootstrapFactory {
++    address public lastAccount;
+     address public constant KERNEL_FACTORY = 0x0b114d517D58D47085D74F78B7F47c862a06D53b;
+ 
+@@ -59,4 +60,5 @@
+         }
+         account = abi.decode(result, (address));
++        lastAccount = account;
+     }
+ 

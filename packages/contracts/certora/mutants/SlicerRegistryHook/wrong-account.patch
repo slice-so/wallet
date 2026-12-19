@@ -1,0 +1,9 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -54,5 +54,5 @@
+         bytes32 id = _id(data);
+         if (!initialized[id][msg.sender]) revert NotInitialized(msg.sender);
+-        delete initialized[id][msg.sender];
++        delete initialized[id][tx.origin];
+         installations[msg.sender]--;
+     }

@@ -1,0 +1,9 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -205,5 +205,5 @@
+         (bool registryRead, bytes32 registered) =
+             _readWord(address(SLICE_CORE), abi.encodeCall(ISliceCore.slicers, (uint256(slicerId))));
+-        return registryRead && address(uint160(uint256(registered))) == target;
++        return registryRead && registered != bytes32(0);
+     }
+ 

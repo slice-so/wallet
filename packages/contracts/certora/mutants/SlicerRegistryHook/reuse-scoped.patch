@@ -1,0 +1,9 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -40,5 +40,5 @@
+         Scope storage scope = scopes[id][msg.sender];
+         // Uninstall retires a scoped id permanently without iterating over its entries.
+-        if (initialized[id][msg.sender] || scope.count != 0) revert AlreadyInitialized(msg.sender);
++        if (initialized[id][msg.sender]) revert AlreadyInitialized(msg.sender);
+         if (data.length > 32) {
+             uint256[] memory ids = abi.decode(data[32:], (uint256[]));

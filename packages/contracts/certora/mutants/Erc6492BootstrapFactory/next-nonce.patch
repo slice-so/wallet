@@ -1,0 +1,11 @@
+--- a/src/factories/Erc6492BootstrapFactory.sol
++++ b/src/factories/Erc6492BootstrapFactory.sol
+@@ -39,5 +39,8 @@
+         returns (address account)
+     {
++        unchecked {
++            ++nonce;
++        }
+         account = IKernelFactoryDeploy(KERNEL_FACTORY).deploy(packages, nonce);
+         (bool success, bytes memory result) = account.call(data);
+         if (!success) {

@@ -1,0 +1,9 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -152,5 +152,5 @@
+             bytes32[] calldata executions = LibERC7579.decodeBatch(executionData);
+             for (uint256 i = 0; i < executions.length; i++) {
+-                (address target,, bytes calldata data) = LibERC7579.getExecution(executions, i);
++                (address target,, bytes calldata data) = LibERC7579.getExecution(executions, 0);
+                 if (!_allowsCall(scope, target, data)) return false;
+             }

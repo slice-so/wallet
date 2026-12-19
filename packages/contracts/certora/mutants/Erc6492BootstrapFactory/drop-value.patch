@@ -1,0 +1,9 @@
+--- a/src/factories/Erc6492BootstrapFactory.sol
++++ b/src/factories/Erc6492BootstrapFactory.sol
+@@ -52,5 +52,5 @@
+     /// or re-encoding its calldata after LibZip expands it.
+     function deploy(KernelInstall[] calldata, uint256) external payable returns (address account) {
+-        (bool success, bytes memory result) = KERNEL_FACTORY.call{value: msg.value}(msg.data);
++        (bool success, bytes memory result) = KERNEL_FACTORY.call(msg.data);
+         if (!success) {
+             assembly ("memory-safe") {
