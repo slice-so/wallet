@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test"
-import { type Address, custom, type Hex } from "viem"
+import { type Address, custom, encodeEventTopics, type Hex } from "viem"
 import { base } from "viem/chains"
-import { createSliceWalletCallTracker } from "./callTracker"
+import { sliceWalletEntryPoint } from "../protocol/constants"
+import {
+  createSliceWalletCallTracker,
+  readSliceWalletCallsStatus
+} from "./callTracker"
 import { SliceWalletProviderRpcError } from "./errors"
 import {
   forwardSliceWalletRpc,
@@ -142,6 +146,83 @@ describe("portable provider runtime helpers", () => {
       ],
       status: 200,
       version: "2.0.0"
+    })
+  })
+
+  it.each(["absent", "unindexed", "indexed"] as const)(
+    "keeps only its own bundle event when the operation event is %s",
+    async (eventState) => {
+      const [topic] = encodeEventTopics({
+        abi: sliceWalletEntryPoint.abi,
+        eventName: "UserOperationEvent"
+      })
+      const log = {
+        address: account,
+        data: "0x" as const,
+        topics: [hash],
+        logIndex: 0
+      }
+      const event = {
+        address: sliceWalletEntryPoint.address,
+        data: "0x" as const,
+        topics: [topic, hash],
+        logIndex: 10
+      }
+      const other = { ...event, topics: [topic, blockHash], logIndex: 11 }
+      const result = await readSliceWalletCallsStatus(
+        "opaque-id",
+        { chainId: base.id, userOperationHash: hash },
+        async () => ({
+          actualGasUsed: 10n,
+          logs:
+            eventState === "absent"
+              ? [log]
+              : [
+                  log,
+                  eventState === "indexed"
+                    ? event
+                    : { ...event, logIndex: null }
+                ],
+          receipt: {
+            blockHash,
+            blockNumber: 2n,
+            transactionHash,
+            transactionIndex: 0,
+            logs: [log, event, other]
+          },
+          success: true,
+          userOpHash: hash
+        })
+      )
+      expect(result).toMatchObject({ id: "opaque-id", userOperationHash: hash })
+      if (!("receipts" in result)) throw new Error("Missing wallet receipt")
+      expect(result.receipts[0]?.transactionIndex).toBe("0x0")
+      expect(result.receipts[0]?.logs).toEqual([
+        { ...log, logIndex: "0x0" },
+        { ...event, logIndex: "0xa" }
+      ])
+    }
+  )
+
+  it("keeps the tracked hash with an indexed receipt that omits its operation event", async () => {
+    const result = await readSliceWalletCallsStatus(
+      "opaque-id",
+      { chainId: base.id, userOperationHash: hash },
+      async () => ({
+        actualGasUsed: 10n,
+        logs: [{ address: account, data: "0x", topics: [], logIndex: 1 }],
+        receipt: {
+          blockHash,
+          blockNumber: 2n,
+          transactionHash,
+          transactionIndex: 1
+        },
+        success: true
+      })
+    )
+    expect(result).toMatchObject({
+      userOperationHash: hash,
+      receipts: [{ transactionIndex: "0x1", logs: [{ logIndex: "0x1" }] }]
     })
   })
 

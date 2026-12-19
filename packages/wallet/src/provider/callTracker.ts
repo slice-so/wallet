@@ -1,4 +1,11 @@
-import { type Address, bytesToHex, type Hex, numberToHex } from "viem"
+import {
+  type Address,
+  bytesToHex,
+  encodeEventTopics,
+  type Hex,
+  numberToHex
+} from "viem"
+import { sliceWalletEntryPoint } from "../protocol/constants"
 import type { WalletCall } from "../protocol/index"
 import type { SliceWalletRequestPaymasterService } from "../types/bundler"
 import type { StoredWalletCall } from "../types/providerInternal"
@@ -8,17 +15,28 @@ import {
   writeStoredSliceWalletCall
 } from "./storage"
 
+const [operationTopic] = encodeEventTopics({
+  abi: sliceWalletEntryPoint.abi,
+  eventName: "UserOperationEvent"
+})
+
+type OperationLog = {
+  address: Address
+  data: Hex
+  logIndex?: number | null
+  topics: readonly Hex[]
+}
+
 type UserOperationReceipt = {
   actualGasUsed: bigint
-  logs: readonly {
-    address: Address
-    data: Hex
-    topics: readonly Hex[]
-  }[]
+  logs: readonly OperationLog[]
+  userOpHash?: Hex
   receipt: {
     blockHash: Hex
     blockNumber: bigint
+    logs?: readonly OperationLog[]
     transactionHash: Hex
+    transactionIndex?: number
   }
   success: boolean
 }
@@ -40,8 +58,29 @@ export const readSliceWalletCallsStatus = async (
       call.userOperationHash,
       call.chainId
     )
+    // Bundlers can omit the EntryPoint event from the operation's own logs.
+    // Include only this operation's event from the full transaction.
+    const isOwnEvent = ({ address, topics }: OperationLog) =>
+      address.toLowerCase() === sliceWalletEntryPoint.address.toLowerCase() &&
+      topics[0]?.toLowerCase() === operationTopic &&
+      topics[1]?.toLowerCase() === call.userOperationHash.toLowerCase()
+    const ownEvent = operation.logs.find(isOwnEvent)
+    const fullEvent =
+      ownEvent?.logIndex == null
+        ? operation.receipt.logs?.find(isOwnEvent)
+        : undefined
+    const logs =
+      fullEvent && !ownEvent ? [...operation.logs, fullEvent] : operation.logs
+    const { transactionIndex } = operation.receipt
+    // Keep minimal calls-status responses unchanged when the bundler gave
+    // us neither an operation identity nor a position within the block.
+    const hasPosition =
+      transactionIndex != null || logs.some((log) => log.logIndex != null)
     return {
       atomic: true,
+      ...(operation.userOpHash || ownEvent || fullEvent || hasPosition
+        ? { userOperationHash: call.userOperationHash }
+        : {}),
       chainId: numberToHex(call.chainId),
       id,
       receipts: [
@@ -49,13 +88,23 @@ export const readSliceWalletCallsStatus = async (
           blockHash: operation.receipt.blockHash,
           blockNumber: numberToHex(operation.receipt.blockNumber),
           gasUsed: numberToHex(operation.actualGasUsed),
-          logs: operation.logs.map((log) => ({
-            address: log.address,
-            data: log.data,
-            topics: [...log.topics]
-          })),
+          logs: logs.map((log) => {
+            const index =
+              log === ownEvent
+                ? (log.logIndex ?? fullEvent?.logIndex)
+                : log.logIndex
+            return {
+              address: log.address,
+              data: log.data,
+              ...(index == null ? {} : { logIndex: numberToHex(index) }),
+              topics: [...log.topics]
+            }
+          }),
           status: operation.success ? "0x1" : "0x0",
-          transactionHash: operation.receipt.transactionHash
+          transactionHash: operation.receipt.transactionHash,
+          ...(transactionIndex == null
+            ? {}
+            : { transactionIndex: numberToHex(transactionIndex) })
         }
       ],
       status: operation.success ? 200 : 500,

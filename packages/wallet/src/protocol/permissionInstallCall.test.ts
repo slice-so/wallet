@@ -24,7 +24,10 @@ import {
   buildSliceWalletPermissionInstallCalls,
   encodeSliceWalletCheckoutPermissionInstallCall,
   encodeSliceWalletPermissionInstallCall,
+  getSliceWalletExecutionKeyState,
+  getSliceWalletExecutionKeyStates,
   getSliceWalletSessionCoSigner,
+  isSliceWalletCheckoutPermissionInstalled,
   isSliceWalletCosignedPermissionInstalled,
   isSliceWalletPermissionInstallCall
 } from "./permission"
@@ -184,7 +187,7 @@ describe("installed co-signed permission", () => {
     slicerRegistryHook
   } = sliceWalletKernelAddresses
   const { permissionId, signerId } = management
-  const installedAccount = () =>
+  const installedAccount = (storedSigner = signerId) =>
     recordMulticalls((data) => {
       const read = decodeFunctionData({
         abi: [
@@ -198,12 +201,69 @@ describe("installed co-signed permission", () => {
         return encodeFunctionResult({
           abi: cosignedSessionSignerAbi,
           functionName: "configuration",
-          result: [signerId, coSigner, true]
+          result: [storedSigner, coSigner, true]
         })
       }
       // Nonce one and all modules installed.
       return numberToHex(1, { size: 32 })
     })
+
+  it.each([
+    ["signer", { signerId: management.signerId }],
+    ["permission", { permissionId: management.permissionId }]
+  ] as const)(
+    "rejects an inconsistent checkout %s id before RPC",
+    async (_, change) => {
+      const { client, requests } = installedAccount(checkout.signerId)
+      expect(
+        await isSliceWalletCheckoutPermissionInstalled({
+          client,
+          session: { ...checkout, ...change }
+        })
+      ).toBe(false)
+      expect(requests).toEqual([])
+    }
+  )
+
+  it("keeps checkout verification together despite a small client batch size", async () => {
+    const { client, requests } = installedAccount(checkout.signerId)
+    expect(
+      await isSliceWalletCheckoutPermissionInstalled({
+        client,
+        session: checkout
+      })
+    ).toBe(true)
+    expect(requests).toEqual([
+      { method: "eth_call", block: "latest", calls: 4 }
+    ])
+  })
+
+  it("keeps one execution key together but chunks lists at the client limit", async () => {
+    const { client, requests } = installedAccount()
+    const state = { installNonce: 1n, status: "installed" } as const
+    expect(
+      await getSliceWalletExecutionKeyState({ client, session: management })
+    ).toEqual(state)
+    expect(requests).toEqual([
+      { method: "eth_getCode", block: "latest" },
+      { method: "eth_call", block: "latest", calls: 5 }
+    ])
+    requests.length = 0
+    expect(
+      await getSliceWalletExecutionKeyStates({
+        client,
+        keys: [{ session: management }, { session: checkout }]
+      })
+    ).toEqual([state, state])
+    expect(requests).toEqual([
+      { method: "eth_getCode", block: "latest" },
+      ...Array.from({ length: 8 }, () => ({
+        method: "eth_call",
+        block: "latest",
+        calls: 1
+      }))
+    ])
+  })
 
   it("keeps all six management reads together despite a small client batch size", async () => {
     const { client, requests } = installedAccount()

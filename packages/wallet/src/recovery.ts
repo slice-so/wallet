@@ -371,6 +371,7 @@ const getRecoveryPermissionInstalled = async ({
     "multicall"
   )({
     allowFailure: false,
+    batchSize: 0,
     contracts: getKernelPermissionInstalls(permission).map((install) => ({
       abi: kernelAccountAbi,
       address: account,

@@ -61,6 +61,7 @@ import {
   kernelModuleType,
   kernelValidationManagementAbi
 } from "./protocol/kernel"
+import { recordMulticalls } from "./protocol/test/recordMulticalls"
 import { testOwnerKey } from "./protocol/test/testOwnerKey"
 import { parseSliceWalletGrantPermissions } from "./provider/protocol"
 import {
@@ -464,6 +465,21 @@ describe("recovery permission installs", () => {
       { kind: "passkey", publicKey: testOwnerKey(`0x04${"66".repeat(64)}`) }
     ],
     threshold: 2
+  })
+
+  test("checks all recovery modules together despite a small client batch size", async () => {
+    const { client, requests } = recordMulticalls(() => pad("0x01"))
+    const { calls } = await buildRecoveryPermissionInstallCalls({
+      account,
+      chainId,
+      client,
+      recoveryGuardians
+    })
+    expect(calls).toEqual([])
+    expect(requests).toEqual([
+      { method: "eth_getCode", block: "latest" },
+      { method: "eth_call", block: "latest", calls: 3 }
+    ])
   })
 
   test("direct installs, enable approvals and account changes keep the timelock", async () => {

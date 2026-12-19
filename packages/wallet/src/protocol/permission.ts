@@ -611,7 +611,9 @@ export const isSliceWalletCheckoutPermissionInstalled = async ({
 }) => {
   if (session.grantKind !== "checkout" || session.checkout === undefined)
     throw new Error("Expected a checkout permission.")
-  const permission = createPermissionData(session)
+  const identity = resolveSliceWalletSessionIdentity(session)
+  if (identity === null) return false
+  const permission = createPermissionData(session, identity.permissionId)
   const [callPolicy, timestampPolicy, signer] =
     getKernelPermissionInstalls(permission)
   if (
@@ -633,6 +635,7 @@ export const isSliceWalletCheckoutPermissionInstalled = async ({
       "multicall"
     )({
       allowFailure: false,
+      batchSize: 0,
       ...(blockNumber === undefined ? {} : { blockNumber }),
       contracts: [
         moduleRead(callPolicy),
@@ -651,7 +654,7 @@ export const isSliceWalletCheckoutPermissionInstalled = async ({
     signerInstalled &&
     matchesCosignedSession(
       stored,
-      getSliceWalletSignerId(session.publicKey),
+      identity.signerId,
       getSliceWalletSessionCoSigner(session) ?? zeroAddress
     )
   )

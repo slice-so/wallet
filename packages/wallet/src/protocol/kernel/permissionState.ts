@@ -239,6 +239,7 @@ export const getKernelPermissionKeyStates = async ({
     "multicall"
   )({
     allowFailure: false,
+    ...(keys.length === 1 ? { batchSize: 0 } : {}),
     ...(blockNumber === undefined ? {} : { blockNumber }),
     contracts
   })
