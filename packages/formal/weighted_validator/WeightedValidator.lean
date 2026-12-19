@@ -1,3 +1,5 @@
+import WeightedValidator.Proofs.Parse
+import WeightedValidator.Proofs.Message
 import WeightedValidator.Proofs.Approvals
 import WeightedValidator.CodeHash
 import WeightedValidator.Proofs.Calldata
@@ -191,5 +193,84 @@ info: 'WeightedValidator.result_hypotheses' depends on axioms: [propext, Classic
 -/
 #guard_msgs in
 #print axioms result_hypotheses
+
+open EthLib.Execution.State.TransactionState (ReadsAs)
+
+/-- At any gas, a zero threshold or empty signature gives refusal on an error-free run. -/
+theorem message_refusal {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
+    {state : TransactionState} {substate : Substate} {sender hash : Nat} {signature : ByteArray}
+    (hcode : message.code = CODE) (hdata : message.data = messageCalldata sender hash signature)
+    (hvalue : message.value = 0) (hprecompile : precompileAddress fork message = none)
+    (hsender : sender < 2 ^ 160) (hhash : hash < 2 ^ 256) (hsig : signature.size < 2 ^ 61)
+    (hzero : (installed state message.currentTarget message.caller).threshold = 0 ∨ signature.size = 0)
+    {stopped : Evm fork Nat}
+    (hrun : (processMessage fork message state substate).map Subtype.val = .ok stopped)
+    (herr : stopped.error = none) :
+    ReadsAs stopped.state state ∧ stopped.output = messageWord false := by
+  refine processMessage_of_safe (Q := fun e => ReadsAs e.state state ∧ e.output = messageWord false)
+    hfork hvalue hprecompile ?_ hrun herr
+  obtain ⟨frame, steps, body | failed⟩ :=
+    message_entry hfork state substate hcode hdata hvalue hsender hhash hsig
+  · refine Safe.of_reaches (steps.mono fun hs => .step hs) ?_
+    refine Safe.of_any (bodyAny hfork hhash) ?_ body
+    rintro e ⟨s, t, reads, hk⟩
+    by_cases hz : w (installed state message.currentTarget message.caller).threshold = 0
+    · rw [hz] at hk
+      refine Safe.of_any (zero_threshold_return hfork (p := 384) (by decide) (by decide)
+        _ _ _ _ _ _ _ _ _ _ _ _) ?_ hk
+      rintro last ⟨stop, -, out, eq, -⟩
+      exact Safe.of_stopped stop fun _ => ⟨eq.symm ▸ reads, out⟩
+    · have hlen := hzero.resolve_left (fun h => hz (by rw [h]; rfl))
+      rw [hlen] at hk
+      refine Safe.of_any (enterParseAny hfork _ _ _ _ _ hz) ?_ hk
+      intro parsed start
+      refine Safe.of_any (emptyParse hfork _ _ _ _) ?_ start
+      intro result done
+      refine Safe.of_any (message_return (p := 416) (by decide) (by decide) false
+        _ _ _ _ _ _ _) ?_ done
+      rintro last ⟨stop, -, out, eq, -⟩
+      exact Safe.of_stopped stop fun _ => ⟨eq.symm ▸ reads, out⟩
+  · exact Safe.of_reaches (steps.mono fun hs => .step hs) (Safe.of_failed failed)
+
+/-- An empty account and signature give an actual error-free refusal on Dencun. -/
+theorem message_refusal_hypotheses :
+    ∃ (m : Message .dencun) (s : TransactionState) (u : Substate) (sender hash : Nat)
+        (sig : ByteArray) (e : Evm .dencun Nat),
+      (.shapella : Fork) ≤ .dencun ∧ m.code = CODE ∧ m.data = messageCalldata sender hash sig ∧
+      m.value = 0 ∧ precompileAddress .dencun m = none ∧ sender < 2 ^ 160 ∧ hash < 2 ^ 256 ∧
+      sig.size < 2 ^ 61 ∧ ((installed s m.currentTarget m.caller).threshold = 0 ∨ sig.size = 0) ∧
+      (processMessage .dencun m s u).map Subtype.val = .ok e ∧ e.error = none ∧
+      e.output = messageWord false ∧ ReadsAs e.state s ∧
+      PrecompileReady m s (EthLib.Base.toAddressMasked 1) := by
+  let m := exampleMessage .dencun (messageCalldata 0 0 .empty) 10000
+  let s := TransactionState.ofBlock ⟨⟨∅, ∅, ∅⟩, ∅, ∅, ∅, ∅⟩
+  have hz : (installed s m.currentTarget m.caller).threshold = 0 := by
+    simp [installed, s, TransactionState.ofBlock, TransactionState.getStorage,
+      State.State.getStorage, State.StorageMap.slot]
+  obtain ⟨e, run, err, out, reads⟩ := zeroRun (message := m) (substate := Substate.empty)
+    (sender := 0) (hash := 0) (signature := .empty) (by decide) rfl rfl rfl rfl
+    (Nat.two_pow_pos _) (Nat.two_pow_pos _) (Nat.two_pow_pos _) hz (by change 7613 ≤ 10000; decide)
+  refine ⟨m, s, .empty, 0, 0, .empty, e, by decide, rfl, rfl, rfl, rfl,
+    Nat.two_pow_pos _, Nat.two_pow_pos _, Nat.two_pow_pos _, .inl hz, run, err, out, reads, rfl, ?_⟩
+  simp [s, TransactionState.ofBlock, TransactionState.getAccount,
+    TransactionState.getAccountOptional, State.State.getAccountOptional, State.EMPTY_ACCOUNT]
+
+/--
+info: 'WeightedValidator.message_refusal' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms message_refusal
+
+/--
+info: 'WeightedValidator.message_refusal_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms message_refusal_hypotheses
+
+/--
+info: 'WeightedValidator.bodyAny' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms bodyAny
 
 end WeightedValidator

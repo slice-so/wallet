@@ -332,11 +332,23 @@ authorization_revocation_registry/check-contract.sh   # and for AuthorizationRev
 `0xa2d19ec1acc0ad222cc321fc8eef4362a48a26387c08cc5218d4e51f6c9db48b`. The build uses solc
 0.8.36, one million optimizer runs, the legacy pipeline, Osaka and no metadata hash.
 
-The proofs cover separate parts of `isValidSignatureWithSender`:
+Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
+for the first three projects only.
+
+For `isValidSignatureWithSender`, `message_refusal` proves that when the caller's threshold
+is zero or the signature is empty, every error-free `processMessage` run returns the refusal
+word and leaves a state that reads as the starting state. `message_refusal_hypotheses` gives
+an error-free run on Dencun with empty storage and an empty signature.
+
+The bytecode proofs also cover these segments:
 
 - `message_entry` runs the dispatcher and decoder at any gas. It reaches the function body
   with the decoded arguments and unchanged state and substate, or stops with an error.
   `message_entry_hypotheses` gives a call satisfying its hypotheses.
+- `bodyAny` follows both storage reads for the caller, extracts the packed threshold and
+  computes `runtimeDigest` with the install hash. It reaches `_verifySorted` or fails.
+  `enterParseAny` takes the nonzero threshold branch to `_approvalEnds`. `emptyParse`
+  follows both empty loops and the zero approval count to the Boolean refusal.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
@@ -345,5 +357,7 @@ The proofs cover separate parts of `isValidSignatureWithSender`:
 - `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
   signer and weight checks, it proves `accepts` for any number of approvals.
 
-There is no proof connecting these parts through the approval loop or proving the result of
-`processMessage`. The proof of the user-operation path is also outside this coverage.
+For a positive threshold and nonempty signature, the proof from `_approvalEnds` through the
+approval checks is open. The runtime hashes the name and version strings. `CodeHash.lean`
+tests their hashes against the constants in `digest` at build time. Equality of the digests
+is unproved. The user-operation path is outside this coverage.

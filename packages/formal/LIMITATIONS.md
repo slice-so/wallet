@@ -371,13 +371,22 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-The bytecode theorems concern segments of one frame. They do not establish that an error-free
-message returns either word, that a successful message preserves the starting state, or that
-the code accepts only signatures satisfying `accepts`. The connection through the storage
-reads, digest, parsing, signer checks and accumulation is open. In particular there is no
-proof that a verifier call occurs only for a signer with positive weight. No user operation,
-installation or owner mutation is covered.
+For a nonempty signature and positive threshold, the parse, signer checks and accumulation
+remain open. There is no proof that acceptance implies `accepts`, or that a verifier call
+occurs only for a signer with positive weight. No user operation, installation or owner
+mutation is covered.
 
+- `message_refusal` takes the entry hypotheses below, `hprecompile` (the call runs the code),
+  `hzero` (the caller's threshold is zero or the signature is empty), `hrun` (an actual
+  `processMessage` result) and `herr` (no error). It proves refusal and `ReadsAs` at any gas.
+  `message_refusal_hypotheses` exhibits a Dencun run with both conditions of `hzero`,
+  10,000 gas and ECRECOVER ready. No signature recovery is needed for this refusal.
+- `bodyAny` starts with the decoded stack and free pointer from `message_entry`, assuming
+  Shapella or later and a word-sized hash. Its `runtimeDigest` uses Keccak-256 of the
+  actual name and version bytes. Equality with the two constants in `digest` is checked
+  at build time only. `enterParseAny` takes a nonzero threshold at `_verifySorted`.
+  The gas bounds in `messageBody`, `emptyParse`, `zeroExit` and `zeroRun` are internal
+  to the segment proofs and the witness.
 - `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
   `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
   and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).

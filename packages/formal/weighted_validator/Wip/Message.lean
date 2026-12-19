@@ -28,12 +28,28 @@ theorem message_sound {fork : Fork} (hfork : .dencun ≤ fork) {message : Messag
     (hrun : (processMessage fork message state substate).map Subtype.val = .ok stopped)
     (herr : stopped.error = none) : MessageResult message state hash signature stopped := by
   have hf : .shapella ≤ fork := Nat.le_trans (by decide : Fork.shapella ≤ .dencun) hfork
-  refine processMessage_of_safe hf hvalue hprecompile ?_ hrun herr
+  by_cases hz : (installed state message.currentTarget message.caller).threshold = 0 ∨
+      signature.size = 0
+  · obtain ⟨reads, out⟩ := message_refusal hf hcode hdata hvalue hprecompile hsender hhash hsig
+      hz hrun herr
+    exact ⟨reads, .inl out⟩
+  have hn : w (installed state message.currentTarget message.caller).threshold ≠ 0 := by
+    intro he
+    have ht : (installed state message.currentTarget message.caller).threshold < 2 ^ 256 :=
+      Nat.lt_trans (Nat.mod_lt _ (Nat.two_pow_pos 24)) (by decide)
+    have h := congrArg BitVec.toNat he
+    rw [w_toNat ht] at h
+    exact hz (.inl h)
+  refine processMessage_of_safe (Q := MessageResult message state hash signature) hf hvalue hprecompile ?_ hrun herr
   obtain ⟨frame, steps, body | failed⟩ :=
     message_entry hf state substate hcode hdata hvalue hsender hhash hsig
   · refine Safe.of_reaches (steps.mono fun hs => .step hs) ?_
-    -- From 0x21a9, establish the caller's storage reads and the digest, then the parse
-    -- and Checked invariant through _verifySorted. Both exits need the ABI return at 0x435.
+    refine Safe.of_any (bodyAny hf hhash) ?_ body
+    rintro e ⟨s, t, reads, hk⟩
+    refine Safe.of_any (enterParseAny hf _ _ _ _ _ hn) ?_ hk
+    intro parse start
+    -- At 0x2e33 prove _approvalEnds for nonempty input and carry Checked through
+    -- _verifySorted. Relate runtimeDigest to digest and use message_return at 0x223b.
     sorry
   · exact Safe.of_reaches (steps.mono fun hs => .step hs) (Safe.of_failed failed)
 
