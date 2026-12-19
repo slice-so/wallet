@@ -1,4 +1,4 @@
-import BytecodeLogic.Erc7913
+import BytecodeLogic.Signatures
 
 /-!
 # What `CompositeKeyVerifier` accepts
@@ -75,20 +75,7 @@ def Ascending : List Nat → Prop
 
 /-! ## A member's check -/
 
-/-- The address that Solady's `ECDSA.tryRecoverCalldata` recovers from a 64-byte (EIP-2098) or
-65-byte signature of `hash`, by the ECRECOVER precompile as EthLib defines it, as a word: the
-precompile's 32-byte output, or 0 when it gives none or the signature has another length. -/
-def recovered (hash : Nat) (signature : ByteArray) : Nat :=
-  let call (v r s : Nat) : Nat :=
-    let out := EthLib.Execution.Evm.Precompiles.Ecrecover.compute
-      (word hash ++ word v ++ word r ++ word s)
-    if out.size = 32 then beAt out 0 32 else 0
-  if signature.size = 64 then
-    let vs := beAt signature 32 32
-    call (vs / 2 ^ 255 + 27) (beAt signature 0 32) (vs % 2 ^ 255)
-  else if signature.size = 65 then
-    call (beAt signature 64 1) (beAt signature 0 32) (beAt signature 32 32)
-  else 0
+export BytecodeLogic (recovered)
 
 /-- Whether a member signed `hash` with `signature`, given what each verifier answers
 (`answers verifier data`, `data` being the call data of the call to `verifier`). A 20-byte member

@@ -1,6 +1,8 @@
+import BytecodeLogic.ReturnWord
 import BytecodeLogic.Bytes
 import BytecodeLogic.Erc7913
 import BytecodeLogic.Messages
+import BytecodeLogic.Signatures
 import BytecodeLogic.Words
 import BytecodeLogic.Reads
 import BytecodeLogic.ByteStrings

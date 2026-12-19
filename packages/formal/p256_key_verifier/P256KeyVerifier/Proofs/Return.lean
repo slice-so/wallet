@@ -1,3 +1,4 @@
+import BytecodeLogic.ReturnWord
 import P256KeyVerifier.Proofs.Steps
 import P256KeyVerifier.Proofs.Shapes
 
@@ -22,12 +23,6 @@ open BytecodeLogic
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
   {substate : Substate} {rd : ByteArray}
-
-/-- The size that the code computes for the returned word. -/
-theorem sub_add_32 (p : Nat) : sub (add (32#256) (w p)) (w p) = w 32 := by
-  apply BitVec.eq_of_toNat_eq
-  simp only [sub, add, w, BitVec.toNat_sub, BitVec.toNat_add, BitVec.toNat_ofNat]
-  omega
 
 /-- The RETURN at `0x74` of the word that the code wrote at `p`. -/
 theorem return_word {p size g : Nat} {X : U256} (hp : p < 2 ^ 64) :

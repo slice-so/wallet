@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # `bytecode_logic` is the logic that the contracts' projects share; it proves nothing of a contract.
 shared=bytecode_logic
-contracts=(composite_key_verifier p256_key_verifier authorization_revocation_registry)
+contracts=(composite_key_verifier p256_key_verifier authorization_revocation_registry weighted_validator)
 for project in "$shared" "${contracts[@]}"; do
   (
     cd "$project"

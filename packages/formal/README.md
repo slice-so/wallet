@@ -8,9 +8,9 @@ interpreter runs it. What is not proved is in [`LIMITATIONS.md`](LIMITATIONS.md)
 The logic that the projects share and that speaks of no contract, library `BytecodeLogic` in
 `bytecode_logic/BytecodeLogic/`: byte strings and big-endian numbers (`Bytes.lean`), the call
 data and the result word of an ERC-7913 verifier (`Erc7913.lean`), the messages that a frame
-sends (`Messages.lean`) and the gas of a storage write (`StorageGas.lean`), these four definitions
-only; the arguments in the call data of `verify`
-(`Calldata.lean`, `CalldataWords.lean`), words and bytes read as numbers (`Words.lean`,
+sends (`Messages.lean`), the gas of a storage write (`StorageGas.lean`), ECDSA recovery and
+ERC-7913 answers (`Signatures.lean`), all definitions only; the arguments in the call data of `verify`
+(`Calldata.lean`, `CalldataWords.lean`), the size of a returned word (`ReturnWord.lean`), words and bytes read as numbers (`Words.lean`,
 `Reads.lean`, `ByteStrings.lean`), memory at offsets that are not numerals (`Memory.lean`,
 `Writes.lean`), runs at any gas over steps monotone in gas (`Low.lean`, `Frames.lean`), runs that
 end with no error (`Safe.lean`) up to `processMessage` (`Top.lean`), static messages, which write
@@ -325,3 +325,25 @@ composite_key_verifier/check-contract.sh              # the contract alone, in s
 p256_key_verifier/check-contract.sh                   # the same for P256KeyVerifier
 authorization_revocation_registry/check-contract.sh   # and for AuthorizationRevocationRegistry
 ```
+
+## `weighted_validator`
+
+`WeightedValidator.sol`'s runtime bytecode has 15,703 bytes, Keccak-256
+`0xa2d19ec1acc0ad222cc321fc8eef4362a48a26387c08cc5218d4e51f6c9db48b`. The build uses solc
+0.8.36, one million optimizer runs, the legacy pipeline, Osaka and no metadata hash.
+
+The proofs cover separate parts of `isValidSignatureWithSender`:
+
+- `message_entry` runs the dispatcher and decoder at any gas. It reaches the function body
+  with the decoded arguments and unchanged state and substate, or stops with an error.
+  `message_entry_hypotheses` gives a call satisfying its hypotheses.
+- `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
+  word or an error at any gas.
+- `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
+  word or an error. On success it preserves the state and substate of that frame.
+  `result_hypotheses` constructs frames for both Boolean results and the zero threshold branch.
+- `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
+  signer and weight checks, it proves `accepts` for any number of approvals.
+
+There is no proof connecting these parts through the approval loop or proving the result of
+`processMessage`. The proof of the user-operation path is also outside this coverage.

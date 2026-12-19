@@ -29,26 +29,7 @@ open BytecodeLogic
 
 variable {fork : Fork}
 
-/-- The verifier at `verifier` accepts `data` for the call `top`, which starts from the state
-`start`: some message that the code's STATICCALL sends it with that call data, with some gas, from
-a state that reads as `start` (the accounts, storage, transient storage and the code at every code
-hash of `start`), and from some substate, ends with no error and returns 32 bytes that are the word
-of acceptance. The size of the output is counted as RETURNDATASIZE counts it, modulo `2 ^ 256`,
-which is 32 bytes for every output below `2 ^ 256` bytes. -/
-def Accepting (top : Message fork) (start : TransactionState) (verifier : Nat) (data : ByteArray) :
-    Prop :=
-  ∃ (msg : Message fork) (state : TransactionState) (substate : Substate) (child : Evm fork Nat),
-    VerifierMessage top state (toAddressMasked (BitVec.ofNat 256 verifier)) data msg ∧
-    ReadsAs state start ∧
-    (processMessage fork msg state substate).map Subtype.val = .ok child ∧
-    child.error = none ∧
-    child.output.size % 2 ^ 256 = 32 ∧ child.output.extract 0 32 = resultWord true
-
-open Classical in
-/-- What each verifier answers, for `accepts`: whether it is `Accepting`. -/
-noncomputable def verifierAnswers (top : Message fork) (start : TransactionState) :
-    Nat → ByteArray → Bool :=
-  fun verifier data => decide (Accepting top start verifier data)
+export BytecodeLogic (Accepting verifierAnswers)
 
 /-- The transaction runs ECRECOVER at address 1, and the account at address 1 holds no code. -/
 def RecoverReady (top : Message fork) (state : TransactionState) : Prop :=

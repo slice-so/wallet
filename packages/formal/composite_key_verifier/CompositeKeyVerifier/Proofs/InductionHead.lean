@@ -1,3 +1,4 @@
+import BytecodeLogic.ReturnWord
 import CompositeKeyVerifier.Proofs.Member
 import CompositeKeyVerifier.Proofs.AnyEntry
 import BytecodeLogic.Safe
@@ -22,10 +23,6 @@ open BytecodeLogic
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
   {substate : Substate} {rd : ByteArray}
 
-theorem sub_add_32 {p : Nat} (hp : p < 2 ^ 254) : sub (add (32#256) (w p)) (w p) = 32#256 := by
-  rw [show (32#256) = w 32 from rfl, add_w, sub_w (by omega) (by omega),
-    show 32 + p - p = 32 by omega]
-
 /-- The RETURN of the word of refusal that `verify` wrote at the free memory pointer `p`. -/
 theorem return_refusal_ptr {gas p size : Nat} (hp : p < 2 ^ 254) :
     HoareGA fork (Known CODE message 116 [w p, sub (add (32#256) (w p)) (w p), w 38458136] size
@@ -33,10 +30,10 @@ theorem return_refusal_ptr {gas p size : Nat} (hp : p < 2 ^ 254) :
           115792089210356248756420345214020892766250353992003419616917011526809519390720#256),
           (64, wordBytes (w p))] gas state substate rd)
       (Returned state substate false) := by
-  rw [sub_add_32 hp]
+  rw [sub_add_32 p]
   refine Triple.consequence (return_knownGA (start := w p) (out := wordBytes _)
     (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by rw [w_toNat (by omega)]; exact List.mem_cons_self) (by evm_size)) (fun _ h => h) ?_
+    (by rw [w_toNat (by omega)]; exact List.mem_cons_self) (by rw [size_wordBytes, w_toNat (by decide)])) (fun _ h => h) ?_
   rintro evm ⟨h1, -, h2, h3, -, h5, h6⟩
   refine ⟨h1, h2, ?_, h5, h6⟩
   rw [h3, wordBytes_w (by decide)]
@@ -49,10 +46,10 @@ theorem return_acceptance_ptr {gas p size : Nat} (hp : p < 2 ^ 254) :
           1036829295478026037710316140930652791116508914853706801996140073055342821376#256),
           (64, wordBytes (w p))] gas state substate rd)
       (Returned state substate true) := by
-  rw [sub_add_32 hp]
+  rw [sub_add_32 p]
   refine Triple.consequence (return_knownGA (start := w p) (out := wordBytes _)
     (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by rw [w_toNat (by omega)]; exact List.mem_cons_self) (by evm_size)) (fun _ h => h) ?_
+    (by rw [w_toNat (by omega)]; exact List.mem_cons_self) (by rw [size_wordBytes, w_toNat (by decide)])) (fun _ h => h) ?_
   rintro evm ⟨h1, -, h2, h3, -, h5, h6⟩
   refine ⟨h1, h2, ?_, h5, h6⟩
   rw [h3, wordBytes_w (by decide)]

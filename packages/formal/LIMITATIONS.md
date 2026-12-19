@@ -2,7 +2,7 @@
 
 What the end theorems do not prove, and each hypothesis that restricts them: those of
 `composite_key_verifier`, those of `p256_key_verifier`, those of
-`authorization_revocation_registry`, then the model and the trusted base that they share.
+`authorization_revocation_registry` and `weighted_validator`, then the model and the trusted base that they share.
 
 ## `composite_key_verifier`
 
@@ -369,6 +369,35 @@ Lean's interpreter: a test, not a theorem. The state of the `_hypotheses` theore
 registry's account with the hash of the empty code, and no code at any address: the message
 carries the code that it runs.
 
+## `weighted_validator`
+
+The bytecode theorems concern segments of one frame. They do not establish that an error-free
+message returns either word, that a successful message preserves the starting state, or that
+the code accepts only signatures satisfying `accepts`. The connection through the storage
+reads, digest, parsing, signer checks and accumulation is open. In particular there is no
+proof that a verifier call occurs only for a signer with positive weight. No user operation,
+installation or owner mutation is covered.
+
+- `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
+  `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
+  and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).
+  It starts at `startFrame`, after any precompile routing. It assumes no gas bound.
+  `message_entry_hypotheses` exhibits these conditions on Shapella.
+- `zero_threshold_return` starts at `_verifySorted` with threshold zero, its message return address
+  and arguments on the stack. It takes `hfork` as above and the free pointer bounds below.
+  The intermediate `zeroThreshold` takes `hg` (at least 100 gas) and `hroom` (at most 1,000
+  words below the arguments and return address).
+- `message_return` assumes the Boolean result, seven local words, return address and selector
+  on the stack at the return from `_verifySorted`. Memory holds its free pointer at byte 64,
+  with `hp` and `hp'` bounding it from 128 inclusive to `2 ^ 64` exclusive. Gas is arbitrary.
+  `selectWord` alone uses `hg` (100 gas or more) to reach the ABI encoder.
+  `result_hypotheses` constructs such frames with pointer 128 and 10,000 gas. It does
+  not establish reachability from the dispatcher.
+- `accepts_of_checked` assumes `hp` (the signature parses completely) and `hc` (each approval
+  passes the local checks in `Checked`, starting from signer and weight zero). It is a logical
+  implication for arbitrary verifier answers. It establishes no bytecode step or existence
+  of a valid signature.
+
 ## The model and the trusted base
 
 - Gas is counted as a natural number, as EthLib counts it before Glamsterdam. From Glamsterdam
@@ -404,6 +433,10 @@ carries the code that it runs.
   `BytecodeLogic/Messages.lean` for `VerifierMessage`, `PrecompileReady` and `HasCode`; and
   `Gas.lean`, as the statement of the gas that the `_runs` theorems ask, with
   `BytecodeLogic/StorageGas.lean`.
+- `weighted_validator` uses `Spec.lean` for the ABI, the caller's storage layout, the
+  chain-independent digest, the packed approvals and acceptance. It shares `Bytes.lean`,
+  `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`. The latter's
+  `recovered`, `Accepting` and `verifierAnswers` are defined in `Signatures.lean`.
 - Each `Code.lean`'s bytes are tied to the source by `check-contract.sh`, which needs Foundry, and
   to `CODE_HASH` by a build-time `#guard`, run by Lean's interpreter: a test, not a theorem.
   `composite_key_verifier`'s four constants of the digest are checked the same way, and so are
