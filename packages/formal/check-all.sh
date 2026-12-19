@@ -5,8 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # `bytecode_logic` is the logic that the contracts' projects share; it proves nothing of a contract.
 shared=bytecode_logic
+joined=weighted_signatures
 contracts=(composite_key_verifier p256_key_verifier authorization_revocation_registry weighted_validator)
-for project in "$shared" "${contracts[@]}"; do
+for project in "$shared" "${contracts[@]}" "$joined"; do
   (
     cd "$project"
     # `Wip/` holds unfinished proofs that no built module imports.
@@ -30,3 +31,5 @@ for project in "${contracts[@]}"; do
     lake build
   )
 done
+# The joined proofs use the three checked runtimes and introduce no further bytecode.
+(cd "$joined" && lake build)

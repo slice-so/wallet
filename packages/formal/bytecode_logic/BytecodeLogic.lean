@@ -1,5 +1,6 @@
 import BytecodeLogic.Boundaries
 import BytecodeLogic.VerifierCall
+import BytecodeLogic.VerifierRoute
 import BytecodeLogic.RecoverBytes
 import BytecodeLogic.RecoverCall
 import BytecodeLogic.ReturnWord
@@ -52,7 +53,8 @@ and the result of an ERC-7913 verifier (`Erc7913`), the messages that a frame se
 the gas of a storage write (`StorageGas`), the only definitions that a specification or a hypothesis
 uses; words read as numbers, the arguments in the call data of `verify` (`Calldata`,
 `CalldataWords`), memory at offsets that are not numerals, runs at any gas over steps monotone in
-gas, runs that end with no error (`Safe`) up to `processMessage`, static messages, calls, and calls
+gas, runs that end with no error (`Safe`) up to `processMessage`, static messages, calls, verifier
+runtimes along direct and delegated routes (`VerifierRoute`), and calls
 to precompiles (`Precompile`, `PrecompileCall`, with SHA-256 in `Sha256Precompile` and `Sha256Call`
 and P256VERIFY in `P256Verify`); the size of an account's code (`CodeSize`), a copy of no return
 data (`EmptyCopy`), modular arithmetic on words (`Modular`), copies of code and of memory

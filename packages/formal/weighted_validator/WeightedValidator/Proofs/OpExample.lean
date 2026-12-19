@@ -13,7 +13,9 @@ open EthLib.Execution.State (TransactionState)
 open EthLib.Execution.State.TransactionState (ReadsAs)
 open BytecodeLogic
 
-variable {imm : Immutables} {message : Message .dencun}
+section
+
+variable {imm : Immutables} {fork : Fork} {message : Message fork}
   {state : TransactionState} {substate : Substate} {gas : Nat}
 
 def exampleOp : PackedUserOperation :=
@@ -25,14 +27,13 @@ private theorem exampleSize : (opCalldata exampleOp 0).size = 484 := by
 
 -- The replayable mode allocates two strings and computes the domain and typed hash.
 set_option maxHeartbeats 1500000 in
-private theorem exampleFinal {x config : U256} (hg : 8000 ≤ gas) :
-    HoareGA .dencun (Known (codeWith imm) message 0x245b
+private theorem exampleFinal (hf : .shapella ≤ fork) {x config : U256} (hg : 8000 ≤ gas) :
+    HoareGA fork (Known (codeWith imm) message 0x245b
       [1, x, w 0x1a8c, 0, 1, config, 0, 0, w 0, w 68, w 0x108, w 0x97003203]
       256 [(64, wordBytes 256#256)] gas state substate .empty)
       (fun e => ∃ g final, 7000 ≤ g ∧ Known (codeWith imm) message 0x1a8c
         [final, 0, 1, config, 0, 0, w 0, w 68, w 0x108, w 0x97003203]
         384 [(64, wordBytes 384#256)] g state substate .empty e) := by
-  have hf : Fork.shapella ≤ .dencun := by decide
   validator_until 6796
   refine Triple.of_imp fun _ h => ⟨_, _, by omega, h.mono ?_⟩
   intro fact hf
@@ -41,16 +42,15 @@ private theorem exampleFinal {x config : U256} (hg : 8000 ≤ gas) :
 
 -- The sender and the empty callData slice pass through both ABI helpers.
 set_option maxHeartbeats 1600000 in
-private theorem exampleCalls {final config : U256} (hg : 7000 ≤ gas)
+private theorem exampleCalls (hf : .shapella ≤ fork) {final config : U256} (hg : 7000 ≤ gas)
     (hd : message.data = opCalldata exampleOp 0) :
-    HoareGA .dencun (Known (codeWith imm) message 0x1a8c
+    HoareGA fork (Known (codeWith imm) message 0x1a8c
       [final, 0, 1, config, 0, 0, w 0, w 68, w 0x108, w 0x97003203]
       384 [(64, wordBytes 384#256)] gas state substate .empty)
       (fun e => ∃ g callHash, 5000 ≤ g ∧ Known (codeWith imm) message 0x1ae3
         [callHash, w 384, 0, 0, w PROPOSAL_TYPEHASH, 0, final, 1, config, 0, 0,
           w 0, w 68, w 0x108, w 0x97003203]
         416 [(64, wordBytes 384#256)] g state substate .empty e) := by
-  have hf : Fork.shapella ≤ .dencun := by decide
   have hs : message.data.size = 484 := by rw [hd, exampleSize]
   have sender : loadWord message.data 68 32 = 0 := by rw [hd, opSender]; rfl
   have calls := opCalls exampleOp 0 (by rw [exampleSize]; decide)
@@ -81,15 +81,14 @@ private theorem exampleCalls {final config : U256} (hg : 7000 ≤ gas)
 
 -- Both proposal hashes have fixed memory locations for the empty callData example.
 set_option maxHeartbeats 2300000 in
-private theorem exampleProposal {final config callHash : U256} (hg : 5000 ≤ gas) :
-    HoareGA .dencun (Known (codeWith imm) message 0x1ae3
+private theorem exampleProposal (hf : .shapella ≤ fork) {final config callHash : U256} (hg : 5000 ≤ gas) :
+    HoareGA fork (Known (codeWith imm) message 0x1ae3
       [callHash, w 384, 0, 0, w PROPOSAL_TYPEHASH, 0, final, 1, config, 0, 0,
         w 0, w 68, w 0x108, w 0x97003203]
       416 [(64, wordBytes 384#256)] gas state substate .empty)
       (fun e => ∃ g a b, 3000 ≤ g ∧ Known (codeWith imm) message 0x1b54
         [a, 0, b, final, 1, config, 0, 0, w 0, w 68, w 0x108, w 0x97003203]
         736 [(64, wordBytes 736#256)] g state substate .empty e) := by
-  have hf : Fork.shapella ≤ .dencun := by decide
   simp only [show w 384 = 384#256 by rfl]
   validator_until 6996
   refine Triple.of_imp fun _ h => ⟨_, _, _, by omega, h.mono ?_⟩
@@ -99,14 +98,13 @@ private theorem exampleProposal {final config callHash : U256} (hg : 5000 ≤ ga
 
 -- The empty signature takes the direct call twice through the tuple signature decoder.
 set_option maxHeartbeats 1800000 in
-private theorem exampleExit {a b final config : U256} (hg : 3000 ≤ gas)
+private theorem exampleExit (hf : .shapella ≤ fork) {a b final config : U256} (hg : 3000 ≤ gas)
     (hd : message.data = opCalldata exampleOp 0) :
-    HoareGA .dencun (Known (codeWith imm) message 0x1b54
+    HoareGA fork (Known (codeWith imm) message 0x1b54
       [a, 0, b, final, 1, config, 0, 0, w 0, w 68, w 0x108, w 0x97003203]
       736 [(64, wordBytes 736#256)] gas state substate .empty)
       (fun e => e.running = false ∧ e.error = none ∧ e.output = opWord false ∧
         e.state = state ∧ e.substate = substate) := by
-  have hf : Fork.shapella ≤ .dencun := by decide
   have hs : message.data.size = 484 := by rw [hd, exampleSize]
   have sig := opSignature exampleOp 0 (by rw [exampleSize]; decide)
   rw [← hd] at sig
@@ -124,30 +122,29 @@ private theorem exampleExit {a b final config : U256} (hg : 3000 ≤ gas)
     (fun _ h => h) fun _ h => ⟨h.1, h.2.1, h.2.2.1.trans (wordBytes_w (by decide)), h.2.2.2⟩
 
 /-- A replayable operation with empty byte fields reaches the zero-threshold refusal. -/
-theorem exampleOpRun (hc : message.code = codeWith imm)
+theorem exampleOpRunAt (hf : .shapella ≤ fork) (hc : message.code = codeWith imm)
     (hd : message.data = opCalldata exampleOp 0) (hv : message.value = 0)
-    (hp : precompileAddress .dencun message = none)
+    (hp : precompileAddress fork message = none)
     (hz : (installed state message.currentTarget message.caller).threshold = 0)
     (hg : 15000 ≤ message.gas) :
-    ∃ stopped : Evm .dencun Nat,
-      (processMessage .dencun message state substate).map Subtype.val = .ok stopped ∧
+    ∃ stopped : Evm fork Nat,
+      (processMessage fork message state substate).map Subtype.val = .ok stopped ∧
       stopped.error = none ∧ stopped.output = opWord false ∧ ReadsAs stopped.state state := by
-  have hf : Fork.shapella ≤ .dencun := by decide
   have words := opWords exampleOp 0 (Nat.two_pow_pos _)
   rw [← hd] at words
   obtain ⟨sel, offset, arg, -⟩ := words
   have hs : message.data.size = 484 := by rw [hd, exampleSize]
-  have run : HoareGA .dencun (Known (codeWith imm) message 0 [] 0 [] message.gas state substate .empty)
+  have run : HoareGA fork (Known (codeWith imm) message 0 [] 0 [] message.gas state substate .empty)
       (fun e => e.running = false ∧ e.error = none ∧ e.output = opWord false ∧
         ReadsAs e.state state) := by
     refine Triple.seq (decodeOp (tail := 128) hf sel offset arg hs (by decide) (by omega)) ?_
     refine Triple.seq (operationStorage (extra := 6200) hf (by omega)) ?_
     rintro e ⟨s, t, g, reads, enough, body⟩
     rw [hd, opMode, hz, show w (replayableMode exampleOp).toNat = 1 by decide] at body
-    obtain ⟨a, sa, ga, final, ha, ka⟩ := exampleFinal (by omega) e body
-    obtain ⟨b, sb, gb, calls, hb, kb⟩ := exampleCalls ha hd a ka
-    obtain ⟨c, sc, gc, proposal, x, hc', kc⟩ := exampleProposal hb b kb
-    obtain ⟨d, sd, stop, err, out, eq, -⟩ := exampleExit hc' hd c kc
+    obtain ⟨a, sa, ga, final, ha, ka⟩ := exampleFinal hf (by omega) e body
+    obtain ⟨b, sb, gb, calls, hb, kb⟩ := exampleCalls hf ha hd a ka
+    obtain ⟨c, sc, gc, proposal, x, hc', kc⟩ := exampleProposal hf hb b kb
+    obtain ⟨d, sd, stop, err, out, eq, -⟩ := exampleExit hf hc' hd c kc
     exact ⟨d, sa.trans (sb.trans (sc.trans sd)), stop, err, out, eq.symm ▸ reads⟩
   obtain ⟨e, hq, hr⟩ := processMessage_of_spec (state := state) (substate := substate)
     (Q := fun e => e.error = none ∧ e.output = opWord false ∧ ReadsAs e.state state)
@@ -155,6 +152,22 @@ theorem exampleOpRun (hc : message.code = codeWith imm)
     (by rw [startState_of_shapella hf]; exact known_of_at_empty (at_startFrame hc _ _))
   rw [rollbackOnError_of_error_eq_none hq.1] at hr
   exact ⟨e, hr, hq⟩
+
+end
+
+variable {imm : Immutables} {message : Message .dencun}
+  {state : TransactionState} {substate : Substate}
+
+/-- The zero-threshold example on Dencun. -/
+theorem exampleOpRun (hc : message.code = codeWith imm)
+    (hd : message.data = opCalldata exampleOp 0) (hv : message.value = 0)
+    (hp : precompileAddress .dencun message = none)
+    (hz : (installed state message.currentTarget message.caller).threshold = 0)
+    (hg : 15000 ≤ message.gas) :
+    ∃ stopped : Evm .dencun Nat,
+      (processMessage .dencun message state substate).map Subtype.val = .ok stopped ∧
+      stopped.error = none ∧ stopped.output = opWord false ∧ ReadsAs stopped.state state :=
+  exampleOpRunAt (by decide) hc hd hv hp hz hg
 
 def exampleMessage (imm : Immutables) (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork where
   blockEnv :=

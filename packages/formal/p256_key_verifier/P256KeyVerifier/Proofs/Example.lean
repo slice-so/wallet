@@ -89,6 +89,17 @@ private theorem example_empty {a : Address} (hc : canaryAddr ≠ a) (hf : fallba
     TransactionState.getAccountOptional, State.State.getAccountOptional, hc, hf,
     State.EMPTY_ACCOUNT]
 
+/-- Account facts of the example state used also by the validator's calls. -/
+theorem exampleAccounts :
+    (exampleState.getAccount (toAddressMasked 0)).codeHash = EMPTY_CODE_HASH ∧
+    (exampleState.getAccount (toAddressMasked 1)).codeHash = EMPTY_CODE_HASH ∧
+    (exampleState.getAccount (toAddressMasked 2)).codeHash = EMPTY_CODE_HASH ∧
+    (exampleState.getAccount (toAddressMasked 0x100)).codeHash = EMPTY_CODE_HASH ∧
+    HasCode exampleState FALLBACK_VERIFIER ∧ HasCode exampleState CANARY :=
+  ⟨example_empty (by decide) (by decide), example_empty (by decide) (by decide),
+    example_empty (by decide) (by decide), example_empty (by decide) (by decide),
+    example_code (.inr rfl), example_code (.inl rfl)⟩
+
 /-- Every input within the stated bounds admits a message with the requested word of gas. -/
 theorem example_hypotheses {fork : Fork} {key signature : ByteArray} {hash G : Nat}
     (hh : hash < 2 ^ 256) (hk : key.size < 2 ^ 61) (hs : signature.size < 2 ^ 61)

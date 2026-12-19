@@ -12,11 +12,12 @@ These checks use the manifest and make no RPC calls.
 
 ## `bytecode_logic`
 
-The logic that the projects share and that speaks of no contract, library `BytecodeLogic` in
-`bytecode_logic/BytecodeLogic/`: byte strings and big-endian numbers (`Bytes.lean`), the call
+The projects share the contract-independent library `BytecodeLogic` in
+`bytecode_logic/BytecodeLogic/`. Byte strings and big-endian numbers (`Bytes.lean`), the call
 data and the result word of an ERC-7913 verifier (`Erc7913.lean`), the messages that a frame
 sends (`Messages.lean`), the gas of a storage write (`StorageGas.lean`), ECDSA recovery and
-ERC-7913 answers (`Signatures.lean`), all definitions only; the arguments in the call data of `verify`
+ERC-7913 answers (`Signatures.lean`) are definitions only. The proofs cover the runtime a
+verifier call reaches (`VerifierRoute.lean`), the arguments in the call data of `verify`
 (`Calldata.lean`, `CalldataWords.lean`), the size of a returned word (`ReturnWord.lean`), words and bytes read as numbers (`Words.lean`,
 `Reads.lean`, `ByteStrings.lean`), memory at offsets that are not numerals (`Memory.lean`,
 `Writes.lean`), runs at any gas over steps monotone in gas (`Low.lean`, `Frames.lean`), runs that
@@ -509,3 +510,42 @@ The bytecode proofs also cover these segments:
 Keccak-256 of the UTF-8 bytes of the name and version. `CodeHash.lean` checks the two
 hashes against their documented values at build time. `message_sound_hypotheses` uses
 the error-free Dencun refusal run.
+
+## `weighted_signatures`
+
+`WeightedSignatures.lean` joins three runtime proofs. At any gas from Fusaka, with the
+accounts and precompiles of `Ready`, an error-free validator call preserves state reads
+and returns refusal or success. Success gives both the validator's decision and the
+signatures behind it.
+
+- `message_signed` gives `WeightedValidator.accepts` and `SignedMessage`. Every approval
+  signs the same message digest, which includes the caller's installed hash.
+- `op_signed` gives `WeightedValidator.acceptsOp` and `SignedOp`. Prior approvals sign the
+  proposal and the last approval signs the final digest. In a batch the two Merkle proofs
+  tie these digests to the signed roots, with the approvals in the remaining bytes.
+  The final signature is checked even when its signer has already contributed weight.
+- `message_signed_hypotheses` and `op_signed_hypotheses` exhibit error-free refusals
+  on Fusaka with a zero threshold. All four declarations pin `propext`, `Classical.choice`
+  and `Quot.sound`.
+
+`WeightedSignatures/Spec.lean` defines `Signed` for the nonzero, positive-weight owner ID
+of each parsed approval. A wallet signature recovers that address through ECRECOVER.
+For a key the ID is the low 160 bits of the Keccak-256 of the signer bytes. The first
+20 bytes name the verifier and the rest are the key.
+
+`BytecodeLogic.VerifierCode` identifies the runtime in the validator's starting state,
+including a possible EIP-7702 delegate. `WeightedSignatures/Verifiers.lean` applies
+each verifier's `verify_sound` to the error-free child run behind `Accepting`.
+For `P256KeyVerifier`, `accepts_canary` gives `accepts precompileValid` for the key,
+digest and signature. For `CompositeKeyVerifier`, `CompositeSigned` gives its `accepts`
+and a `MemberSigned` proof for every selected entry. There are exactly as many entries
+as the threshold, with strictly increasing indices. On the composite digest, each
+address signature recovers the member's nonzero address and each P-256 signature
+satisfies the same P-256 relation. Other verifiers retain `Accepting` for the precise
+call from the validator or composite.
+
+The validator's decision supplies the complete parse and, for batches, both Merkle
+proofs. `WeightedSignatures/Approvals.lean` proves that these fix the approvals, roots
+and offsets uniquely. The signatures hold for every such parse. The two-byte length
+fields bound each key, member and signature sent to a verifier. The project uses the
+three checked runtimes by path and adds no bytecode.

@@ -2,7 +2,8 @@
 
 What the end theorems do not prove, and each hypothesis that restricts them: those of
 `composite_key_verifier`, those of `p256_key_verifier`, those of
-`authorization_revocation_registry` and `weighted_validator`, then the model and the trusted base that they share.
+`authorization_revocation_registry`, `weighted_validator` and `weighted_signatures`, then the
+model and the trusted base that they share.
 
 ## `composite_key_verifier`
 
@@ -521,9 +522,10 @@ typed-data encoding.
   at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error).
   It takes userOpHash as given. Validation reverts,
   including for invalid non-final approvals, are EntryPoint refusals outside `herr`.
-- `exampleOpRun` takes the Dencun runtime, canonical `exampleOp` calldata with hash zero,
-  zero value, no precompile dispatch, a zero installed threshold and at least 15000 gas.
-  `op_sound_hypotheses` supplies these and the remaining conditions on an empty state.
+- `exampleOpRunAt` takes Shapella or later, the runtime, canonical `exampleOp` calldata
+  with hash zero, zero value, no precompile dispatch, a zero installed threshold and
+  at least 15000 gas. `exampleOpRun` specializes it to Dencun. `op_sound_hypotheses`
+  supplies these and the remaining conditions on an empty state.
 - `message_sound` assumes `hfork` (Dencun or later), the code, data, value and bounds of
   `message_entry` below, `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
   at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error). It uses
@@ -605,6 +607,40 @@ typed-data encoding.
 - `accepts_of_checked` assumes a complete parse and `Checked` from zero signer and weight
   for arbitrary verifier answers.
 
+## `weighted_signatures`
+
+`message_signed` and `op_signed` strengthen the success cases of `message_sound` and
+`op_sound`. The same limits on state reads, gas, supplied hashes, installation and
+account binding apply. A failed child call can still lead to refusal. The theorems
+give no guarantee of acceptance or of the gas a call needs.
+
+- `hfork` requires Fusaka or later, for P256VERIFY. `hcode`, `hdata`, `hvalue`,
+  `hprecompile`, `hhash`, `hrun` and `herr` require the validator runtime, canonical
+  calldata, zero value, no precompile dispatch, a word-sized hash and an error-free
+  `processMessage` result. `message_signed` takes `hsender` and `hsig` (an address and
+  fewer than `2 ^ 61` signature bytes). `op_signed` takes `hconstructor` and `hsize`
+  (constructor values at the current target and fewer than `2 ^ 61` calldata bytes).
+- `hready` (`Ready`) takes ECRECOVER, SHA-256 and P256VERIFY at their own addresses
+  with no code there, `ZeroReady` at address zero, and code at both `FALLBACK_VERIFIER`
+  and `CANARY`. These conditions apply to the whole call. The fallback account covers
+  the probe after a passkey refusal. Code at the canary makes P256VERIFY decisive.
+  The P-256 and WebAuthn limits of `P256KeyVerifier.accepts` apply unchanged.
+- `VerifierCode` requires that the initial state supplies the exact runtime along
+  EthLib's `Routes` and that the transaction maps the resulting code address to no
+  active precompile. A delegation changes the code address but keeps the called
+  account in the composite digest. The theorems identify no live deployment.
+- `KeySigned` resolves the P-256 and composite runtimes. `MemberSigned` resolves
+  address and P-256 members. For every other route, including another composite
+  inside a composite, the only evidence is `Accepting` for that caller and payload,
+  existential over gas, substate and a state with the same reads. Such a verifier
+  may accept without checking a signature. Only members selected by the parsed
+  entries must sign.
+- The owner is identified by the installed weight at `signerId`. No theorem rules
+  out collisions of the 160-bit identifier or proves who controlled a private key.
+  The two `_hypotheses` witnesses run refusals in `P256KeyVerifier.exampleState`,
+  with empty storage and code at the canary and fallback accounts. They exhibit
+  compatible hypotheses, without exhibiting an accepted signature.
+
 ## The model and the trusted base
 
 - Gas is counted as a natural number, as EthLib counts it before Glamsterdam. From Glamsterdam
@@ -643,6 +679,9 @@ typed-data encoding.
 - `weighted_validator` trusts `Code.lean` for `codeWith` and `Spec.lean` for `constructorValues`,
   ABI, storage, hashes, Merkle proofs, approvals and acceptance. It shares `Bytes.lean`,
   `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`.
+- `weighted_signatures` uses the three contracts' definitions, `WeightedSignatures/Spec.lean`
+  for the joint signature conditions, and `BytecodeLogic/VerifierRoute.lean` for
+  `VerifierCode`.
 - Each `Code.lean`'s bytes are tied to the source by `check-contract.sh`, which needs Foundry, and
   to `CODE_HASH` by a build-time `#guard`, run by Lean's interpreter: a test, not a theorem.
   `composite_key_verifier`'s four constants of the digest are checked the same way, and so are
