@@ -33,6 +33,14 @@ verbosity = 4
 [profile.ci.fuzz]
 runs = 10000
 
+# Halmos's symbolic tests (`check_` functions in test/symbolic), run by ../scripts/halmos.sh. Halmos
+# runs no `deployCode`, which dynamic test linking puts in place of `new`.
+[profile.halmos]
+test = "test/symbolic"
+dynamic_test_linking = false
+out = "cache/halmos/out"
+cache_path = "cache/halmos/cache"
+
 [invariant]
 fail_on_revert = true
 runs = 64
