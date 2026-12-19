@@ -371,10 +371,8 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For a nonempty signature and positive threshold, the verifier ABI encoding from `0x32d5`
-to `0x33f8` and the accumulation loop remain open. The key weight guard is proved.
-There is no proof yet that message acceptance implies `accepts`. No user operation, installation or owner
-mutation is covered.
+The accumulation loop and message soundness remain open. User operations, installation
+and owner mutation are outside the proof.
 
 - `message_refusal` takes the entry hypotheses below, `hprecompile` (the call runs the code),
   `hzero` (the caller's threshold is zero or the signature is empty), `hrun` (an actual
@@ -419,6 +417,15 @@ mutation is covered.
   `keyExit` assumes that destination, stack bound and fork, and the Boolean verifier result.
 - `verifierSlice` takes the same bounds as `keySignerSlice`. `verifierArguments` also
   needs more than 20 signer bytes and room for the signature length after the signer.
+- `verifierEncode` takes Shapella or later, the pointer and retained ranges of `keyGuard`,
+  at most 65 words below the arguments and two in-bounds slices with offsets below `2 ^ 64`
+  and lengths below 65536. `keyPayload` takes the parsed key and at most 50 words below
+  the return address. It derives both slices.
+- `keySigner` combines `keyGuard` with the runner, reads and memory limit of `keyVerifier`,
+  requiring `p + 2 ^ 18 < 2 ^ 64`. `approvalRecovered` uses the interpreter runner and
+  requires ECRECOVER ready at address 1 and an indexed approval as in `approvalSignerEntry`.
+- `approvalOrder` takes Shapella or later, either signer return stack and at most 30 words
+  below the return address of `_verifySorted`.
 - `keyVerifier` assumes Shapella or later, a runner meeting `Runs`, a state reading as
   the starting state, memory below `2 ^ 64` bytes, retained facts from byte 32 on and at
   most 50 words below the return to `_recoverSigner`. It assumes the verifier address,

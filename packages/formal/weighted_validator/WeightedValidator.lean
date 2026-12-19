@@ -1,3 +1,4 @@
+import WeightedValidator.Proofs.ApprovalOrder
 import WeightedValidator.Proofs.KeyArguments
 import WeightedValidator.Proofs.KeyReturn
 import WeightedValidator.Proofs.ApprovalEnds
@@ -288,5 +289,23 @@ info: 'WeightedValidator.signerEntry' depends on axioms: [propext, Classical.cho
 -/
 #guard_msgs in
 #print axioms signerEntry
+
+/--
+info: 'WeightedValidator.keySigner' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms keySigner
+
+/--
+info: 'WeightedValidator.approvalRecovered' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms approvalRecovered
+
+/--
+info: 'WeightedValidator.approvalOrder' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms approvalOrder
 
 end WeightedValidator

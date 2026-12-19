@@ -374,10 +374,22 @@ The bytecode proofs also cover these segments:
   positive weight reaches `_verifiesKey` at `0x3256`.
 - `verifierSlice` and `verifierArguments` read the signer again, take its first 20 bytes
   as the verifier and pass the rest, the digest and the signature to the encoder at `0x32d5`.
+- `verifierEncode` runs the encoder from `0x32d5` to `0x33f8`. `verifierHead`, `verifierBytes`
+  and `verifierOffsets` write the arguments, including the padding of both dynamic values.
+  `verifierPayload` joins those runs. `verifierFinish` writes the length, free pointer and
+  selector. `verifierLayout` identifies the bytes as `verifyCalldata`. `keyPayload` supplies
+  both slices from the parsed approval.
 - Given the encoded call in memory at `0x33f8`, `keyReturnFromVerifier` covers the return
   to `_verifySorted`. `verifierOperands` reads the length, then `keyVerifier` runs GAS and STATICCALL at `0x3428`
   and `0x3429`. `verifierResult` checks the flag, size and selector. A true result at
   `0x2ff3` implies `confirmed`. `keyExit` returns the signer hash or zero to the caller.
+- `keySigner` joins the guard, encoding, verifier call and return. A nonzero result is the
+  signer hash of a positive-weight key with a confirmed signature. `keyLengths` and
+  `keyMemory` bound the allocation. `approvalRecovered` covers both kinds of approval
+  from `_approval` at `0x2f25` through the return to `_verifySorted`.
+- `approvalOrder` checks the low 160 bits at both signer returns. A non-increasing
+  address reaches refusal at `0x223b`. A larger address reaches the weight lookup
+  at `0x2a4b` or, for the final approval, `0x2b30`.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
@@ -386,8 +398,8 @@ The bytecode proofs also cover these segments:
 - `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
   signer and weight checks, it proves `accepts` for any number of approvals.
 
-For a positive threshold and a complete nonempty parse, the encoding from `0x32d5` to `0x33f8`
-and the ordering and accumulation checks in `_verifySorted` remain open.
+For a positive threshold and a complete nonempty parse, the weight lookups and accumulation
+in `_verifySorted` and the induction over the loop remain open.
 The runtime hashes the name and version strings. `CodeHash.lean`
 tests their hashes against the constants in `digest` at build time. Equality of the digests
 is unproved. The user-operation path is outside this coverage.
