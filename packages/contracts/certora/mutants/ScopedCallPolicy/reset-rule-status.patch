@@ -1,0 +1,11 @@
+--- a/src/policies/ScopedCallPolicy.sol
++++ b/src/policies/ScopedCallPolicy.sol
+@@ -313,7 +313,7 @@
+ 
+     function _policyOnUninstall(bytes32 id, bytes calldata _data) internal override {
+         require(_installed[id][msg.sender].status == Status.Live);
+-        _installed[id][msg.sender].status = Status.Deprecated;
++        _installed[id][msg.sender].status = Status.NA;
+         if (SliceAccount.isProxy(msg.sender)) emit ConfigurationRemoved(id, msg.sender);
+     }
+ }

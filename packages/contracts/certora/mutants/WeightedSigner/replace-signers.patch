@@ -1,0 +1,10 @@
+--- a/src/signers/WeightedSigner.sol
++++ b/src/signers/WeightedSigner.sol
+@@ -117,7 +117,6 @@
+     function _signerOninstall(bytes32 id, bytes calldata _data) internal override {
+         if (uint256(id) << 32 != 0) revert InvalidPermissionId(id);
+         // Prevent reinstall without uninstall (would orphan old signers and corrupt totalWeight)
+-        if (_isInitialized(id, msg.sender)) revert AlreadyInitialized(msg.sender);
+ 
+         (address[] memory _signers, uint24[] memory _weights, uint24 _threshold, bytes32 _salt) =
+             abi.decode(_data, (address[], uint24[], uint24, bytes32));

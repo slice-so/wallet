@@ -1,0 +1,10 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -247,7 +247,6 @@
+         if (config.delay == 0) revert IModule.NotInitialized(msg.sender);
+ 
+         _configs[id][msg.sender] = TimelockConfig({delay: 0, expirationPeriod: 0, epoch: config.epoch});
+-        delete _guardians[id][msg.sender];
+         delete _otherEntryPoints[id][msg.sender];
+         if (SliceAccount.isProxy(msg.sender)) emit TimelockConfigRemoved(msg.sender, id, config.epoch);
+     }

@@ -1,0 +1,10 @@
+--- a/src/hooks/SpendingLimitHook.sol
++++ b/src/hooks/SpendingLimitHook.sol
+@@ -83,7 +83,6 @@
+     function onInstall(bytes calldata data) external payable override {
+         if (_activeContext(msg.sender) != 0) revert ActiveExecution();
+         bytes32 id = bytes32(data[:32]);
+-        if (listLength[id][msg.sender] != 0) revert AlreadyInitialized(msg.sender);
+         SpendingLimit[] memory limits = abi.decode(data[32:], (SpendingLimit[]));
+         if (limits.length == 0) revert InvalidConfiguration();
+         for (uint256 i; i < limits.length; i++) {

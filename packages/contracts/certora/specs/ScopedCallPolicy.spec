@@ -4,6 +4,8 @@
 // keys use one canonical plain entry. The status and forbidden slots are distinct.
 methods {
     function status(bytes32,address) external returns (ScopedCallPolicy.Status) envfree;
+    function installId(bytes) external returns (bytes32) envfree;
+    function ruleWords(bytes32,address,bytes32,uint8) external returns (bytes32,bytes32) envfree;
 }
 
 // A successful signature check requires a live grant, regardless of the signature.
@@ -60,4 +62,39 @@ rule forbiddenKeys(env e, bytes32 id, bytes1 kind, address target, bytes4 select
     onInstall(e, data);
     assert kind == to_bytes1(0) && target != e.msg.sender;
     assert !forbidden(reader, id, probe, other, delegate);
+}
+
+// Probe the packed selectors and any word from the length through the last
+// possible parameter. Even a key the next payload omits must be unused.
+function emptyRule(bytes32 id, address a, bytes32 key, uint8 word) returns bool {
+    bytes32 header; bytes32 stored;
+    header,stored = ruleWords(id,a,key,word);
+    return header == to_bytes32(0) && stored == to_bytes32(0);
+}
+
+invariant unusedHasNoRules(bytes32 id, address a, bytes32 key, uint8 word)
+    status(id,a) == ScopedCallPolicy.Status.NA => emptyRule(id,a,key,word);
+
+// A successful install is the first one. No packed or separate rule can
+// survive into it, and even an empty permission list consumes the ID.
+rule firstInstallationOnly(env e, bytes data, bytes32 key, uint8 word) {
+    address a = e.msg.sender;
+    bytes32 id = installId(data);
+    requireInvariant unusedHasNoRules(id,a,key,word);
+    bool unused = status(id,a) == ScopedCallPolicy.Status.NA && emptyRule(id,a,key,word);
+    onInstall(e,data);
+    assert unused && status(id,a) == ScopedCallPolicy.Status.Live;
+}
+
+// A failed callback leaves Live intact. A successful one retires the ID,
+// keeping the old rules inaccessible. Both states reject every payload.
+rule retainedConfigurationBlocksInstall(env e, bytes data, bool cleanup) {
+    bytes32 id = installId(data);
+    require status(id,e.msg.sender) != ScopedCallPolicy.Status.NA;
+    if (cleanup) {
+        onUninstall(e,data);
+        assert status(id,e.msg.sender) == ScopedCallPolicy.Status.Deprecated;
+    }
+    onInstall@withrevert(e,data);
+    assert lastReverted;
 }

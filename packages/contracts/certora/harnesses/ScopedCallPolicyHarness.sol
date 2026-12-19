@@ -3,8 +3,9 @@ pragma solidity ^0.8.30;
 
 import {ScopedCallPolicy, ParamRule, ParamCondition} from "../../src/policies/ScopedCallPolicy.sol";
 import {CALLTYPE_SINGLE} from "../../src/kernel-v3/src/types/Constants.sol";
+import {InstallData} from "./InstallData.sol";
 
-contract ScopedCallPolicyHarness is ScopedCallPolicy {
+contract ScopedCallPolicyHarness is ScopedCallPolicy, InstallData {
     function absent(bytes32 id, bytes32 key) external view returns (bool) {
         return encodedPermissions(id, key, msg.sender).length == 0;
     }
@@ -37,9 +38,16 @@ contract ScopedCallPolicyHarness is ScopedCallPolicy {
         view
         returns (bytes32, bytes32, bytes32)
     {
+        (bytes32 installed, bytes32 stored) = ruleWords(id, account, key, word);
+        return (bytes32(data[:32]), installed, stored);
+    }
+
+    function ruleWords(bytes32 id, address account, bytes32 key, uint8 word)
+        public
+        view
+        returns (bytes32 installed, bytes32 stored)
+    {
         bytes32 slot = ruleSlot(id, key, account);
-        bytes32 installed;
-        bytes32 stored;
         assembly ("memory-safe") {
             mstore(0, id)
             mstore(32, 0)
@@ -49,7 +57,6 @@ contract ScopedCallPolicyHarness is ScopedCallPolicy {
             installed := sload(keccak256(0, 64))
             stored := sload(add(slot, and(word, 127)))
         }
-        return (bytes32(data[:32]), installed, stored);
     }
 
     // The offsets point to the list, its sole permission and the empty parameter array.

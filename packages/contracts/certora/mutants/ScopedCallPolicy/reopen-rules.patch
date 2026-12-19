@@ -1,0 +1,11 @@
+--- a/src/policies/ScopedCallPolicy.sol
++++ b/src/policies/ScopedCallPolicy.sol
+@@ -262,7 +262,7 @@
+     }
+ 
+     function _policyOninstall(bytes32 id, bytes calldata _data) internal override {
+-        require(_installed[id][msg.sender].status == Status.NA);
++        require(_installed[id][msg.sender].status != Status.Live);
+         Installed memory installed;
+         installed.status = Status.Live;
+         Permission[] memory permissions = abi.decode(_data, (Permission[]));

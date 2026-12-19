@@ -1,6 +1,11 @@
 // Two iterations cover two limits, two calls and copies of up to two words.
 // Hash inputs fit in 512 bytes. Context binding uses one limit.
 // Unused slots start clear and removal clears them before an id can be reused.
+methods {
+    function installId(bytes) external returns (bytes32) envfree;
+    function requested(bytes,uint256) external returns (uint256,address,uint256,uint48) envfree;
+}
+
 invariant budget(bytes32 id, address account, uint256 i)
     (i < currentContract.listLength[id][account]
         ? currentContract.spendingLimit[i][id][account].limit.period > 0 &&
@@ -81,4 +86,35 @@ rule consumesContext(env e, bytes32 id, bytes context) {
     bool bound = matches(reader, e.msg.sender, id, context);
     postCheck(e, id, context);
     assert bound && active(reader, e.msg.sender) == to_bytes32(0);
+}
+
+// Kernel can drop the permission without completing cleanup. Even a replacement
+// with fewer entries must not hide a retained limit or reset an active budget.
+rule retainedConfigurationBlocksInstall(env e, bytes data) {
+    require currentContract.listLength[installId(data)][e.msg.sender] != 0;
+    onInstall@withrevert(e,data);
+    assert lastReverted;
+}
+
+// Check both an arbitrary starting state and the actual cleanup path. Removal
+// ignores the payload after the ID. The probe need not have been listed before.
+rule freshConfiguration(env e, bytes data, uint256 i, bool cleanup) {
+    env reader;
+    require reader.msg.value == 0;
+    address a = e.msg.sender;
+    bytes32 id = installId(data);
+    requireInvariant budget(id,a,i);
+    if (cleanup) {
+        onUninstall(e,data);
+        assert currentContract.listLength[id][a] == 0;
+    }
+    onInstall(e,data);
+    uint256 length; address token; uint256 allowance; uint48 period;
+    length,token,allowance,period = requested@withrevert(data,i);
+    assert !lastReverted && length > 0 && currentContract.listLength[id][a] == length;
+    assert i < length => currentContract.spendingLimit[i][id][a].limit.token == token &&
+        currentContract.spendingLimit[i][id][a].limit.allowance == allowance &&
+        currentContract.spendingLimit[i][id][a].limit.period == period && period > 0;
+    assert currentContract.spendingLimit[i][id][a].spent == 0 &&
+        currentContract.spendingLimit[i][id][a].window == 0 && active(reader,a) == to_bytes32(0);
 }

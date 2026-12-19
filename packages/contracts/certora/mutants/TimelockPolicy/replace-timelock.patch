@@ -1,0 +1,10 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -221,7 +221,6 @@
+         }
+ 
+         TimelockConfig storage config = _configs[id][msg.sender];
+-        if (config.delay != 0) revert IModule.AlreadyInitialized(msg.sender);
+ 
+         if (delay == 0) revert InvalidDelay();
+         if (expirationPeriod == 0) revert InvalidExpirationPeriod();

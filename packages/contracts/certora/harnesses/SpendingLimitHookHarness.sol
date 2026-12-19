@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-import {SpendingLimitHook} from "../../src/hooks/SpendingLimitHook.sol";
+import {SpendingLimitHook, SpendingLimit} from "../../src/hooks/SpendingLimitHook.sol";
+import {InstallData} from "./InstallData.sol";
 import {IERC7579Account} from "../../src/interfaces/IERC7579Account.sol";
 import {Execution} from "../../src/kernel-v3/src/types/Structs.sol";
 
-contract SpendingLimitHookHarness is SpendingLimitHook {
+contract SpendingLimitHookHarness is SpendingLimitHook, InstallData {
+    function requested(bytes calldata data, uint256 i) external pure returns (uint256, address, uint256, uint48) {
+        SpendingLimit[] memory limits = abi.decode(data[32:], (SpendingLimit[]));
+        if (i >= limits.length) return (limits.length, address(0), 0, 0);
+        return (limits.length, limits[i].token, limits[i].allowance, limits[i].period);
+    }
+
     // Read the account's transient slot without starting or finishing a check.
     function active(address account) public view returns (bytes32 result) {
         bytes32 slot = keccak256(abi.encode(account, keccak256("slice.kernel.spending-limit-hook.active-context")));

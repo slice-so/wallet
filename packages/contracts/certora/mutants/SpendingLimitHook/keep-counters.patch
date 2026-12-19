@@ -1,0 +1,11 @@
+--- a/src/hooks/SpendingLimitHook.sol
++++ b/src/hooks/SpendingLimitHook.sol
+@@ -104,7 +104,7 @@
+         uint256 length = listLength[id][msg.sender];
+         if (length == 0) revert NotInitialized(msg.sender);
+         for (uint256 i; i < length; i++) {
+-            delete spendingLimit[i][id][msg.sender];
++            delete spendingLimit[i][id][msg.sender].limit;
+         }
+         delete listLength[id][msg.sender];
+         installations[msg.sender]--;
