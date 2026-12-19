@@ -371,7 +371,8 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For `validateUserOp`, entry and both typed hashes are proved. Creation, installation and owner
+For `validateUserOp`, entry, both typed hashes, signature dispatch and the Boolean return are proved.
+The operation approval loops are only partly proved. Creation, installation and owner
 mutation are unproved. The entry and message theorems take `codeWith imm` for arbitrary words. The constructor fills five zero
 operands of `CODE`. Check the deployed bytes and constructor values as described in `README.md`.
 
@@ -397,6 +398,21 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   Shapella or later, constructor values, canonical calldata shorter than `2 ^ 61` bytes
   and memory from the free pointer (384 replayable, 256 chain-bound) to 416 bytes.
   It ends at `0x1b54` before signature dispatch.
+- `opSignature` takes canonical operation calldata shorter than `2 ^ 61` bytes.
+  `operationDispatch` takes the same bound, Shapella or later and the frame at `0x1b54`.
+  `operationReturn` takes Shapella or later, either verifier’s Boolean return stack and
+  a free pointer at byte 64 in `[128, 2 ^ 64)`.
+- `opZeroThreshold` and `opParseEntry` take Shapella or later, at most 30 trailing words and
+  respectively a zero or nonzero threshold. The zero case requires a valid return destination.
+  `opApprovals_of_checked` assumes a positive threshold, a complete parse and `OpChecked`
+  from no prior signers, zero previous signer and zero total. The bytecode proof does not yet
+  establish those local checks.
+- `opDuplicateScan` assumes an array pointer below `2 ^ 64`, a count below `2 ^ 61`, the count
+  and remaining 160-bit identifiers in memory, a matching cursor and at most 30 trailing words.
+  `opCountLast` takes a Boolean duplicate flag, at most 30 trailing words and a sum that fits a
+  word. `opThreshold` takes a word-sized total and threshold and a valid return destination.
+  `opFinish` combines these from `0x27c1` on Shapella or later with the full array, the same
+  pointer, count, sum, threshold and destination conditions and at most 19 trailing words.
 - `operationStorage` assumes Shapella or later and at least 7000 gas. `operationFinal` removes
   the gas bound. `opNonce`, `opMode` and `cacheWords` need no hypotheses. `operationDomain` takes
   constructor values. `replayHash` and `chainHash` take the first hash frame, Shapella or later

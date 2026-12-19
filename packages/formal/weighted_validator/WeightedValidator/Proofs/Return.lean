@@ -16,8 +16,8 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
   {substate : Substate} {rd : ByteArray}
 
 /-- The RETURN at `0x11a` of the word that the code wrote at `p`. -/
-theorem return_word {p size g : Nat} {X : U256} (hp : p < 2 ^ 64) :
-    HoareGA fork (Known (codeWith imm) message 0x11a [w p, sub (add (32#256) (w p)) (w p), w 0xf551e2ee] size
+theorem return_word {p size g : Nat} {X selector : U256} (hp : p < 2 ^ 64) :
+    HoareGA fork (Known (codeWith imm) message 0x11a [w p, sub (add (32#256) (w p)) (w p), selector] size
         [(p, wordBytes X), (64, wordBytes (w p))] g state substate rd)
       (fun evm => evm.running = false ∧ evm.error = none ∧ evm.output = wordBytes X ∧
         evm.state = state ∧ evm.substate = substate) := by
@@ -60,7 +60,7 @@ theorem encodeResult {p size g : Nat} (ok : Bool) (hp : 128 ≤ p) (hp' : p < 2 
         evm.state = state ∧ evm.substate = substate) := by
   cases ok <;> simp only [Bool.false_eq_true, ite_false, ite_true, Nat.reducePow, Nat.reduceMul] <;>
     (repeat (first | validator_store | validator_step)) <;>
-    refine Triple.consequence (return_word hp') (fun _ h => h) ?_ <;>
+    refine Triple.consequence (return_word (selector := w 0xf551e2ee) hp') (fun _ h => h) ?_ <;>
     rintro evm ⟨h1, h2, h3, h4, h5⟩ <;> refine ⟨h1, h2, ?_, h4, h5⟩ <;>
     rw [h3]
   · exact encoded false

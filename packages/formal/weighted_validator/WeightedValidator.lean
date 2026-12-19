@@ -1,4 +1,7 @@
-import WeightedValidator.Proofs.OpHashes
+import WeightedValidator.Proofs.OpDispatch
+import WeightedValidator.Proofs.OpApprovals
+import WeightedValidator.Proofs.OpScan
+import WeightedValidator.Proofs.OpThreshold
 import WeightedValidator.Proofs.OpCalldata
 import WeightedValidator.Proofs.OpEntry
 import WeightedValidator.Proofs.VerifyApprovals

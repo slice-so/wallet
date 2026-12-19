@@ -385,8 +385,20 @@ the dynamic call data, copies the bytes and hashes them without the trailing zer
 `proposalChain` returns there with the pointer at 480 on both cache paths. `operationProposal`
 joins these steps from `0x1a8c` and proves that an error-free return carries `proposalHash`.
 
-Signature dispatch from `0x1b54`, `_verifyUserOp` at `0x256e`, `_verifyOperations` at `0x247f` and `_merkleRoot` at
-`0x2ccb` remain unproved. `op_sound` in `Wip/Operation.lean` states the implication from
+`opSignature` locates the signature in the packed tuple. From `0x1b54`, `operationDispatch` passes
+both hashes and the signature to `_verifyOperations` at `0x247f` for the `0xff` prefix and to
+`_verifyUserOp` at `0x256e` otherwise, including an empty signature. `operationReturn` takes the
+Boolean at `0x1bf9` or `0x1c2e` through RETURN, with zero for success and one for refusal.
+
+In `_verifyUserOp`, `opZeroThreshold` returns false and `opParseEntry` takes a nonzero threshold
+to `_approvalEnds` at `0x2e33`. From `0x27c1`, `opFinish` scans the supplied `proposalSigners`
+array, adds the final weight only for a new signer and compares the total with the threshold.
+`opApprovals_of_checked` proves that a complete parse and the local checks in `OpChecked` imply
+`opApprovals` for any number of approvals.
+
+The operation parse, allocation and filling of `proposalSigners`, prior checks at `0x25f7` and
+final check at `0x271b` through the weight lookup remain unproved, as do `_verifyOperations` at
+`0x247f` and `_merkleRoot` at `0x2ccb`. `op_sound` in `Wip/Operation.lean` states the implication from
 an error-free return to refusal or success with `acceptsOp`.
 
 The bytecode proofs also cover these segments:
