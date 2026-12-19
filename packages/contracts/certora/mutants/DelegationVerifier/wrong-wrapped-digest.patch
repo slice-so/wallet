@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -97,7 +97,7 @@
+                 ? _verifyEoa(issuer, digest, signature)
+                 : SignatureCheckerLib.isValidERC1271SignatureNowCalldata(issuer, digest, signature);
+         }
+-        try this.simulateCounterfactual(issuer, digest, signature) {
++        try this.simulateCounterfactual(issuer, grant.id, signature) {
+             return false;
+         } catch (bytes memory result) {
+             // Do not trust errors propagated by a factory/account. The helper

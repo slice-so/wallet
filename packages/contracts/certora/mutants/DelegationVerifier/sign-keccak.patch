@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -149,7 +149,7 @@
+         );
+         if (keccak256(bytes(grant.issuer)) != keccak256(bytes(issuerId))) return false;
+         return P256.verifySignatureAllowMalleability(
+-            sha256(proofMessage(grant)), bytes32(signature[:32]), bytes32(signature[32:]), x, y
++            hashGrant(grant), bytes32(signature[:32]), bytes32(signature[32:]), x, y
+         );
+     }
+ 

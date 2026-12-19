@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -125,7 +125,7 @@
+         // This call is enclosed by simulateCounterfactual's unconditional revert.
+         // Do not depend on a separately deployed universal-signature validator.
+         (bool success,) = factory.call(factoryData);
+-        return success && issuer.code.length != 0
++        return success || issuer.code.length != 0
+             && SignatureCheckerLib.isValidERC1271SignatureNow(issuer, digest, innerSignature);
+     }
+ 

@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -169,7 +169,7 @@
+         uint256 validUntil = uint256(fields[5]);
+         if (uint256(fields[3]) > type(uint64).max || validAfter > type(uint64).max) return false;
+         if (validUntil <= validAfter || validUntil > configuration[id][msg.sender].validUntil) return false;
+-        if (config.maxSessionSeconds != 0 && validUntil - validAfter > config.maxSessionSeconds) return false;
++        if (false) return false;
+         return
+             uint256(fields[6]) <= config.maxRequestValiditySeconds
+                 && uint256(fields[7]) <= config.maxRemainingDelegations;

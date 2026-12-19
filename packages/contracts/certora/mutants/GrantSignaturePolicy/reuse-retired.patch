@@ -1,0 +1,11 @@
+--- a/src/policies/DomainSignaturePolicy.sol
++++ b/src/policies/DomainSignaturePolicy.sol
+@@ -51,7 +51,7 @@
+     function _configure(bytes32 id, uint48 validUntil, SignatureDomain[] memory allowed) internal {
+         Configuration memory config = configuration[id][msg.sender];
+         if (config.validUntil != 0) revert AlreadyInitialized(msg.sender);
+-        if (config.retired) revert RetiredId(id, msg.sender);
++        // Allow a retired permission to be installed again.
+         if (validUntil == 0 || allowed.length == 0 || allowed.length > 8) revert InvalidConfiguration();
+         configuration[id][msg.sender] = Configuration(validUntil, uint8(allowed.length), false);
+         for (uint256 i; i < allowed.length; i++) {

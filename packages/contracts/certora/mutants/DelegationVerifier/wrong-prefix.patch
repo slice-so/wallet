@@ -1,0 +1,7 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -59,3 +59,3 @@
+     function proofMessage(Delegation calldata grant) public view returns (bytes memory) {
+-        return abi.encodePacked(hex"1901", domainSeparator(), hashGrantStruct(grant));
++        return abi.encodePacked(hex"1900", domainSeparator(), hashGrantStruct(grant));
+     }

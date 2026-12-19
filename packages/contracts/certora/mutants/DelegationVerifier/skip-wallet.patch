@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -95,7 +95,7 @@
+         if (!wrapped) {
+             return issuer.code.length == 0
+                 ? _verifyEoa(issuer, digest, signature)
+-                : SignatureCheckerLib.isValidERC1271SignatureNowCalldata(issuer, digest, signature);
++                : true;
+         }
+         try this.simulateCounterfactual(issuer, digest, signature) {
+             return false;

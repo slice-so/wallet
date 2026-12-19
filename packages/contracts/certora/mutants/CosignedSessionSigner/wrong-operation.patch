@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -114,7 +114,7 @@
+             return SIG_VALIDATION_FAILED_UINT;
+         }
+ 
+-        bytes32 coSignDigest = _hashTypedData(keccak256(abi.encode(COSIGN_TYPEHASH, userOpHash, validUntil)));
++        bytes32 coSignDigest = _hashTypedData(keccak256(abi.encode(COSIGN_TYPEHASH, proposalHash, validUntil)));
+         if (!_verifyCoSignature(coSignDigest, userOp.signature[tail:tail + 65], config.coSigner)) {
+             return SIG_VALIDATION_FAILED_UINT;
+         }

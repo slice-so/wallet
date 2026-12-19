@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -75,7 +75,7 @@
+ 
+     function _signerOnUninstall(bytes32 id, bytes calldata) internal override {
+         if (!_isInitialized(id, msg.sender)) revert NotInitialized(msg.sender);
+-        delete configuration[id][msg.sender];
++        delete configuration[id][msg.sender].initialized;
+     }
+ 
+     function checkUserOpSignature(bytes32 id, PackedUserOperation calldata userOp, bytes32 userOpHash)

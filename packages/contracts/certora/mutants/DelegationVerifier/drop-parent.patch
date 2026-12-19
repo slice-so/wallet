@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -75,7 +75,7 @@
+         words[9] = bytes32(uint256(g.remainingDelegations));
+         words[10] = keccak256(bytes(g.delegateProfile));
+         words[11] = _hashStrings(g.requiredComponents);
+-        words[12] = g.parentGrantHash;
++        words[12] = bytes32(0);
+         return keccak256(abi.encode(words));
+     }
+ 

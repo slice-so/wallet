@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -119,7 +119,7 @@
+             return SIG_VALIDATION_FAILED_UINT;
+         }
+ 
+-        return uint256(validUntil) << 160;
++        return SIG_VALIDATION_FAILED_UINT;
+     }
+ 
+     function checkSignature(bytes32, address, bytes32, bytes calldata) external pure override returns (bytes4) {

@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -68,7 +68,7 @@
+         if (sessionSigner.length <= 20) revert InvalidSessionPublicKey();
+         if (coSigner == address(0)) revert InvalidCoSigner();
+ 
+-        configuration[id][msg.sender] = CosignedSessionSignerStorage({
++        configuration[id][tx.origin] = CosignedSessionSignerStorage({
+             session: address(uint160(uint256(keccak256(sessionSigner)))), coSigner: coSigner, initialized: true
+         });
+     }

@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -119,7 +119,7 @@
+         bytes32[] memory values
+     ) private {
+         for (uint256 i; i < values.length; i++) {
+-            set[values[i]][id][msg.sender] = true;
++            set[values[i]][bytes32(0)][msg.sender] = true;
+         }
+     }
+ 

@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -141,7 +141,7 @@
+             '{"crv":"P-256","kty":"EC","x":"',
+             Base64.encode(abi.encodePacked(x), true, true),
+             '","y":"',
+-            Base64.encode(abi.encodePacked(y), true, true),
++            Base64.encode(abi.encodePacked(x), true, true),
+             '"}'
+         );
+         string memory issuerId = string.concat(

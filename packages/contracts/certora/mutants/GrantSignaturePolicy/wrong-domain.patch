@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -71,7 +71,7 @@
+                 || (config.anyScope && config.scopes.length != 0) || config.maxRequestValiditySeconds == 0
+         ) revert InvalidConfiguration();
+         SignatureDomain[] memory grantDomain = new SignatureDomain[](1);
+-        grantDomain[0] = SignatureDomain(keccak256("ERC-8128 Delegation"), keccak256("1"), address(DELEGATION_VERIFIER));
++        grantDomain[0] = SignatureDomain(keccak256("ERC-8128 Delegation"), keccak256("1"), address(this));
+         _configure(id, validUntil, grantDomain);
+         limits[id][msg.sender] = Limits(
+             config.maxSessionSeconds,

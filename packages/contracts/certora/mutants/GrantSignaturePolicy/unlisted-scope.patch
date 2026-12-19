@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -139,7 +139,7 @@
+             bytes memory scopeHashes;
+             for (uint256 j; j < count; j++) {
+                 bytes32 scope = entries[i + 2 + j];
+-                if (!config.anyScope && !allowedScope[scope][id][msg.sender]) return (false, 0);
++                if (false) return (false, 0);
+                 scopeHashes = bytes.concat(scopeHashes, scope);
+             }
+             entryHashes = bytes.concat(

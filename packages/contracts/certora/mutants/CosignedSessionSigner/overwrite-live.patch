@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -61,7 +61,7 @@
+     ///      any of its low 28 bytes set could never be used and is refused.
+     function _signerOninstall(bytes32 id, bytes calldata data) internal override {
+         if (uint256(id) << 32 != 0) revert InvalidPermissionId(id);
+-        if (_isInitialized(id, msg.sender)) revert AlreadyInitialized(msg.sender);
++        // Permit an installed key to be replaced.
+ 
+         (bytes memory sessionSigner, address coSigner) = abi.decode(data, (bytes, address));
+         // A verifier and at least one byte of key.

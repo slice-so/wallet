@@ -1,0 +1,10 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -116,7 +116,6 @@
+     }
+ 
+     function checkCounterfactual(address issuer, bytes32 digest, bytes calldata signature) external returns (bool) {
+-        if (msg.sender != address(this)) revert OnlySelf();
+         (address factory, bytes memory factoryData, bytes memory innerSignature) =
+             abi.decode(signature[:signature.length - 32], (address, bytes, bytes));
+         if (issuer.code.length != 0 && SignatureCheckerLib.isValidERC1271SignatureNow(issuer, digest, innerSignature)) {

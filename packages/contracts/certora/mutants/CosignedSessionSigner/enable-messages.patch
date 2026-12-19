@@ -1,0 +1,11 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -123,7 +123,7 @@
+     }
+ 
+     function checkSignature(bytes32, address, bytes32, bytes calldata) external pure override returns (bytes4) {
+-        return ERC1271_INVALID;
++        return 0x1626ba7e;
+     }
+ 
+     function _isInitialized(bytes32 id, address smartAccount) internal view returns (bool) {

@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -112,7 +112,7 @@
+         try this.checkCounterfactual(issuer, digest, signature) returns (bool result) {
+             valid = result;
+         } catch {}
+-        revert ProofResult(valid);
++        if (!valid) revert ProofResult(false);
+     }
+ 
+     function checkCounterfactual(address issuer, bytes32 digest, bytes calldata signature) external returns (bool) {

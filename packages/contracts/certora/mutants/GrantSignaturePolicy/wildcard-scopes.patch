@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -78,7 +78,7 @@
+             config.maxRequestValiditySeconds,
+             config.maxRemainingDelegations,
+             config.anyAudience,
+-            config.anyScope
++            true
+         );
+         _allow(allowedAudience, id, config.audiences);
+         _allow(allowedScope, id, config.scopes);

@@ -1,0 +1,10 @@
+--- a/src/signers/CosignedSessionSigner.sol
++++ b/src/signers/CosignedSessionSigner.sol
+@@ -60,7 +60,6 @@
+     /// @dev Kernel reaches a permission's modules with `bytes32(bytes4 permissionId)`, so an id with
+     ///      any of its low 28 bytes set could never be used and is refused.
+     function _signerOninstall(bytes32 id, bytes calldata data) internal override {
+-        if (uint256(id) << 32 != 0) revert InvalidPermissionId(id);
+         if (_isInitialized(id, msg.sender)) revert AlreadyInitialized(msg.sender);
+ 
+         (bytes memory sessionSigner, address coSigner) = abi.decode(data, (bytes, address));

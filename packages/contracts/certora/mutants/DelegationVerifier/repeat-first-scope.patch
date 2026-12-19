@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -184,7 +184,7 @@
+     function _hashStrings(string[] calldata values) private pure returns (bytes32) {
+         bytes32[] memory hashes = new bytes32[](values.length);
+         for (uint256 i; i < values.length; ++i) {
+-            hashes[i] = keccak256(bytes(values[i]));
++            hashes[i] = keccak256(bytes(values[0]));
+         }
+         return keccak256(abi.encodePacked(hashes));
+     }

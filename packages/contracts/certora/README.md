@@ -115,6 +115,65 @@ Validation uses abstract domain hashes and recovered signers. Halmos checks appr
 
 The patches in `mutants/WeightedValidator/` use paths relative to the wallet directory. Apply one at a time in a temporary copy with `patch -p1`, then run `bash ../scripts/certora.sh WeightedValidator --rule <rule>` there.
 
+## CosignedSessionSigner
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `installedPermission` | Every live ID has its low 28 bytes clear and a nonzero co-signer. | `unreachable-id` |
+| `successfulValidation` | A caller can validate its own operation with a 237-byte signature. | `refuse-all` |
+| `bothApprovals` | Success requires the installed ERC-7913 key's approval and low-s recovery of the installed co-signer. Validation data equals the signed deadline shifted by 160 bits. | `skip-session`, `wrong-operation` |
+| `malformedRefused` | A short frame, signer length outside `[21, signature.length − 89]` or zero deadline returns 1 without reverting. | `unchecked-length` |
+| `refusesMessages` | Every ERC-1271 check returns `0xffffffff`. | `enable-messages` |
+| `signerIsolation` | Install and uninstall preserve other account and ID pairs and other accounts' installation counts. | `wrong-account` |
+| `freshConfiguration` | Uninstall clears both keys and the live bit. Reinstall uses both replacement keys. | `retain-key` |
+| `retainedConfigurationBlocksInstall` | A live record left by a reverted callback blocks reinstall until cleanup succeeds. | `overwrite-live` |
+
+- Kernel passes `bytes32(bytes4 permissionId)` and can ignore a reverted uninstall. State rules use `installedPermission`. Installing identical keys restores the same signing authority.
+- The caller selects the configuration independently of the operation sender. The proposal binds operation sender, ID, call-data hash, nonce, uint48 deadline and uint128 fee cap. The co-signer binds the operation hash and deadline.
+- The harness aligns the EIP-712 envelope as 32 + 32 + 2 bytes. ERC-7913 uses an arbitrary result per verifier, selector and argument hash. ECRECOVER is uninterpreted.
+- Three iterations cover an 84-byte signer (20-byte verifier plus 64-byte key). Sixteen copy iterations cover 512 bytes. The witness adds a 64-byte proof, two-byte length and 87-byte tail, with empty deployment and paymaster data. Default partial-word hashing preserves this witness. Enabling `-hashing_maskOddBytes` excludes it.
+- The malformed-frame check bounds pre-verification gas and max fee per gas to 120 bits for safe cost arithmetic. The verifier checks the variable proof format.
+
+## GrantSignaturePolicy
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `installedGrantDomain` | Each live account and ID has one domain with the grant name, version and verifier address. | `wrong-domain` |
+| `authorizedGrant` | Success requires a canonical slot, approved entries for the caller and ID, installed time, request and delegation bounds and the matching digest. Validation data carries the permission expiry. | `unbounded-duration` |
+| `audienceScopesBound` | An approved list contains at least one audience, permits every audience and scope and returns their ordered hash. | `unlisted-scope` |
+| `configurationIsolation` | Install and uninstall preserve every other account and ID pair's configuration, domain, limits and memberships. | `shared-scopes` |
+| `installedLimits` | Installation uses a fresh ID and sets the supplied flags, limits and memberships for an arbitrary previously absent value. | `wildcard-scopes` |
+| `retirement` | Uninstall clears expiry, domain count and limits, retires the ID and retains membership bits. | `keep-limits` |
+| `retiredIdBlocksInstall` | Every install at a retired ID reverts. Renewal uses a fresh ID. | `reuse-retired` |
+
+- `GrantSignaturePolicyScopes` checks the private parser through Certora's wrapper. `GrantSignaturePolicy` checks its caller, ID, entries, decision and returned hash against the fixed grant encoding.
+- Six entry words in a 672-byte slot cover two audiences with one scope each, three sign-in audiences or four scopes on one audience. Four iterations also bound each installation list. Thirteen copy iterations cover the grant words.
+- State rules use `installedGrantDomain` over `domains[0][id][account]`. Compilation without IR preserves `0x1901`, the separator and the nested hash as separate inputs to the final Keccak. The nested hash is an arbitrary function of account, type, grant hash and replay mode.
+- A zero session cap leaves the permission expiry in force. The installed request cap is positive. Grant request duration may be zero. Empty scopes permit sign-in.
+
+## DelegationVerifier
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `audienceFields` | Each audience hash binds its name and ordered scopes. The array hash preserves audience order. | `repeat-first-scope` |
+| `grantFields` | The struct hash matches the CVL model of the delegation type and all 12 fields, including required components and parent hash. | `drop-parent` |
+| `grantDigest` | The domain binds name, version, chain and verifier. The proof message is `B = 0x1901 ‖ domainSeparator ‖ hashGrantStruct`. The Ethereum digest is `keccak256(B)`. | `wrong-prefix` |
+| `ethereumGrant` | A plain proof binds the issuer to its chain and address. The nonzero issuer approves via ERC-1271 with code or 65-byte low-s ECDSA with v ∈ {27, 28} otherwise. | `skip-wallet`, `wrong-eoa-digest` |
+| `p256Grant` | Acceptance binds both coordinates to the modeled JWK thumbprint and requires P-256 approval of SHA-256(B) with a 64-byte proof. | `sign-keccak`, `wrong-thumbprint` |
+| `wrappedRequest` | The simulated ERC-1271 approval uses the bound issuer, Ethereum grant digest and decoded inner proof. | `wrong-wrapped-digest` |
+| `wrappedGrant` | A successful counterfactual check requires ERC-1271 approval of the supplied digest and inner proof. | `trust-factory` |
+| `simulationReverts` | Simulation always reverts, rolling back preparation. | `commit-preparation` |
+| `selfOnly` | Both helpers reject outside callers. | `public-check` |
+
+- `DelegationVerifierAudiences` checks the array loop against CVL. `DelegationVerifierFields` checks the full length of the grant's sole immutable audience array and the position of its arbitrary returned hash. IR compilation exposes the fixed 416-byte struct encoding.
+- Two iterations cover empty, singleton and ordered pair encodings for audiences, scopes and required components. The 96-byte variable hash bound covers the issuer URN and two element hashes.
+- `DelegationVerifier` uses one calldata grant per rule and an arbitrary struct digest shared across calls. Precomputed type, name and version hashes match Solidity constants. The harness aligns the SHA-256 input as 2 + 32 + 32 bytes. A separate hook checks the 66-byte call to precompile 2 because the prover can model both packed hashes with the same function.
+- String formatting and Base64 use deterministic tags. The rules check chain, address, coordinate order and URL-safe unpadded mode. ECRECOVER and the P-256 backend are uninterpreted. The P-256 profile accepts high s. ERC-1271 decisions can change after factory preparation.
+- Sixteen copy iterations cover a 512-byte ERC-6492 wrapper. The 192-byte hash bound covers the 160-byte domain, issuer text and a 65-byte inner proof. The ERC-6492 witness records an inner approval through rollback. The outer return value depends on a 36-byte revert payload whose packed and decoded hashes the prover treats differently. Halmos covers end-to-end deployment and rollback (`check_counterfactual`) and factory errors (`check_factory`).
+- Callers enforce grant validity, ancestry, attenuation, revocation and HTTP authorization.
+
+For these three contracts, apply each patch in a temporary wallet copy with `patch -p1 < certora/mutants/<Contract>/<mutation>.patch`. Run `bash ../scripts/certora.sh <configuration> --rule <rule>` there.
+
 ## Recovery
 
 `test/symbolic/RecoveryKernel.t.sol` checks how the recovery permission composes on the released Kernel implementation (`deployments/kernel-v0.4.0.json`) behind an ERC-1967 proxy. Every operation runs through Kernel's `validateUserOp` and execution. A stand-in EntryPoint applies EntryPoint v0.9's timestamp window, valid after `validAfter` and through `validUntil`, and refuses a failed signature or policy check. It skips nonce sequencing, so a replayed operation reaches the policies, and reverts a refused or failed operation whole. Every check expects each execution it allows to succeed. The Forge test `testRecoveryAtEntryPoint` runs the same signed operations through the canonical EntryPoint and factory, at both window boundaries.

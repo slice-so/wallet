@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -87,7 +87,7 @@
+ 
+     function _policyOnUninstall(bytes32 id, bytes calldata data) internal override {
+         super._policyOnUninstall(id, data);
+-        delete limits[id][msg.sender];
++        delete limits[id][msg.sender].anyScope;
+     }
+ 
+     function checkSignaturePolicy(bytes32 id, address, bytes32 hash, bytes calldata sig)

@@ -1,0 +1,11 @@
+--- a/src/verification/DelegationVerifier.sol
++++ b/src/verification/DelegationVerifier.sol
+@@ -94,7 +94,7 @@
+         bool wrapped = signature.length >= 32 && bytes32(signature[signature.length - 32:]) == ERC6492_SUFFIX;
+         if (!wrapped) {
+             return issuer.code.length == 0
+-                ? _verifyEoa(issuer, digest, signature)
++                ? _verifyEoa(issuer, grant.id, signature)
+                 : SignatureCheckerLib.isValidERC1271SignatureNowCalldata(issuer, digest, signature);
+         }
+         try this.simulateCounterfactual(issuer, digest, signature) {
