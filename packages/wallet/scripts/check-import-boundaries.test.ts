@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { resolve } from "node:path"
+import { API } from "typescript/async"
 import {
   checkSliceWalletImportBoundaries,
   getSliceWalletSourceImportBoundaryViolations
@@ -13,8 +14,10 @@ describe("Slice wallet import boundaries", () => {
     expect(await checkSliceWalletImportBoundaries()).toEqual([])
   }, 15_000)
 
-  it("rejects Slice package imports and relative imports escaping src", () => {
-    const violations = getSliceWalletSourceImportBoundaryViolations({
+  it("rejects Slice package imports and relative imports escaping src", async () => {
+    await using compiler = new API()
+    const violations = await getSliceWalletSourceImportBoundaryViolations({
+      compiler,
       filePath: resolve(sourceRoot, "nested/fixture.ts"),
       packageRoot,
       sourceRoot,
@@ -38,14 +41,16 @@ describe("Slice wallet import boundaries", () => {
     ])
   })
 
-  it("takes the wallet contracts' ABIs from @slicekit/abi/wallet anywhere", () => {
+  it("takes the wallet contracts' ABIs from @slicekit/abi/wallet anywhere", async () => {
+    await using compiler = new API()
     for (const relativePath of [
       "nested/fixture.ts",
       "protocol/fixture.ts",
       "protocol/execution/fixture.ts"
     ])
       expect(
-        getSliceWalletSourceImportBoundaryViolations({
+        await getSliceWalletSourceImportBoundaryViolations({
+          compiler,
           filePath: resolve(sourceRoot, relativePath),
           packageRoot,
           sourceRoot,
@@ -54,10 +59,12 @@ describe("Slice wallet import boundaries", () => {
       ).toEqual([])
   })
 
-  it("keeps the protocol subtree runtime-neutral and self-contained", () => {
+  it("keeps the protocol subtree runtime-neutral and self-contained", async () => {
+    await using compiler = new API()
     const filePath = resolve(sourceRoot, "protocol/execution/fixture.ts")
     expect(
-      getSliceWalletSourceImportBoundaryViolations({
+      await getSliceWalletSourceImportBoundaryViolations({
+        compiler,
         filePath,
         packageRoot,
         sourceRoot,
@@ -70,7 +77,8 @@ describe("Slice wallet import boundaries", () => {
     ).toEqual([])
 
     expect(
-      getSliceWalletSourceImportBoundaryViolations({
+      await getSliceWalletSourceImportBoundaryViolations({
+        compiler,
         filePath,
         packageRoot,
         sourceRoot,
@@ -87,9 +95,11 @@ describe("Slice wallet import boundaries", () => {
     ])
   })
 
-  it("reaches Slice's service origins only through their published entry", () => {
+  it("reaches Slice's service origins only through their published entry", async () => {
+    await using compiler = new API()
     const check = (relativePath: string, sourceText: readonly string[]) =>
       getSliceWalletSourceImportBoundaryViolations({
+        compiler,
         filePath: resolve(sourceRoot, relativePath),
         packageRoot,
         sourceRoot,
@@ -97,24 +107,24 @@ describe("Slice wallet import boundaries", () => {
       })
 
     expect(
-      check("ceremony/fixture.ts", [
+      await check("ceremony/fixture.ts", [
         'import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"',
         'import type { SliceService } from "../types/serviceOrigins"'
       ])
     ).toEqual([])
     expect(
-      check("protocol/execution/fixture.ts", [
+      await check("protocol/execution/fixture.ts", [
         'import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"'
       ])
     ).toEqual([])
     expect(
-      check("serviceOrigins/fixture.ts", [
+      await check("serviceOrigins/fixture.ts", [
         'import { getSliceServiceOrigin } from "./production"'
       ])
     ).toEqual([])
 
     expect(
-      check("ceremony/fixture.ts", [
+      await check("ceremony/fixture.ts", [
         'import { getSliceServiceOrigin } from "../serviceOrigins/environment"',
         'const origins = import("../serviceOrigins/production")',
         'import { createWallet } from "@slicekit/wallet/protocol"'
@@ -125,7 +135,7 @@ describe("Slice wallet import boundaries", () => {
       'src/ceremony/fixture.ts imports internal Slice package "@slicekit/wallet/protocol"'
     ])
     expect(
-      check("protocol/execution/fixture.ts", [
+      await check("protocol/execution/fixture.ts", [
         'import { getSliceServiceOrigin } from "../../serviceOrigins/production"'
       ])
     ).toEqual([

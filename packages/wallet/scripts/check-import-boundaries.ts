@@ -1,41 +1,17 @@
 import { relative, resolve, sep } from "node:path"
-// Use the in-process TypeScript 6 parser to include type-only imports.
-import ts from "@typescript/typescript6"
+import { isStringLiteralLikeNode } from "typescript/ast"
+import { API } from "typescript/async"
 
 const defaultPackageRoot = resolve(import.meta.dir, "..")
 
-const getModuleSpecifier = (node: ts.Node) => {
-  if (
-    (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-    node.moduleSpecifier &&
-    ts.isStringLiteral(node.moduleSpecifier)
-  ) {
-    return node.moduleSpecifier.text
-  }
-  if (
-    ts.isCallExpression(node) &&
-    node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-    node.arguments.length === 1 &&
-    ts.isStringLiteral(node.arguments[0])
-  ) {
-    return node.arguments[0].text
-  }
-  if (
-    ts.isImportTypeNode(node) &&
-    ts.isLiteralTypeNode(node.argument) &&
-    ts.isStringLiteral(node.argument.literal)
-  ) {
-    return node.argument.literal.text
-  }
-  return null
-}
-
-export const getSliceWalletSourceImportBoundaryViolations = ({
+export const getSliceWalletSourceImportBoundaryViolations = async ({
+  compiler,
   filePath,
   packageRoot,
   sourceRoot,
   sourceText
 }: {
+  compiler: API
   filePath: string
   packageRoot: string
   sourceRoot: string
@@ -47,14 +23,7 @@ export const getSliceWalletSourceImportBoundaryViolations = ({
   const isExecution =
     relativePath.startsWith("src/execution/") ||
     relativePath.startsWith("src/protocol/execution/")
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    filePath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  )
-
+  await using file = await compiler.createSourceFile(filePath, sourceText)
   const checkSpecifier = (specifier: string) => {
     if (
       (specifier === "@slicekit/abi" ||
@@ -138,13 +107,13 @@ export const getSliceWalletSourceImportBoundaryViolations = ({
     }
   }
 
-  const visit = (node: ts.Node) => {
-    const specifier = getModuleSpecifier(node)
-    if (specifier !== null) checkSpecifier(specifier)
-    ts.forEachChild(node, visit)
+  // TypeScript groups static and dynamic imports separately. Report both,
+  // including type-only references, in source order.
+  for (const specifier of file.sourceFile.imports.toSorted(
+    (a, b) => a.pos - b.pos
+  )) {
+    if (isStringLiteralLikeNode(specifier)) checkSpecifier(specifier.text)
   }
-  visit(sourceFile)
-
   return violations
 }
 
@@ -156,6 +125,7 @@ export const checkSliceWalletImportBoundaries = async ({
   sourceRoot?: string
 } = {}) => {
   const sourceGlob = new Bun.Glob("**/*.{ts,tsx}")
+  await using compiler = new API()
   const violations: string[] = []
 
   for await (const relativePath of sourceGlob.scan({
@@ -165,12 +135,13 @@ export const checkSliceWalletImportBoundaries = async ({
   })) {
     const filePath = resolve(sourceRoot, relativePath)
     violations.push(
-      ...getSliceWalletSourceImportBoundaryViolations({
+      ...(await getSliceWalletSourceImportBoundaryViolations({
+        compiler,
         filePath,
         packageRoot,
         sourceRoot,
         sourceText: await Bun.file(filePath).text()
-      })
+      }))
     )
   }
 

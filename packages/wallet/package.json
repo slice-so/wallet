@@ -244,8 +244,8 @@
     "@slice/typescript-config": "workspace:*",
     "@slicekit/commerce": "workspace:*",
     "@types/node": "catalog:",
-    "@typescript/typescript6": "6.0.2",
-    "fake-indexeddb": "catalog:"
+    "fake-indexeddb": "catalog:",
+    "typescript": "catalog:"
   },
   "repository": {
     "type": "git",
