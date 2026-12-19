@@ -31,7 +31,7 @@ theorem walletRecovery (hd : SignatureAt message.data sig offset)
 
 /-- On a successful STATICCALL, tryRecoverCalldata selects exactly recoverOut. -/
 theorem walletOutput (hf : .shapella ≤ fork) (hs : 128 ≤ size)
-    (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 50) (input : ByteArray) :
+    (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 51) (input : ByteArray) :
     let out := Precompiles.Ecrecover.compute input
     Hoare fork (KnownAny (codeWith imm) message 0x33e0
       (1 :: ptr :: 0 :: w 65 :: w (offset + 1 + pos) :: digest :: 0x31f0#256 :: tail)
@@ -64,7 +64,7 @@ theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
     (hd : SignatureAt message.data sig offset) (hl : sig.size < 2 ^ 61)
     {signature : ByteArray} {next : Nat}
     (ha : nextApproval sig pos = some (.wallet signature, next))
-    (hs : 128 ≤ size) (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 35)
+    (hs : 128 ≤ size) (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 37)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
     (finish : ∀ st ss data frame value, ReadsAs st state →
@@ -85,7 +85,7 @@ theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
     cases ha
     rw [walletRecovery hd fit] at finish
     let rest := signerStack offset pos 66 digest (account :: 0 :: ret :: tail)
-    have room : rest.length ≤ 50 := by simp [rest, signerStack]; omega
+    have room : rest.length ≤ 51 := by simp [rest, signerStack]; omega
     refine Safe.of_any (walletInput (off := offset + 1 + pos) (tail := 0x31f0#256 :: rest)
       hf (by omega) hs hm ptr digest (by simp; omega)) ?_ entry
     rintro before ⟨g, ready⟩

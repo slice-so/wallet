@@ -13,11 +13,11 @@ open BytecodeLogic
 
 /-- After recovery, a continuing prior iteration has a strictly larger signer, stored
 in the next array slot, and adds its positive installed weight. Both refusals revert. -/
-theorem opPriorStep {imm : Immutables} {fork : Fork} {message : Message fork}
+theorem opPriorStep {dest : U256} {imm : Immutables} {fork : Fork} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {size p n i total free : Nat}
     {facts : List (Nat × ByteArray)} {rd : ByteArray} {tail : List U256}
     {prev old value ends threshold len start final proposal : U256}
-    (hf : .shapella ≤ fork) (ht : tail.length ≤ 19)
+    (hf : .shapella ≤ fork) (ht : tail.length ≤ 26)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hn : n < 2 ^ 61) (hi : i < n)
     (hs : p + 32 + 32 * n ≤ size) (sum : total ≤ i * 2 ^ 24)
     (low : 128 ≤ free) (high : free < 2 ^ 80)
@@ -27,7 +27,7 @@ theorem opPriorStep {imm : Immutables} {fork : Fork} {message : Message fork}
     let id := value.toNat % 2 ^ 160
     let weight := (installed state message.currentTarget message.caller).weight id
     let rest := ends :: 0 :: threshold :: len :: start :: final :: proposal ::
-      message.caller.toU256 :: 0 :: w 0x1c2e :: tail
+      message.caller.toU256 :: 0 :: dest :: tail
     Hoare fork (KnownAny (codeWith imm) message 0x2623
       (value :: w i :: w p :: prev :: old :: w total :: rest) size facts state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧ prev.toNat % 2 ^ 160 < id ∧ 0 < weight ∧
@@ -35,7 +35,7 @@ theorem opPriorStep {imm : Immutables} {fork : Fork} {message : Message fork}
           (w (i + 1) :: w p :: value :: value :: w (total + weight) :: rest)
           size ((p + 32 + 32 * i, wordBytes (w id)) :: facts) st ss rd e) ∨ Failed e) := by
   intro id weight rest
-  have room : (w total :: rest).length ≤ 30 := by simp [rest]; omega
+  have room : (w total :: rest).length ≤ 37 := by simp [rest]; omega
   refine Hoare.any_seq (opPriorOrder room) ?_
   intro e test
   split at test

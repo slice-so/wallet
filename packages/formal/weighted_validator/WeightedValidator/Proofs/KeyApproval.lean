@@ -151,7 +151,7 @@ theorem keySigner (hf : .shapella ≤ fork) {bound : Nat}
     (ha : nextApproval sig pos = some (.key signer signature, next))
     (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 80) (hi : p ≤ size) (hs : size < 2 ^ 80)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
+    (ht : tail.length ≤ 37) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
     (finish : ∀ st ss output frame value q t, ReadsAs st start →
       (value = 0 ∨ value = keccak signer ∧

@@ -18,7 +18,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
   {i : Nat} {signers prev old total threshold len start final proposal account cfg : U256}
 
 /-- The loop guard compares the index to the number of approvals less one. -/
-theorem opLoopGuard (ht : tail.length ≤ 30) (hb : base < 2 ^ 64)
+theorem opLoopGuard (ht : tail.length ≤ 37) (hb : base < 2 ^ 64)
     (hn : n < 2 ^ 61) (hi : i ≤ n) (hc : (base, wordBytes (w (n + 1))) ∈ facts) :
     let stack := w i :: signers :: prev :: old :: total :: w base :: tail
     Hoare fork (KnownAny (codeWith imm) message 0x25f7 stack size facts state substate rd)
@@ -42,7 +42,7 @@ theorem opLoopGuard (ht : tail.length ≤ 30) (hb : base < 2 ^ 64)
     exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- A prior approval uses the proposal digest and returns from recovery to 0x2623. -/
-theorem opPriorCall (ht : tail.length ≤ 20) :
+theorem opPriorCall (ht : tail.length ≤ 27) :
     let stack := w i :: signers :: prev :: old :: total :: w base :: 0 :: threshold ::
       len :: start :: final :: proposal :: account :: cfg :: tail
     Hoare fork (KnownAny (codeWith imm) message 0x260d stack size facts state substate rd)
@@ -57,7 +57,7 @@ theorem opPriorCall (ht : tail.length ≤ 20) :
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- The last approval uses the final digest and the final index, including index zero. -/
-theorem opLastCall (ht : tail.length ≤ 20) (hb : base < 2 ^ 64)
+theorem opLastCall (ht : tail.length ≤ 27) (hb : base < 2 ^ 64)
     (hn : n < 2 ^ 61) (hc : (base, wordBytes (w (n + 1))) ∈ facts) :
     let stack := signers :: prev :: old :: total :: w base :: 0 :: threshold ::
       len :: start :: final :: proposal :: account :: cfg :: tail

@@ -67,7 +67,7 @@ theorem keySlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
 /-- _recoverSigner returns zero without entering the verifier for a zero weight.
 Only a positive weight reaches _verifiesKey. -/
 theorem keyWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
-    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 35)
+    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 37)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let stack := guardStack id len off digest message.caller.toU256 (ret :: tail)
     let weight := (installed state message.currentTarget message.caller).weight (id.toNat % 2 ^ 160)

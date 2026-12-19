@@ -30,7 +30,7 @@ theorem signatureAtSlice (hd : message.data.size < 2 ^ 61)
 
 /-- For a signature slice, _approvalEnds either returns an empty array or stores
 each end offset of a complete parse. Both cases return to _verifyUserOp. -/
-theorem opApprovalEnds (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
+theorem opApprovalEnds (hf : .shapella ≤ fork) (ht : tail.length ≤ 32)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hd : message.data.size < 2 ^ 61)
     (fit : off + sig.size ≤ message.data.size)
     (sliceEq : slice message.data off (off + sig.size) = sig) :
@@ -63,22 +63,23 @@ theorem opApprovalEnds (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
   · exact ⟨last, steps, .inl ⟨xs, ends, .inr parsed, result⟩⟩
   · exact ⟨last, steps, .inr fail⟩
 
-/-- For canonical operation calldata the parser returns false or enters the prior loop
+/-- For an in-bounds signature slice the parser returns false or enters the prior loop
 with both arrays, every end offset and an empty signer prefix. -/
-theorem opParseToLoop {op : PackedUserOperation} {hash : Nat}
+theorem opParseToLoop
     {threshold final proposal account cfg ret : U256}
-    (hf : .shapella ≤ fork) (ht : tail.length ≤ 15)
-    (hp : 128 ≤ p) (hb : p ≤ 736) (hd : message.data = opCalldata op hash)
+    (hf : .shapella ≤ fork) (ht : tail.length ≤ 22)
+    (hp : 128 ≤ p) (hb : p ≤ 65536) (fit : off + sig.size ≤ message.data.size)
+    (eq : slice message.data off (off + sig.size) = sig)
     (hs : message.data.size < 2 ^ 61)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
-    let args := threshold :: w op.signature.size :: w (100 + opSignatureOffset op) ::
+    let args := threshold :: w sig.size :: w off ::
       final :: proposal :: account :: cfg :: ret :: tail
     Hoare fork (KnownAny (codeWith imm) message 0x2e33
-      (w op.signature.size :: w (100 + opSignatureOffset op) :: w 0x2588 :: 0 :: 0 :: args)
+      (w sig.size :: w off :: w 0x2588 :: 0 :: 0 :: args)
       size [(64, wordBytes (w p))] state substate .empty)
       (fun e => (KnownAny (codeWith imm) message ret.toNat (0 :: tail)
         (memSize size (p + 32)) [(64, wordBytes (w (p + 32)))] state substate .empty e ∨
-        ∃ xs ends n facts, Ends op.signature 0 xs ends ∧ ends.length = n + 1 ∧
+        ∃ xs ends n facts, Ends sig 0 xs ends ∧ ends.length = n + 1 ∧
           let ptr := p + 32 + 32 * ends.length
           let free := ptr + 32 + 32 * n
           let t := memSize (memSize size (p + 32)) ptr
@@ -91,9 +92,6 @@ theorem opParseToLoop {op : PackedUserOperation} {hash : Nat}
             ((64, wordBytes (w free)) :: (ptr, wordBytes (w n)) :: facts)
             state substate .empty e) ∨ Failed e) := by
   intro args
-  have loc := opSignature op hash (hd ▸ hs)
-  rw [← hd] at loc
-  obtain ⟨-, -, fit, eq⟩ := loc
   refine Hoare.any_seq (opApprovalEnds hf (by simp [args]; omega) hp (by omega) hs fit eq) ?_
   rintro e ⟨xs, ends, parsed, frame⟩
   by_cases empty : ends = []

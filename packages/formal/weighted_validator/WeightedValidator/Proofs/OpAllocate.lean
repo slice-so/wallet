@@ -19,7 +19,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
 -- The array loads, checked subtraction and allocation bound share one execution trace.
 set_option maxHeartbeats 450000 in
 /-- _approvalEnds returns a nonempty array. Its last entry is reserved for the final hash. -/
-theorem opPriorCount (hf : .shapella ≤ fork) (ht : tail.length ≤ 30)
+theorem opPriorCount (hf : .shapella ≤ fork) (ht : tail.length ≤ 37)
     (hb : base < 2 ^ 64) (hn : n < 2 ^ 61)
     (hc : (base, wordBytes (w (n + 1))) ∈ facts) :
     Hoare fork (KnownAny (codeWith imm) message 0x2588 (w base :: 0 :: 0 :: tail)
@@ -47,7 +47,7 @@ theorem opPriorCount (hf : .shapella ≤ fork) (ht : tail.length ≤ 30)
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- The signer array follows the ends array. Both headers survive the free pointer update. -/
-theorem opSignerHead (ht : tail.length ≤ 30) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
+theorem opSignerHead (ht : tail.length ≤ 37) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
     (hm : ∀ q ∈ facts, 96 ≤ q.1 ∧ q.1 + q.2.size ≤ p) :
     Hoare fork (KnownAny (codeWith imm) message 0x25cc (64#256 :: w n :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
@@ -79,7 +79,7 @@ theorem opSignerHead (ht : tail.length ≤ 30) (hp : 128 ≤ p) (hb : p < 2 ^ 64
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- The compiler omits CALLDATACOPY when the final approval is the only one. -/
-theorem opSignerCopy (hf : .shapella ≤ fork) (ht : tail.length ≤ 30)
+theorem opSignerCopy (hf : .shapella ≤ fork) (ht : tail.length ≤ 37)
     (hp : p < 2 ^ 64) (hn : n < 2 ^ 61) (hs : p + 32 ≤ size)
     (hd : message.data.size < 2 ^ 256)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p + 32) :

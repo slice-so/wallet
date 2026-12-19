@@ -40,7 +40,7 @@ theorem keyReturnFromVerifier (hf : .shapella ≤ fork) {bound : Nat}
     {start : State.TransactionState} (reads : ReadsAs state start)
     {signer signature : ByteArray} {digest len off ret : U256}
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
-    (hs : size < 2 ^ 80) (ht : tail.length ≤ 35) (hm : ∀ q ∈ facts, 32 ≤ q.1)
+    (hs : size < 2 ^ 80) (ht : tail.length ≤ 37) (hm : ∀ q ∈ facts, 32 ≤ q.1)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let data := verifyCalldata (slice signer 20 signer.size) digest.toNat signature
     let to := beAt signer 0 20

@@ -27,7 +27,7 @@ theorem approvalRecovered {fork : Fork} {message : Message fork}
     (he : ∀ j (hj : j < ends.length), (base + 32 + 32 * j, wordBytes (w ends[j])) ∈ facts)
     (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 80) (fit : p ≤ size) (hs : size < 2 ^ 80)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
+    (ht : tail.length ≤ 37) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat} :
     let a := xs[i]'(by rw [parsed.spec.2.1]; exact hi)
     (∀ st ss output frame (value : U256) q t, ReadsAs st start →

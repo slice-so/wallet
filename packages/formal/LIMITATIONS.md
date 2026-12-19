@@ -371,8 +371,7 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For `validateUserOp`, entry, both typed hashes, signature dispatch, direct approval verification
-and the Boolean return are proved. Batch verification and the end theorem remain open. Creation,
+`op_sound` covers both signature formats of `validateUserOp`. Creation,
 installation and owner mutation are unproved. The entry and message theorems take `codeWith imm`
 for arbitrary words. The constructor fills five zero operands of `CODE`. Check the deployed bytes
 and constructor values as described in `README.md`.
@@ -407,72 +406,117 @@ and constructor values as described in `README.md`.
   respectively a zero or nonzero threshold. The zero case requires a valid return destination.
   `opApprovals_of_checked` assumes a positive threshold, a complete parse and `OpChecked`
   from no prior signers, zero previous signer and zero total.
-- `opParseToLoop` starts at `0x2e33` on Shapella or later with canonical operation calldata
-  below `2 ^ 61` bytes, a free pointer in `[128, 736]`, a valid return destination and at most
-  15 trailing words. `opApprovalEnds` takes an in-bounds matching signature slice, the same
-  fork and calldata bound, a pointer in `[128, 2 ^ 64)` and at most 25 trailing words.
+- `opParseToLoop` starts at `0x2e33` on Shapella or later with a matching slice in calldata
+  below `2 ^ 61` bytes, a free pointer in `[128, 65536]`, a valid return destination and at most
+  22 trailing words. `opApprovalEnds` takes an in-bounds matching signature slice, the same
+  fork and calldata bound, a pointer in `[128, 2 ^ 64)` and at most 32 trailing words.
   `approvalLengthAt`, `countLoop` and `fillLoop` require matching in-slice reads, offset and
   length below `2 ^ 61`, and room for their stacks. Counting needs a malformed-item exit.
   Filling needs an `Ends` parse, the count in memory and space for the remaining offsets.
 - `opMalformed`, `opEndsHead`, `opEndsCopy` and `opEndsReturn` use the corresponding parser
-  frames with at most 25 trailing words. Allocation takes the pointer and count bounds above,
+  frames with at most 32 trailing words. Allocation takes the pointer and count bounds above,
   and copying requires the header in memory and word-sized calldata length. `opNoApprovals`
-  needs a zero header, a valid return destination and at most 19 trailing words.
+  needs a zero header, a valid return destination and at most 26 trailing words.
 - `opArrayBounds` uses a nonempty `Ends` parse, signature size below `2 ^ 61` and base at most
-  736. `opAllocateSigners` also takes Shapella or later, calldata below `2 ^ 61` bytes, base
-  at least 128, the count and retained ranges in the ends array and at most 24 trailing words.
-  Its steps `opPriorCount`, `opSignerHead` and `opSignerCopy` take at most 30 trailing words,
+  65536. `opAllocateSigners` also takes Shapella or later, calldata below `2 ^ 61` bytes, base
+  at least 128, the count and retained ranges in the ends array and at most 31 trailing words.
+  Its steps `opPriorCount`, `opSignerHead` and `opSignerCopy` take at most 37 trailing words,
   pointers below `2 ^ 64`, prior count below `2 ^ 61` where used and nonoverlapping retained
   ranges. The copy needs the header in memory and word-sized calldata length.
 - `opLoopGuard` takes the nonempty count in memory, base below `2 ^ 64`, prior count below
-  `2 ^ 61`, index at most the prior count and at most 30 trailing words. `opPriorCall` and
-  `opLastCall` take at most 20 trailing words. The latter also needs the header and both bounds.
-- `opPriorStep` starts after recovery at `0x2623` on Shapella or later with at most 19 trailing
+  `2 ^ 61`, index at most the prior count and at most 37 trailing words. `opPriorCall` and
+  `opLastCall` take at most 27 trailing words. The latter also needs the header and both bounds.
+- `opPriorStep` starts after recovery at `0x2623` on Shapella or later with at most 26 trailing
   words. It takes a signer pointer in `[128, 2 ^ 64)`, a free pointer in `[128, 2 ^ 80)`,
   an allocated array with count
   below `2 ^ 61`, a valid index, total at most the index times `2 ^ 24` and retained memory
   above scratch space and outside the unfilled slots. `opPriorOrder`, `opPriorStore` and
-  `opPriorAdvance` allow 30 trailing words. The addition alone assumes a word-sized sum.
-  `opPriorRevert` takes the free pointer, either error branch and at most 40 trailing words.
-- `opLastStep` starts after recovery at `0x273b` on Shapella or later with at most 19 trailing
+  `opPriorAdvance` allow 37 trailing words. The addition alone assumes a word-sized sum.
+  `opPriorRevert` takes the free pointer, either error branch and at most 47 trailing words.
+- `opLastStep` starts after recovery at `0x273b` on Shapella or later with at most 26 trailing
   words, at least 128 bytes of memory, facts above scratch space and state reading as the
   initial state. It assumes zero recovery or a matching confirmed signer for the supplied
   approval. `opCheckedLast` takes a matching positive signer and weight, confirmation and a
   valid destination. Both use a complete parse with one more item than the filled array,
-  signature length below `2 ^ 61`, base at most 736, 160-bit entries and their installed
+  signature length below `2 ^ 61`, base at most 65536, 160-bit entries and their installed
   weight sum on the stack. `opWeightSum` bounds that sum for any list.
 - `opLoop` takes the frame at `0x25f7` on Shapella or later, ECRECOVER ready at address 1,
-  a state reading as the initial state, at most 15 trailing words and a `SignatureAt` slice
+  a valid return destination, a state reading as the initial state, at most 22 trailing words and a `SignatureAt` slice
   shorter than `2 ^ 61` bytes. It needs a complete nonempty parse, its ends at a base in
-  `[128, 736]`, the allocated signer array, its filled 160-bit prefix and the matching index,
+  `[128, 65536]`, the allocated signer array, its filled 160-bit prefix and the matching index,
   remaining count and installed weight sum. Retained ranges lie between byte 128 and the
   end of the prefix. The free pointer covers the array and lies within memory, at most
   `2 ^ 64 + index * 2 ^ 18` bytes. Its continuation may assume `OpChecked` on success.
-- `opVerifyUserOp` takes the direct frame at `0x256e` with the installed threshold, caller,
-  both digests, empty return data and at most 15 trailing words. It assumes Shapella or later,
-  ECRECOVER ready, state reading as the initial state, canonical operation calldata below
-  `2 ^ 61` bytes, a free pointer in `[128, 736]` and memory at most `2 ^ 62` bytes. The
-  continuation at `0x1c2e` may assume preserved reads, a pointer in `[128, 2 ^ 80)` and
+- `opVerifyUserOp` takes either call frame at `0x256e` with the installed threshold, caller,
+  both digests, empty return data and at most 22 trailing words. It assumes Shapella or later,
+  ECRECOVER ready, state reading as the initial state, a matching signature slice in calldata below
+  `2 ^ 61` bytes, a free pointer in `[128, 65536]` and memory at most `2 ^ 62` bytes. The
+  continuation at a valid return destination may assume preserved reads, a pointer in `[128, 2 ^ 80)` and
   `opApprovals` on success.
 - `opMerkleHeader` takes the frame at `0x2ccb` on Shapella or later, signature length and
   proof offset below `2 ^ 61`, a valid return destination and at most 30 trailing words.
-- `opLastId`, `opLastWeight` and `opPriorWeight` use the direct operation return at `0x1c2e`,
-  Shapella or later and at most 19 trailing words. Both weight reads and their slot calculations
+- `opMerkleFields` takes the full header, `SignatureAt`, Shapella or later, signature length
+  below `2 ^ 61` and at most 30 trailing words. `opMerkleNext` uses that length and stack
+  bound, room for the header and a count below 256. `opMerkleGuard` takes the resulting
+  end below `2 ^ 62`, the header bounds and a valid return destination on Shapella or later.
+- `opMerkleRead` takes Shapella or later, at most 30 trailing words, signature offset and length
+  below `2 ^ 61` and a full sibling before the in-bounds end. `opMerkleAdvance` needs the cursor
+  below `2 ^ 61`. `opMerkleExit` needs the cursor at the end below `2 ^ 61` and a valid return
+  destination. Both take the same stack bound.
+- `opMerklePair` takes the sibling and node at `0x2dad`, at most 40 trailing words, a free
+  pointer in `[128, 2 ^ 61)` and memory at most `2 ^ 62` bytes.
+- `opMerkleFold` takes the initial loop frame at `0x2d7d` on Shapella or later, at most
+  30 trailing words, `SignatureAt`, a signature shorter than `2 ^ 61` bytes and a prefix
+  fitting before the proof end within the signature. The free pointer starts at least at
+  128 within memory, stays below `2 ^ 61` after the prefix and memory is at most `2 ^ 62`.
+- `opMerkleRoot` takes the `opMerkleHeader` conditions, `SignatureAt`, memory at most
+  `2 ^ 62` bytes and a free pointer in `[128, 2 ^ 60)` within memory. The count byte bounds
+  allocation for the whole proof. Only a true result implies `merkleProof`.
+- `opBatchStart`, `opBatchFirst` and `opBatchSecond` use the entry and two Boolean return
+  frames on Shapella or later with at most 15 trailing words.
+- `opBatchRoots` takes the batch frame at `0x247f` on Shapella or later, at most 15 trailing
+  words, `SignatureAt`, a signature shorter than `2 ^ 61` bytes, memory at most `2 ^ 62`
+  bytes and a free pointer in `[128, 736]` within memory.
+- `opBatchEncode` assumes Shapella or later, either encoding frame with at most 30 trailing
+  words, a pointer in `[128, 2 ^ 60)` and memory at most `2 ^ 62` bytes. `opBatchStruct`
+  takes the two words in memory after the length slot, the same pointer range and at most
+  40 trailing words. `opBatchReplay` takes the struct hash on Shapella or later with at most
+  38 trailing words, a valid return destination, the same pointer range within memory and
+  memory at most `2 ^ 62` bytes.
+- `opBatchHashes` takes the roots at `0x24cc` on Shapella or later with at most 28 trailing
+  words, a pointer in `[128, 50000]` and memory at most `2 ^ 62` bytes. `opBatchSlice` takes
+  both digests at `0x254c`, Shapella or later, at most 15 trailing words, signature
+  length below `2 ^ 61` and a cursor within the signature. `opBatchReturn` needs only
+  the return frame at `0x255e`.
+- `opBatchSuffix` takes a matching in-bounds slice and an offset within it.
+- `opVerifyOperations` takes the batch frame with the installed threshold, empty return data
+  and at most 11 trailing words. It assumes Shapella or later, ECRECOVER ready, state reading
+  as the initial state, a matching in-bounds signature slice in calldata below `2 ^ 61` bytes,
+  memory at most `2 ^ 62` bytes and a pointer in `[128, 736]` within memory. Its continuation
+  may assume preserved reads, a pointer in `[128, 2 ^ 80)` and `batchApprovals` on success.
+- `opLastId`, `opLastWeight` and `opPriorWeight` use the operation stack,
+  Shapella or later and at most 26 trailing words. The last-signer exits need a valid return destination.
+  Both weight reads and their slot calculations
   (`opLastSlot`, `opPriorSlot`) need at least 128 memory bytes and retained facts starting at
-  byte 64 or later. The slot calculations allow 25 trailing words.
+  byte 64 or later. The slot calculations allow 32 trailing words.
 - `opDuplicateScan` assumes an array pointer below `2 ^ 64`, a count below `2 ^ 61`, the count
-  and remaining 160-bit identifiers in memory, a matching cursor and at most 30 trailing words.
-  `opCountLast` takes a Boolean duplicate flag, at most 30 trailing words and a sum that fits a
+  and remaining 160-bit identifiers in memory, a matching cursor and at most 37 trailing words.
+  `opCountLast` takes a Boolean duplicate flag, at most 37 trailing words and a sum that fits a
   word. `opThreshold` takes a word-sized total and threshold and a valid return destination.
   `opFinish` combines these from `0x27c1` on Shapella or later with the full array, the same
-  pointer, count, sum, threshold and destination conditions and at most 19 trailing words.
-- `operationStorage` assumes Shapella or later and at least 7000 gas. `operationFinal` removes
+  pointer, count, sum, threshold and destination conditions and at most 26 trailing words.
+- `operationStorage` assumes Shapella or later and at least 7000 gas plus any requested reserve. `operationFinal` removes
   the gas bound. `opNonce`, `opMode` and `cacheWords` need no hypotheses. `operationDomain` takes
   constructor values. `replayHash` and `chainHash` take the first hash frame, Shapella or later
   and at most 40 trailing stack words. `chainHash` also takes constructor values.
-- Unproved `op_sound` takes the entry conditions from Dencun, `constructorValues message.currentTarget imm`,
-  `hvalue`, `hprecompile`, `hrecover`, `hrun` and `herr`. It takes userOpHash as given. Validation reverts,
+- `op_sound` takes the entry conditions on Dencun or later, `hconstructor` (constructor values),
+  `hvalue` (zero value), `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
+  at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error).
+  It takes userOpHash as given. Validation reverts,
   including for invalid non-final approvals, are EntryPoint refusals outside `herr`.
+- `exampleOpRun` takes the Dencun runtime, canonical `exampleOp` calldata with hash zero,
+  zero value, no precompile dispatch, a zero installed threshold and at least 15000 gas.
+  `op_sound_hypotheses` supplies these and the remaining conditions on an empty state.
 - `message_sound` assumes `hfork` (Dencun or later), the code, data, value and bounds of
   `message_entry` below, `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
   at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error). It uses
@@ -503,14 +547,14 @@ and constructor values as described in `README.md`.
 - `walletSigner` takes the same fork, runner and precompile conditions, `SignatureAt`,
   a signature shorter than `2 ^ 61` bytes and a parsed wallet approval. It assumes at least
   128 bytes of memory, the free pointer at 64, retained ranges starting at 128 or later,
-  a valid jump destination and at most 35 words below the return address. At arbitrary
+  a valid jump destination and at most 37 words below the return address. At arbitrary
   gas or depth the call can fail even for a valid signature, giving zero.
 - `keySignerSlice` takes Shapella or later, `SignatureAt`, the same signature bound,
   an in-bounds approval containing its two-byte length and signer, and at most 50 words
   below the digest.
 - `keyGuard` takes the same fork, calldata and size bound, a parsed key approval, a free
   pointer from 128 through the current memory size and below `2 ^ 80`, retained ranges
-  between 128 and that pointer, a valid return destination and at most 35 words below it.
+  between 128 and that pointer, a valid return destination and at most 37 words below it.
   `keyExit` assumes that destination, stack bound and fork, and the Boolean verifier result.
 - `verifierSlice` takes the same bounds as `keySignerSlice`. `verifierArguments` also
   needs more than 20 signer bytes and room for the signature length after the signer.
@@ -521,7 +565,7 @@ and constructor values as described in `README.md`.
 - `keySigner` combines `keyGuard` with the runner, reads and memory limit of `keyVerifier`,
   requiring `p + 2 ^ 18 < 2 ^ 80`. `approvalRecovered` uses the interpreter runner and
   requires ECRECOVER ready at address 1, `SignatureAt`, a complete parse, a valid index and
-  its ends array in memory at a base below `2 ^ 64`.
+  its ends array in memory at a base below `2 ^ 64`, with at most 37 words below the return address.
 - `approvalOrder` takes Shapella or later, either signer return stack and at most 30 words
   below the return address of `_verifySorted`.
 - `priorSlot` and `lastSlot` take Shapella or later, the corresponding order-check stack,

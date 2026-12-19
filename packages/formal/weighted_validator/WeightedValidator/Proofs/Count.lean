@@ -25,7 +25,7 @@ abbrev countStack := countStackAt 132 0x29c8#256
 variable {off size : Nat} {ret : U256} {facts : List (Nat × ByteArray)}
 
 theorem countCall (hf : .shapella ≤ fork) {len pos count : Nat}
-    (hp : pos < len) (hl : len < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 30) :
+    (hp : pos < len) (hl : len < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len pos count tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3071
@@ -41,7 +41,7 @@ theorem countCall (hf : .shapella ≤ fork) {len pos count : Nat}
 set_option maxHeartbeats 600000 in
 theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
     (hn : 0 < n) (hp : pos + n ≤ len) (hc : count ≤ pos) (hl : len < 2 ^ 61)
-    (tail : List U256) (ht : tail.length ≤ 30) :
+    (tail : List U256) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e4c
       ([w n, 0] ++ countStackAt off ret len pos count tail)
       size facts state substate .empty)
@@ -69,7 +69,7 @@ theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 theorem countStart (hf : .shapella ≤ fork) (len : Nat)
-    (tail : List U256) (ht : tail.length ≤ 30) :
+    (tail : List U256) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e33 (w len :: w off :: ret :: tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len 0 0 tail)
@@ -80,7 +80,7 @@ theorem countStart (hf : .shapella ≤ fork) (len : Nat)
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 theorem countDone {len count : Nat} (hl : len < 2 ^ 61)
-    (tail : List U256) (ht : tail.length ≤ 30) :
+    (tail : List U256) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len len count tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2e8d (countStackAt off ret len len count tail)

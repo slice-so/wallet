@@ -22,7 +22,7 @@ def opEndsFacts (p n : Nat) :=
 
 -- The count bound and both stores share a variable expansion charge.
 set_option maxHeartbeats 400000 in
-theorem opEndsHead (ht : tail.length ≤ 25) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
+theorem opEndsHead (ht : tail.length ≤ 32) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
     (hn : n < 2 ^ 61) :
     let stack := countStackAt off (w 0x2588) len len n tail
     Hoare fork (KnownAny (codeWith imm) message 0x2e8d stack
@@ -50,7 +50,7 @@ theorem opEndsHead (ht : tail.length ≤ 25) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- Initialize the ends array, skipping the zero fill when there are no approvals. -/
-theorem opEndsCopy (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
+theorem opEndsCopy (hf : .shapella ≤ fork) (ht : tail.length ≤ 32)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hn : n < 2 ^ 61) (hs : p + 32 ≤ size)
     (hd : message.data.size < 2 ^ 256) :
     Hoare fork (KnownAny (codeWith imm) message 0x2eba
@@ -81,7 +81,7 @@ theorem opEndsCopy (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
   validator_until 11991
   exact Triple.of_imp fun _ h => ⟨_, h.mono fun _ hq => List.mem_cons_of_mem _ hq⟩
 
-theorem opEndsReturn (ht : tail.length ≤ 25) (hn : n < 2 ^ 61) :
+theorem opEndsReturn (ht : tail.length ≤ 32) (hn : n < 2 ^ 61) :
     Hoare fork (KnownAny (codeWith imm) message 0x2ed7
       (fillStackAt p off (w 0x2588) len n len n tail) size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2588 (w p :: tail)

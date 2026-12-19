@@ -17,7 +17,7 @@ variable {len start final proposal account cfg ret : U256} {tail : List U256}
   {off pos count length : Nat} {threshold : U256}
 
 /-- A malformed item makes _approvalEnds return a fresh array of length zero. -/
-theorem opMalformed (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
+theorem opMalformed (hf : .shapella ≤ fork) (ht : tail.length ≤ 32)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e4c
       (0 :: 0 :: countStackAt off (w 0x2588) length pos count tail)
@@ -45,7 +45,7 @@ theorem opMalformed (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- A zero length at the parse return makes _verifyUserOp return false. -/
-theorem opNoApprovals (hf : .shapella ≤ fork) (ht : tail.length ≤ 19)
+theorem opNoApprovals (hf : .shapella ≤ fork) (ht : tail.length ≤ 26)
     (hb : p < 2 ^ 64) (hc : (p, wordBytes 0) ∈ facts)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     Hoare fork (KnownAny (codeWith imm) message 0x2588

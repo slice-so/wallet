@@ -18,7 +18,7 @@ variable {len start final proposal account cfg ret : U256} {tail : List U256}
   {i signers prev id ends : U256}
 
 /-- After the duplicate scan _verifyUserOp adds the final weight only for a new signer. -/
-theorem opCountLast (ht : tail.length ≤ 30) (hs : total + weight < 2 ^ 256)
+theorem opCountLast (ht : tail.length ≤ 37) (hs : total + weight < 2 ^ 256)
     (duplicate : Bool) :
     Hoare fork (KnownAny (codeWith imm) message 0x282a
       (i :: w duplicate.toNat :: w weight :: signers :: prev :: id :: w total :: tail)
@@ -59,7 +59,7 @@ theorem opThreshold {duplicate : U256}
 
 /-- From the last positive weight, _verifyUserOp scans proposalSigners and returns
 the threshold decision with the final signer counted once. -/
-theorem opFinish (hf : .shapella ≤ fork) (ht : tail.length ≤ 19) (hp : p < 2 ^ 64)
+theorem opFinish (hf : .shapella ≤ fork) (ht : tail.length ≤ 26) (hp : p < 2 ^ 64)
     (ids : List Nat) (hb : ids.length < 2 ^ 61) (hc : (p, wordBytes (w ids.length)) ∈ facts)
     (entries : ∀ j (hj : j < ids.length), ids[j] < 2 ^ 160 ∧
       (p + 32 + 32 * j, wordBytes (w ids[j])) ∈ facts)
@@ -75,7 +75,7 @@ theorem opFinish (hf : .shapella ≤ fork) (ht : tail.length ≤ 19) (hp : p < 2
         size facts state substate rd e ∨ Failed e) := by
   intro extra
   let rest := ends :: 0 :: w threshold :: len :: start :: final :: proposal :: account :: cfg :: ret :: tail
-  have room : rest.length ≤ 29 := by simp [rest]; omega
+  have room : rest.length ≤ 36 := by simp [rest]; omega
   refine Hoare.any_seq (Q := KnownAny (codeWith imm) message 0x27c4
     (w 0 :: 0 :: w weight :: w p :: prev :: id :: w total :: rest) size facts state substate rd) ?_ ?_
   · refine any_of (cost := 20) (fun _ _ h => KnownAny.of_addGas h) ?_

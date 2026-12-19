@@ -22,7 +22,7 @@ private def scanStack (i : Nat) (found weight : U256) (p : Nat) (prev id : U256)
 
 -- The two array bounds checks and the indexed load use the same cursor.
 set_option maxHeartbeats 450000 in
-private theorem scanRead (ht : tail.length ≤ 30) (hp : p < 2 ^ 64)
+private theorem scanRead (ht : tail.length ≤ 37) (hp : p < 2 ^ 64)
     (hb : count < 2 ^ 61) (hi : i < count) (hc : (p, wordBytes (w count)) ∈ facts)
     (hn : (p + 32 + 32 * i, wordBytes (w next)) ∈ facts) (ha : next < 2 ^ 160) :
     Hoare fork (KnownAny (codeWith imm) message 0x27c4 (scanStack i 0 weight p prev id tail)
@@ -53,7 +53,7 @@ private theorem scanRead (ht : tail.length ≤ 30) (hp : p < 2 ^ 64)
 
 /-- Starting at index i, _verifyUserOp finds the final signer exactly when its low
 160 bits occur in the remaining entries of proposalSigners. -/
-theorem opDuplicateScan (ht : tail.length ≤ 30) (hp : p < 2 ^ 64)
+theorem opDuplicateScan (ht : tail.length ≤ 37) (hp : p < 2 ^ 64)
     (hb : count < 2 ^ 61) (hc : (p, wordBytes (w count)) ∈ facts)
     (ids : List Nat) (hi : i + ids.length = count)
     (entries : ∀ j (hj : j < ids.length), ids[j] < 2 ^ 160 ∧

@@ -19,7 +19,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
 
 /-- The proposal signer must strictly exceed the previous signer in its low 160 bits.
 The other branch enters the invalid-order revert. -/
-theorem opPriorOrder (ht : tail.length ≤ 30) :
+theorem opPriorOrder (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2623
       (value :: w i :: w p :: prev :: old :: tail) size facts state substate rd)
       (fun e => (if prev.toNat % 2 ^ 160 < value.toNat % 2 ^ 160 then
@@ -44,7 +44,7 @@ theorem opPriorOrder (ht : tail.length ≤ 30) :
 
 /-- Store the masked identifier in the next unused slot, preserving earlier slots,
 the ends array and the free pointer. -/
-theorem opPriorStore (ht : tail.length ≤ 30) (hp : p < 2 ^ 64) (hn : n < 2 ^ 61)
+theorem opPriorStore (ht : tail.length ≤ 37) (hp : p < 2 ^ 64) (hn : n < 2 ^ 61)
     (hi : i < n) (hs : p + 32 + 32 * n ≤ size)
     (hc : (p, wordBytes (w n)) ∈ facts)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p + 32 + 32 * i ∨ p + 32 + 32 * n ≤ q.1) :
@@ -72,7 +72,7 @@ theorem opPriorStore (ht : tail.length ≤ 30) (hp : p < 2 ^ 64) (hn : n < 2 ^ 6
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- Add a prior weight and advance the index. -/
-theorem opPriorAdvance (ht : tail.length ≤ 30) (hs : total + weight < 2 ^ 256) :
+theorem opPriorAdvance (ht : tail.length ≤ 37) (hs : total + weight < 2 ^ 256) :
     Hoare fork (KnownAny (codeWith imm) message 0x2706
       (w weight :: w i :: w p :: value :: value :: w total :: tail) size facts state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x25f7

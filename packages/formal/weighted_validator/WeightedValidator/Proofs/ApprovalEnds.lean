@@ -51,7 +51,7 @@ theorem writeEnds_get (facts : List (Nat × ByteArray)) (i : Nat) (ends : List N
 theorem fillLoop {base off size : Nat} {ret : U256} (hf : .shapella ≤ fork)
     (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
-    (hl : sig.size < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 25)
+    (hl : sig.size < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 32)
     (hbase : base < 2 ^ 64) (hs : base + 32 + 32 * count ≤ size) (hb : count < 2 ^ 61)
     {xs : List Approval} {ends : List Nat} (parsed : Ends sig pos xs ends)
     (i : Nat) (hi : i + ends.length = count) (facts : List (Nat × ByteArray))
@@ -81,9 +81,9 @@ theorem fillLoop {base off size : Nat} {ret : U256} (hf : .shapella ≤ fork)
     rw [ha] at some
     have he := (Prod.mk.inj (Option.some.inj some)).2
     subst next
-    refine Hoare.any_seq (fillCall hi' hb (by omega : tail.length ≤ 30)) (Hoare.any_seq call ?_)
-    refine Hoare.any_seq (fillIndex hbase hi' hb hn hl (by omega : tail.length ≤ 30) hc)
-      (Hoare.any_seq (fillStore hbase hs hi' hb (by omega : tail.length ≤ 30) hm) ?_)
+    refine Hoare.any_seq (fillCall hi' hb (by omega : tail.length ≤ 37)) (Hoare.any_seq call ?_)
+    refine Hoare.any_seq (fillIndex hbase hi' hb hn hl (by omega : tail.length ≤ 37) hc)
+      (Hoare.any_seq (fillStore hbase hs hi' hb (by omega : tail.length ≤ 37) hm) ?_)
     refine ih (i + 1) (by omega) _ (List.mem_cons_of_mem _ hc) ?_
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -124,7 +124,7 @@ theorem approvalEnds (hf : .shapella ≤ fork)
     simp only [messageCalldata, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
     have := padded_lt sig.size
     omega
-  have ht : (parseTail message sig.size bound (w hash) (w sender) threshold).length ≤ 30 := by
+  have ht : (parseTail message sig.size bound (w hash) (w sender) threshold).length ≤ 37 := by
     simp [parseTail]
   rw [Nat.zero_add] at hk
   have fill := fillLoop (imm := imm) (state := state) (substate := substate) (base := 384)

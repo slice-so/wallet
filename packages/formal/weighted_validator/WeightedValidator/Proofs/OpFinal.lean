@@ -30,7 +30,7 @@ theorem operationFinal {imm : Immutables} {fork : Fork} {message : Message fork}
             size [(64, wordBytes (w p))] s t .empty e) ∨ Failed e) := by
   rintro e ⟨g, h⟩
   obtain ⟨mid, hr, ⟨k, s, t, gas, hs, -, hk⟩ | failed⟩ :=
-    HoareGA.low (operationStorage hf (gas := g + 7000) (by omega)) e ⟨7000, Known.addGas h⟩
+    HoareGA.low (operationStorage hf (extra := 0) (gas := g + 7000) (by omega)) e ⟨7000, Known.addGas h⟩
   case inr => exact ⟨mid, hr, .inr failed⟩
   have hk := (Known.of_addGas hk).2
   rw [hd, opMode] at hk

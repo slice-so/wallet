@@ -16,7 +16,7 @@ open BytecodeLogic
 set_option maxHeartbeats 1200000 in
 theorem operationStorage {imm : Immutables} {fork : Fork} {message : Message fork}
     {state : State.TransactionState} {substate : Substate}
-    (hfork : .shapella ≤ fork) {gas hash : Nat} (hg : 7000 ≤ gas) :
+    (hfork : .shapella ≤ fork) {gas hash extra : Nat} (hg : 7000 + extra ≤ gas) :
     HoareGA fork (Known (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
       96 [(64, wordBytes 128#256)] gas state substate .empty)
       (fun e =>
@@ -25,17 +25,17 @@ theorem operationStorage {imm : Immutables} {fork : Fork} {message : Message for
         let tag := w USER_OPERATION_TYPEHASH
         let digest := keccak (wordBytes tag ++ (wordBytes (w hash) ++ wordBytes config))
         let mode := isZero (isZero (bitwiseAnd (loadWord message.data 100 32) (w (2 ^ 254))))
-        ∃ s t g, ReadsAs s state ∧ 1800 ≤ g ∧
+        ∃ s t g, ReadsAs s state ∧ 1800 + extra ≤ g ∧
           Known (codeWith imm) message 0x245b
             [mode, digest, w 0x1a8c, 0, mode, config, w cfg.threshold, 0, w hash, w 68,
               w 0x108, w 0x97003203] 256 [(64, wordBytes 256#256)] g s t .empty e) := by
   repeat validator_step
-  refine slotReadThen (cost := 4500) (Nat.le_trans (by decide) hfork)
+  refine slotReadThen (cost := 4500 + extra) (Nat.le_trans (by decide) hfork)
     (by validator_code) (by validator_code) (by omega) ?_
   intro g h
   simp only [Nat.reduceAdd]
   repeat validator_step
-  refine slotReadThen (cost := 2200) (Nat.le_trans (by decide) hfork)
+  refine slotReadThen (cost := 2200 + extra) (Nat.le_trans (by decide) hfork)
     (by validator_code) (by validator_code) (by omega) ?_
   intro g' h'
   simp only [Nat.reduceAdd]

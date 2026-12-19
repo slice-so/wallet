@@ -18,7 +18,7 @@ variable {i : U256}
 
 /-- The proposal weight lookup uses the same mapping as the final signer. -/
 theorem opPriorSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
-    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 25) :
+    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 32) :
     let stack := i :: opLastStack signers value value total ends threshold len start final proposal
       message.caller.toU256 tail
     Hoare fork (KnownAny (codeWith imm) message 0x26b1 stack size facts state substate rd)
@@ -63,10 +63,10 @@ theorem opPriorSlot (hf : .shapella ≤ fork) (hs : 128 ≤ size)
 -- The storage read and both branches normalize the full proposal stack.
 set_option maxHeartbeats 400000 in
 /-- The zero-weight branch enters the revert. A positive weight reaches addition. -/
-theorem opPriorWeight (hf : .shapella ≤ fork) (hs : 128 ≤ size)
-    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 19) :
+theorem opPriorWeight {dest : U256} (hf : .shapella ≤ fork) (hs : 128 ≤ size)
+    (hm : ∀ q ∈ facts, 64 ≤ q.1) (ht : tail.length ≤ 26) :
     let stack := i :: opLastStack signers value value total ends threshold len start final proposal
-      message.caller.toU256 (0x1c2e#256 :: tail)
+      message.caller.toU256 (dest :: tail)
     let weight := (installed state message.currentTarget message.caller).weight (value.toNat % 2 ^ 160)
     Hoare fork (KnownAny (codeWith imm) message 0x26b1 stack size facts state substate rd)
       (fun e => (∃ st ss, ReadsAs st state ∧

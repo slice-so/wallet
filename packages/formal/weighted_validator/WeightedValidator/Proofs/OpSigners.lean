@@ -16,7 +16,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
 /-- The minimum encoded approval size bounds both arrays and every accumulated weight. -/
 theorem opArrayBounds {sig : ByteArray} {xs : List Approval} {ends : List Nat}
     (parsed : Ends sig 0 xs ends) (count : ends.length = n + 1)
-    (hl : sig.size < 2 ^ 61) (hb : base ≤ 736) :
+    (hl : sig.size < 2 ^ 61) (hb : base ≤ 65536) :
     n < 2 ^ 61 ∧ base + 32 + 32 * (n + 1) + 32 + 32 * n < 2 ^ 63 ∧
       (n + 1) * 2 ^ 24 < 2 ^ 256 := by
   have := parsed.spec.2.2
@@ -25,10 +25,10 @@ theorem opArrayBounds {sig : ByteArray} {xs : List Approval} {ends : List Nat}
 /-- After a complete nonempty parse, allocate one signer slot per prior approval and
 enter the loop with index, previous signer, recovered signer and total all zero. -/
 theorem opAllocateSigners {sig : ByteArray} {xs : List Approval} {ends : List Nat}
-    (hf : .shapella ≤ fork) (ht : tail.length ≤ 24)
+    (hf : .shapella ≤ fork) (ht : tail.length ≤ 31)
     (parsed : Ends sig 0 xs ends) (count : ends.length = n + 1)
     (hl : sig.size < 2 ^ 61) (hd : message.data.size < 2 ^ 61)
-    (lo : 128 ≤ base) (hb : base ≤ 736)
+    (lo : 128 ≤ base) (hb : base ≤ 65536)
     (hc : (base, wordBytes (w ends.length)) ∈ facts)
     (hm : ∀ q ∈ facts, 128 ≤ q.1 ∧ q.1 + q.2.size ≤ base + 32 + 32 * ends.length) :
     let ptr := base + 32 + 32 * ends.length

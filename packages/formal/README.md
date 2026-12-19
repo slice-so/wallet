@@ -363,7 +363,12 @@ is zero or the signature is empty, every error-free `processMessage` run returns
 word and leaves a state that reads as the starting state. `message_refusal_hypotheses` gives
 an error-free run on Dencun with empty storage and an empty signature.
 
-For `validateUserOp`, `op_entry` proves that at any gas the dispatcher and ABI decoder
+For `validateUserOp`, `op_sound` proves that every error-free run preserves state reads and
+returns either one (refusal) or zero with `acceptsOp` for the caller's installed configuration.
+It takes the supplied user operation hash as given. It does not assert that every valid
+signature succeeds. `op_sound_hypotheses` gives a Dencun call with a zero threshold.
+
+`op_entry` proves that at any gas the dispatcher and ABI decoder
 either stop with an error or reach the body with the tuple at byte 68 and the supplied
 hash, preserving state and substate. `op_entry_hypotheses` gives a Shapella call.
 
@@ -413,14 +418,21 @@ base. At both operation call sites a nonzero result identifies the indexed signe
 the previous signer through every prior iteration. It bounds memory growth by the number
 of approvals processed, including those checked after the threshold has been reached.
 
-From the direct call at `0x256e`, `opVerifyUserOp` proves that an error-free return at
-`0x1c2e` preserves reads and is false or implies `opApprovals` for the installed configuration.
-It derives the parse, memory bounds and `OpChecked` from the entry frame.
+At `0x256e`, `opVerifyUserOp` proves that an error-free return preserves reads and is false
+or implies `opApprovals` for the supplied signature slice. The direct path checks the entire
+signature and returns at `0x1c2e`. The batch path checks the suffix and returns at `0x255e`.
 
-At `0x2ccb`, `opMerkleHeader` proves that `_merkleRoot` returns false with zero root and
-next offset for a truncated header, or reaches `0x2ced` with room for the root and count.
-The rest of `_merkleRoot` and `_verifyOperations` at `0x247f` remain unproved. `op_sound` in `Wip/Operation.lean` states the
-implication from an error-free return to refusal or success with `acceptsOp`.
+At `0x2ccb`, `opMerkleRoot` proves that a successful return establishes `merkleProof`.
+A short header or truncated sibling list returns three zeros. `opMerkleFold` reads each
+counted sibling and `opMerklePair` hashes the smaller word first. The cursor advances by
+32 bytes per sibling and the free pointer by 96. A mismatch returns false with the declared
+root and the offset after the siblings.
+
+From `0x247f`, `opBatchRoots` proves that `_verifyOperations` refuses or reaches `0x24cc`
+with the final proof at offset one and the proposal proof immediately after it. `opBatchHashes`
+hashes each root with its own type hash and the domain without a chain id. `opBatchSlice`
+passes the bytes after both proofs to `_verifyUserOp`. `opVerifyOperations` combines these
+steps and proves that a true return at `0x1bf9` implies `batchApprovals`.
 
 The bytecode proofs also cover these segments:
 

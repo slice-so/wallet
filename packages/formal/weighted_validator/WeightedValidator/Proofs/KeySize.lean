@@ -19,7 +19,7 @@ set_option maxHeartbeats 1000000 in
 theorem signerLength (hf : .shapella ≤ fork)
     (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
-    (hp : pos + 3 ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 35) :
+    (hp : pos + 3 ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x30e2 (kindStack off 1 sig.size pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3116
@@ -42,7 +42,7 @@ def keyStack (off n len pos ret : Nat) (tail : List U256) :=
 
 -- The two additions use the checked helper before the signer size and fit checks.
 set_option maxHeartbeats 320000 in
-theorem keyOffset (hf : .shapella ≤ fork) (hn : n < 65536) (ht : tail.length ≤ 35) :
+theorem keyOffset (hf : .shapella ≤ fork) (hn : n < 65536) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x3116
       (w n :: 0 :: kindStack off 1 len pos ret tail) size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3131 (keyStack off n len pos ret tail)
@@ -56,7 +56,7 @@ theorem keyOffset (hf : .shapella ≤ fork) (hn : n < 65536) (ht : tail.length �
 -- The first comparison can skip the second and both failures unwind to the same return.
 set_option maxHeartbeats 500000 in
 theorem keyFits (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
-    (hn : n < 65536) (ht : tail.length ≤ 35) :
+    (hn : n < 65536) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x3131 (keyStack off n len pos ret tail)
       size facts state substate .empty)
       (fun e => (if 20 < n ∧ pos + (n + 5) ≤ len then KnownAny (codeWith imm) message 0x3150
@@ -80,7 +80,7 @@ set_option maxHeartbeats 1200000 in
 theorem signatureLength (hf : .shapella ≤ fork)
     (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
-    (hp : pos + (n + 5) ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 35) :
+    (hp : pos + (n + 5) ≤ sig.size) (hl : sig.size < 2 ^ 61) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x3150 (keyStack off n sig.size pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3192
@@ -100,7 +100,7 @@ theorem signatureLength (hf : .shapella ≤ fork)
 -- The last checked addition and both exits share the cleanup of the key locals.
 set_option maxHeartbeats 500000 in
 theorem keyEnd (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
-    (hn : n < 65536) (hm : m < 65536) (ht : tail.length ≤ 35) :
+    (hn : n < 65536) (hm : m < 65536) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x3192
       (w m :: 0x3197#256 :: 0 :: keyStack off n len pos ret tail)
       size facts state substate .empty)

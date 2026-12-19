@@ -20,7 +20,7 @@ theorem keyGuard {fork : Fork} {message : Message fork} {state : State.Transacti
     (hl : sig.size < 2 ^ 61) (ha : nextApproval sig pos = some (.key signer signature, next))
     (hp : 128 ≤ p) (hb : p < 2 ^ 80) (hi : p ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1 ∧ q.1 + q.2.size ≤ p)
-    (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
+    (ht : tail.length ≤ 37) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let len := w (next - pos)
     let off := w (offset + pos)
     let stack := guardStack (keccak signer) len off digest message.caller.toU256 (ret :: tail)
@@ -69,7 +69,7 @@ on refusal. _verifySorted masks this word to an address. -/
 theorem keyExit {fork : Fork} {message : Message fork} {state : State.TransactionState}
     {substate : Substate} {size : Nat} {facts : List (Nat × ByteArray)} {rd : ByteArray}
     {tail : List U256} {id len off digest ret : U256} (hf : .shapella ≤ fork)
-    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) (ht : tail.length ≤ 35)
+    (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) (ht : tail.length ≤ 37)
     (accepted : Bool) :
     Hoare fork (KnownAny (codeWith imm) message 0x2ff3
       ((if accepted then 1 else 0) ::

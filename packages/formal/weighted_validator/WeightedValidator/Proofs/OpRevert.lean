@@ -19,7 +19,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
 -- Both error selectors use the same four-byte range at separate program counters.
 set_option maxHeartbeats 450000 in
 /-- Invalid proposal ordering and a missing proposal weight both end in REVERT. -/
-theorem opPriorRevert (hf : .shapella ≤ fork) (ht : tail.length ≤ 40)
+theorem opPriorRevert (hf : .shapella ≤ fork) (ht : tail.length ≤ 47)
     (hp : 128 ≤ p) (hb : p < 2 ^ 80) (badWeight : Bool) :
     Hoare fork (KnownAny (codeWith imm) message (if badWeight then 0x303f else 0x300d)
       tail size [(64, wordBytes (w p))] state substate rd) Failed := by

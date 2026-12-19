@@ -31,9 +31,9 @@ the parse and the filled prefix. The accepting branch establishes the last local
 theorem opCheckedLast {initial : State.TransactionState} {sig : ByteArray} {xs : List Approval}
     {ends ids : List Nat} {last : Approval} {prev value len start final proposal ret : U256}
     {answers : Nat → ByteArray → Bool}
-    (hf : .shapella ≤ fork) (ht : tail.length ≤ 19)
+    (hf : .shapella ≤ fork) (ht : tail.length ≤ 26)
     (parsed : Ends sig 0 xs ends) (count : ends.length = ids.length + 1)
-    (hl : sig.size < 2 ^ 61) (hb : base ≤ 736)
+    (hl : sig.size < 2 ^ 61) (hb : base ≤ 65536)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     (id : value.toNat % 2 ^ 160 = signerId final.toNat last)
     (positive : 0 < signerId final.toNat last) (verified : confirmed answers final.toNat last) :

@@ -41,7 +41,7 @@ theorem approvalLengthAt {off : Nat} (hf : .shapella ≤ fork)
     (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
     (hl : sig.size < 2 ^ 61) (hp : pos < sig.size)
-    (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 35) :
+    (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 42) :
     ∃ n, LengthResult sig pos n ∧
       Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w off :: w ret :: tail)
         size facts state substate .empty)
@@ -89,7 +89,7 @@ distance to the next approval. No memory, storage or substate changes. -/
 theorem approvalLength (hf : .shapella ≤ fork)
     (hd : message.data = messageCalldata sender hash sig)
     (hl : sig.size < 2 ^ 61) (hp : pos < sig.size)
-    (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 35) :
+    (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 42) :
     ∃ n, LengthResult sig pos n ∧
       Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: w ret :: tail)
         size facts state substate .empty)
@@ -113,7 +113,7 @@ The caller supplies the continuation for a malformed approval. -/
 theorem countLoop {off : Nat} {ret : U256} {refusal : Evm fork Nat → Prop}
     (hf : .shapella ≤ fork) (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
-    (hl : sig.size < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 25)
+    (hl : sig.size < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 32)
     (reject : ∀ pos count, Hoare fork (KnownAny (codeWith imm) message 0x2e4c
       (0 :: 0 :: countStackAt off ret sig.size pos count tail) size facts state substate .empty)
       (fun e => refusal e ∨ Failed e))
@@ -124,7 +124,7 @@ theorem countLoop {off : Nat} {ret : U256} {refusal : Evm fork Nat → Prop}
         KnownAny (codeWith imm) message 0x2e8d
           (countStackAt off ret sig.size sig.size (count + ends.length) tail)
           size facts state substate .empty e) ∨ Failed e) := by
-  have room : tail.length ≤ 30 := by omega
+  have room : tail.length ≤ 37 := by omega
   rcases Nat.eq_or_lt_of_le hp with rfl | lt
   · intro e he
     obtain ⟨last, steps, ok | fail⟩ := countDone hl tail room e he

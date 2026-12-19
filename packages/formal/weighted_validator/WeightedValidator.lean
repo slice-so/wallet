@@ -1,7 +1,5 @@
-import WeightedValidator.Proofs.OpMerkle
-import WeightedValidator.Proofs.OpUser
-import WeightedValidator.Proofs.OpDispatch
-import WeightedValidator.Proofs.OpEntry
+import WeightedValidator.Proofs.OpExample
+import WeightedValidator.Proofs.OpSound
 import WeightedValidator.Proofs.VerifyApprovals
 import WeightedValidator.Proofs.Message
 import WeightedValidator.CodeHash
@@ -45,70 +43,13 @@ theorem message_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Mess
     (fun _ h => h) (fun _ h => ⟨_, h⟩)
 
 /-- info: 'WeightedValidator.message_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms message_entry
-
-def exampleMessage (imm : Immutables) (fork : Fork) (data : ByteArray) (gas : Nat) : Message fork where
-  blockEnv :=
-    { chainId := 1
-      coinbase := 0
-      number := 0
-      gasLimit := 0
-      timestamp := 0
-      difficulty := 0
-      blockHashes := []
-      baseFeePerGas := fun _ => 0
-      prevRandao := fun _ => 0
-      excessBlobGas := fun _ => 0
-      parentBeaconBlockRoot := fun _ => 0
-      slotNumber := fun _ => 0 }
-  txEnv :=
-    { origin := 0
-      gasPrice := 0
-      blobVersionedHashes := fun _ => [] }
-  caller := 0
-  target := some 0
-  currentTarget := 0
-  gas := gas
-  value := 0
-  data := data
-  codeAddress := none
-  code := codeWith imm
-  depth := 0
-  shouldTransferValue := true
-  isStatic := false
-  disablePrecompiles := false
-
-/-- At any gas, dispatch and decoding either fail or enter validateUserOp with the
-tuple at byte 68 and the supplied hash, preserving state and substate. -/
-theorem op_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
-    (state : TransactionState) (substate : Substate) {op : PackedUserOperation} {hash : Nat}
-    (hcode : message.code = codeWith imm) (hdata : message.data = opCalldata op hash)
-    (hhash : hash < 2 ^ 256) (hsize : message.data.size < 2 ^ 61) :
-    ∃ frame, Reaches (Step fork)
-        (startFrame message state substate (GasMeter.start message.gas message.reservoir)) frame ∧
-      (KnownAny (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
-        96 [(64, wordBytes 128#256)] state substate .empty frame ∨ Failed frame) := by
-  have words := opWords op hash hhash
-  rw [← hdata] at words
-  obtain ⟨sel, offset, arg, size⟩ := words
-  refine any_of (cost := 297) (message := message) (state := state) (substate := substate)
-    (code := codeWith imm) (pc := 0) (stack := []) (size := 0) (facts := []) (rd := .empty)
-    (R := KnownAny (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
-      96 [(64, wordBytes 128#256)] state substate .empty) (fun _ _ h => KnownAny.of_addGas h) ?_ _
-    ⟨_, known_of_at_empty (at_startFrame hcode state substate)⟩
-  intro gas hg
-  exact Triple.consequence
-    (decodeOp (tail := message.data.size - 356) hfork sel offset arg (by omega) (by omega) hg)
-    (fun _ h => h) (fun _ h => ⟨_, h⟩)
+#guard_msgs in #print axioms message_entry
 
 /-- info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms op_entry
+#guard_msgs in #print axioms op_entry
 
 /-- info: 'WeightedValidator.operationFinal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms operationFinal
+#guard_msgs in #print axioms operationFinal
 
 /-- A Shapella call with all four byte strings empty satisfies the entry hypotheses. -/
 theorem op_entry_hypotheses :
@@ -123,38 +64,100 @@ theorem op_entry_hypotheses :
   decide
 
 /-- info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs in
-#print axioms op_entry_hypotheses
+#guard_msgs in #print axioms op_entry_hypotheses
 
 /--
 info: 'WeightedValidator.opParseToLoop' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms opParseToLoop
+#guard_msgs in #print axioms opParseToLoop
 
 /--
 info: 'WeightedValidator.opPriorStep' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms opPriorStep
+#guard_msgs in #print axioms opPriorStep
 
 /--
 info: 'WeightedValidator.opLastStep' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms opLastStep
+#guard_msgs in #print axioms opLastStep
 
 /-- info: 'WeightedValidator.opLoop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms opLoop
+#guard_msgs in #print axioms opLoop
 
 /-- info: 'WeightedValidator.opVerifyUserOp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms opVerifyUserOp
+#guard_msgs in #print axioms opVerifyUserOp
 
 /-- info: 'WeightedValidator.opMerkleHeader' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms opMerkleHeader
+#guard_msgs in #print axioms opMerkleHeader
+
+/-- info: 'WeightedValidator.opMerkleFields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleFields
+
+/-- info: 'WeightedValidator.opMerkleNext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleNext
+
+/-- info: 'WeightedValidator.opMerkleGuard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleGuard
+
+/-- info: 'WeightedValidator.opMerkleRead' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleRead
+
+/-- info: 'WeightedValidator.opMerkleAdvance' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleAdvance
+
+/-- info: 'WeightedValidator.opMerkleExit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleExit
+
+/-- info: 'WeightedValidator.opBatchStart' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchStart
+
+/-- info: 'WeightedValidator.opBatchFirst' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchFirst
+
+/-- info: 'WeightedValidator.opBatchSecond' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchSecond
+
+/-- info: 'WeightedValidator.exampleOpRun' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms exampleOpRun
+
+/-- info: 'WeightedValidator.opMerklePair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerklePair
+
+/-- info: 'WeightedValidator.opMerkleFold' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleFold
+
+/-- info: 'WeightedValidator.opMerkleRoot' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opMerkleRoot
+
+/-- info: 'WeightedValidator.opBatchRoots' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchRoots
+
+/-- info: 'WeightedValidator.opBatchEncode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchEncode
+
+/-- info: 'WeightedValidator.opBatchStruct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchStruct
+
+/-- info: 'WeightedValidator.opBatchReplay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchReplay
+
+/-- info: 'WeightedValidator.opBatchHashes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchHashes
+
+/-- info: 'WeightedValidator.opBatchSlice' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchSlice
+
+/-- info: 'WeightedValidator.opBatchReturn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opBatchReturn
+
+/-- info: 'WeightedValidator.opVerifyOperations' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms opVerifyOperations
+
+/-- info: 'WeightedValidator.op_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms op_sound
+
+/-- info: 'WeightedValidator.op_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms op_sound_hypotheses
 
 /-- The entry hypotheses hold for a call with an empty signature. -/
 theorem message_entry_hypotheses :
@@ -168,26 +171,22 @@ theorem message_entry_hypotheses :
 /--
 info: 'WeightedValidator.message_entry_hypotheses' depends on axioms: [propext, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_entry_hypotheses
+#guard_msgs in #print axioms message_entry_hypotheses
 
 /--
 info: 'WeightedValidator.zeroThreshold' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms zeroThreshold
+#guard_msgs in #print axioms zeroThreshold
 
 /--
 info: 'WeightedValidator.selectWord' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms selectWord
+#guard_msgs in #print axioms selectWord
 
 /--
 info: 'WeightedValidator.accepts_of_checked' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms accepts_of_checked
+#guard_msgs in #print axioms accepts_of_checked
 
 /-- From the Boolean returned by _verifySorted, at any gas, the frame either fails or
 returns its ERC-1271 word and keeps the state and substate. -/
@@ -210,8 +209,7 @@ theorem message_return {fork : Fork} {message : Message fork} {state : Transacti
 /--
 info: 'WeightedValidator.message_return' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_return
+#guard_msgs in #print axioms message_return
 
 /-- A zero threshold reaches the refusal word or an error, for any signature and gas,
 from the entry to _verifySorted. -/
@@ -233,8 +231,7 @@ theorem zero_threshold_return {fork : Fork} (hfork : .shapella ≤ fork)
 /--
 info: 'WeightedValidator.zero_threshold_return' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms zero_threshold_return
+#guard_msgs in #print axioms zero_threshold_return
 
 /-- Both Boolean exits and the zero-threshold branch have inhabited frame predicates.
 The frames here are constructed at their respective program counters. -/
@@ -269,8 +266,7 @@ theorem result_hypotheses (ok : Bool) (state : TransactionState) (substate : Sub
 /--
 info: 'WeightedValidator.result_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms result_hypotheses
+#guard_msgs in #print axioms result_hypotheses
 
 open EthLib.Execution.State.TransactionState (ReadsAs)
 
@@ -336,50 +332,42 @@ theorem message_refusal_hypotheses :
 /--
 info: 'WeightedValidator.message_refusal' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_refusal
+#guard_msgs in #print axioms message_refusal
 
 /--
 info: 'WeightedValidator.message_refusal_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_refusal_hypotheses
+#guard_msgs in #print axioms message_refusal_hypotheses
 
 /--
 info: 'WeightedValidator.bodyAny' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms bodyAny
+#guard_msgs in #print axioms bodyAny
 
 /--
 info: 'WeightedValidator.approvalEnds' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms approvalEnds
+#guard_msgs in #print axioms approvalEnds
 
 /--
 info: 'WeightedValidator.signerEntry' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms signerEntry
+#guard_msgs in #print axioms signerEntry
 
 /--
 info: 'WeightedValidator.keySigner' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms keySigner
+#guard_msgs in #print axioms keySigner
 
 /--
 info: 'WeightedValidator.approvalRecovered' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms approvalRecovered
+#guard_msgs in #print axioms approvalRecovered
 
 /--
 info: 'WeightedValidator.approvalOrder' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms approvalOrder
+#guard_msgs in #print axioms approvalOrder
 
 /-- The runtime domain and WeightedMessage bytes give the specified digest. -/
 theorem runtimeDigest_eq (self hash installHash : Nat) :
@@ -463,37 +451,31 @@ theorem message_sound_hypotheses :
 /--
 info: 'WeightedValidator.priorWeight' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms priorWeight
+#guard_msgs in #print axioms priorWeight
 
 /--
 info: 'WeightedValidator.lastWeight' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms lastWeight
+#guard_msgs in #print axioms lastWeight
 
 /--
 info: 'WeightedValidator.approvalLoop' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms approvalLoop
+#guard_msgs in #print axioms approvalLoop
 
 /--
 info: 'WeightedValidator.verifyApprovals' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms verifyApprovals
+#guard_msgs in #print axioms verifyApprovals
 
 /--
 info: 'WeightedValidator.message_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_sound
+#guard_msgs in #print axioms message_sound
 
 /--
 info: 'WeightedValidator.message_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
-#guard_msgs in
-#print axioms message_sound_hypotheses
+#guard_msgs in #print axioms message_sound_hypotheses
 
 end WeightedValidator

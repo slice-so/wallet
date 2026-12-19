@@ -29,7 +29,7 @@ theorem approvalKind (hf : .shapella ≤ fork)
     (ho : off < 2 ^ 61)
     (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
     (hp : pos < sig.size) (hl : sig.size < 2 ^ 61)
-    (tail : List U256) (ht : tail.length ≤ 40) :
+    (tail : List U256) (ht : tail.length ≤ 43) :
     Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w off :: tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x309e
@@ -51,7 +51,7 @@ def kindStack (off kind len pos ret : Nat) (tail : List U256) :=
 
 -- The two wallet exits join at the same stack cleanup.
 theorem walletLength (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
-    (ht : tail.length ≤ 35) :
+    (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off 0 len pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2478
@@ -79,7 +79,7 @@ theorem lengthReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (n : Nat) :
 
 -- The nonzero tag goes through a mask, a comparison and a short-circuit branch.
 theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
-    (hu : 1 < k) (ht : tail.length ≤ 35) :
+    (hu : 1 < k) (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off k len pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2478
@@ -103,7 +103,7 @@ theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
 -- A key needs a tag and both bytes of the first length before the slice.
 set_option maxHeartbeats 300000 in
 theorem keyHeader (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
-    (ht : tail.length ≤ 35) :
+    (ht : tail.length ≤ 42) :
     Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off 1 len pos ret tail)
       size facts state substate .empty)
       (fun e => (if pos + 3 ≤ len then KnownAny (codeWith imm) message 0x30e2

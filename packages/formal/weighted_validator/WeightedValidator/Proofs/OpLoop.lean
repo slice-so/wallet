@@ -33,7 +33,7 @@ private theorem extendPrefix {ids : List Nat} {ptr id : Nat} {facts : List (Nat 
 set_option maxHeartbeats 1200000 in
 /-- Each continuing proposal check fills one slot. The final check uses all those slots
 and the final digest. The parse bounds memory growth even after reaching threshold. -/
-theorem opLoop {imm : Immutables} {fork : Fork} {message : Message fork}
+theorem opLoop {dest : U256} {imm : Immutables} {fork : Fork} {message : Message fork}
     {state initial : TransactionState} {substate : Substate} {sig rd : ByteArray}
     {xs : List Approval} {ends : List Nat} {base offset n bound : Nat}
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat} {tail : List U256}
@@ -41,7 +41,8 @@ theorem opLoop {imm : Immutables} {fork : Fork} {message : Message fork}
     (hf : .shapella ≤ fork) (ready : PrecompileReady message initial (toAddressMasked 1))
     (hd : SignatureAt message.data sig offset) (hl : sig.size < 2 ^ 61)
     (parsed : Ends sig 0 xs ends) (count : ends.length = n + 1)
-    (lo : 128 ≤ base) (hb : base ≤ 736) (ht : tail.length ≤ 15)
+    (lo : 128 ≤ base) (hb : base ≤ 65536) (ht : tail.length ≤ 22)
+    (jump : isValidJumpDest (validJumpDestinations (codeWith imm)) dest.toNat = true)
     (fuel : Nat) (ids : List Nat) (prev old : U256) (free size : Nat)
     (facts : List (Nat × ByteArray)) (left : ids.length + fuel = ends.length)
     (hi : ids.length ≤ n) (reads : ReadsAs state initial) :
@@ -58,11 +59,11 @@ theorem opLoop {imm : Immutables} {fork : Fork} {message : Message fork}
     (∀ st ss output frame q t (ok : Bool), ReadsAs st initial → 128 ≤ q → q < 2 ^ 80 →
       (ok = true → OpChecked (verifierAnswers message initial) cfg proposal.toNat final.toNat
         ids (prev.toNat % 2 ^ 160) total (xs.drop ids.length)) →
-      KnownAny (codeWith imm) message 0x1c2e (w (if ok then 1 else 0) :: tail) t
+      KnownAny (codeWith imm) message dest.toNat (w (if ok then 1 else 0) :: tail) t
         [(64, wordBytes (w q))] st ss output frame → Safe bound (processRunner fork bound) Q frame) →
     KnownAny (codeWith imm) message 0x25f7
       (w ids.length :: opLastStack (w ptr) prev old (w total) (w base) (w cfg.threshold)
-        (w sig.size) (w offset) final proposal message.caller.toU256 (0x1c2e#256 :: tail))
+        (w sig.size) (w offset) final proposal message.caller.toU256 (dest :: tail))
       size ((64, wordBytes (w free)) :: facts) state substate rd e →
     Safe bound (processRunner fork bound) Q e := by
   induction fuel generalizing ids prev old free size facts state substate rd e with
@@ -139,7 +140,7 @@ theorem opLoop {imm : Immutables} {fork : Fork} {message : Message fork}
         exact ⟨by simp, by simp, fun _ h => by simp [h]⟩
     case neg =>
       rw [← eq] at header
-      refine Safe.of_any (opLastStep (size := t) (ids := ids) hf (by omega) (by omega) keep same parsed (by omega) hl hb answer
+      refine Safe.of_any (opLastStep (size := t) (ids := ids) hf (by omega) jump (by omega) keep same parsed (by omega) hl hb answer
         (List.mem_cons_of_mem _ header)
         (fun j h => ⟨(entries j h).1, List.mem_cons_of_mem _ (entries j h).2⟩)) ?_ returned
       rintro after ⟨st', ss', ok, unchanged, checked, gas, known⟩

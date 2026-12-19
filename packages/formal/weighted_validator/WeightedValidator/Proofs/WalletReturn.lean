@@ -18,7 +18,7 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
 /-- tryRecoverCalldata reads the returned word or the cleared word at 96 and restores
 the free pointer. The approval offsets above scratch memory survive both paths. -/
 theorem walletRead (hf : .shapella ≤ fork) (hs : 128 ≤ size)
-    (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 50)
+    (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 51)
     (flag value : U256) (hr : rd.size = 32 ∨ rd.size = 0 ∧ value = 0) :
     Hoare fork (KnownAny (codeWith imm) message 0x33e0
       (flag :: ptr :: 0 :: w 65 :: w (offset + 1 + pos) :: digest :: 0x31f0#256 :: tail)
@@ -62,7 +62,7 @@ theorem walletRead (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     exact Triple.of_imp fun _ h => ⟨_, h.mono (by simp; exact fun _ _ h => .inr (.inr h))⟩
 
 /-- A wallet result skips the key weight guard in _recoverSigner. -/
-theorem walletExit (ht : tail.length ≤ 35)
+theorem walletExit (ht : tail.length ≤ 37)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) (value : U256) :
     Hoare fork (KnownAny (codeWith imm) message 0x31f0
       (value :: signerStack offset pos 66 digest (account :: 0 :: ret :: tail))

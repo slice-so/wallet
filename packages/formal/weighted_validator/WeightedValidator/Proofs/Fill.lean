@@ -24,7 +24,7 @@ def arrayFacts (count : Nat) :=
   [(64, wordBytes (w (416 + 32 * count))), (384, wordBytes (w count))]
 
 -- The count check, allocation and pointer update precede the zero fill.
-theorem allocateHead (hc : 0 < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30) :
+theorem allocateHead (hc : 0 < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e8d (countStack len len count tail)
       384 [(64, wordBytes 384#256)] state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2ecb
@@ -44,7 +44,7 @@ theorem allocateHead (hc : 0 < count) (hb : count < 2 ^ 61) (ht : tail.length �
 
 /-- The copy from the end of calldata grows memory through the last array element. -/
 theorem allocateCopy (hf : .shapella ≤ fork) (hc : 0 < count) (hb : count < 2 ^ 61)
-    (hd : message.data.size < 2 ^ 256) (ht : tail.length ≤ 30) :
+    (hd : message.data.size < 2 ^ 256) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2ecb
       (416#256 :: w message.data.size :: w (32 * count) :: w (32 * count) :: 416#256 ::
         w count :: 384#256 :: countStack len len count tail)
@@ -68,7 +68,7 @@ variable {facts : List (Nat × ByteArray)} {pos i n : Nat}
 
 variable {base off size : Nat} {ret : U256}
 
-theorem fillCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30) :
+theorem fillCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 37) :
     Hoare fork (KnownAny (codeWith imm) message 0x2ed7 (fillStackAt base off ret len count pos i tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3071
@@ -82,7 +82,7 @@ theorem fillCall (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30
 
 -- The checked addition, array bounds check and address computation lead to MSTORE.
 theorem fillIndex (hbase : base < 2 ^ 64) (hi : i < count) (hb : count < 2 ^ 61) (hp : pos + n ≤ len)
-    (hl : len < 2 ^ 61) (ht : tail.length ≤ 30) (hc : (base, wordBytes (w count)) ∈ facts) :
+    (hl : len < 2 ^ 61) (ht : tail.length ≤ 37) (hc : (base, wordBytes (w count)) ∈ facts) :
     Hoare fork (KnownAny (codeWith imm) message 0x2eea (w n :: fillStackAt base off ret len count pos i tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2f14
@@ -105,7 +105,7 @@ theorem fillIndex (hbase : base < 2 ^ 64) (hi : i < count) (hb : count < 2 ^ 61)
   rw [show 32 * i + base + 32 = base + (32 + 32 * i) by omega]
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
-theorem fillStore (hbase : base < 2 ^ 64) (hs : base + 32 + 32 * count ≤ size) (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 30)
+theorem fillStore (hbase : base < 2 ^ 64) (hs : base + 32 + 32 * count ≤ size) (hi : i < count) (hb : count < 2 ^ 61) (ht : tail.length ≤ 37)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ base + 32 + 32 * i) :
     Hoare fork (KnownAny (codeWith imm) message 0x2f14
       (w (base + 32 + 32 * i) :: w pos :: fillStackAt base off ret len count pos i tail)
