@@ -1,4 +1,3 @@
-import { cosignedSessionSignerAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   concat,
@@ -6,7 +5,6 @@ import {
   encodeFunctionData,
   type Hex,
   isAddressEqual,
-  pad,
   parseAbi,
   slice,
   zeroAddress,
@@ -15,6 +13,10 @@ import {
 import { multicall } from "viem/actions"
 import { getAction } from "viem/utils"
 import { sliceWalletPermit2Address } from "./constants"
+import {
+  cosignedSessionConfiguration,
+  matchesCosignedSession
+} from "./cosignedSession"
 import { getSliceWalletCheckoutGrantTermsHash } from "./execution/checkoutLimits"
 import { kernelAccountAbi } from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
@@ -552,6 +554,34 @@ export const buildSliceWalletPermissionInstallCalls = async ({
   }
 }
 
+/**
+ * Whether the account holds this checkout or store-management key. Permission
+ * ids are only four bytes. A different key's policy can give it the same id,
+ * so the installed modules alone cannot prove which key the signer holds.
+ * App grants have no co-signer. Failed reads throw.
+ */
+export const isSliceWalletCosignedPermissionInstalled = async ({
+  client,
+  session
+}: {
+  client: BuildSliceWalletPermissionEnableTypedDataParameters["client"]
+  session: SliceWalletFrameSession
+}) => {
+  const coSigner = getSliceWalletSessionCoSigner(session)
+  if (coSigner === null) return false
+  const { installed } = await getKernelPermissionInstallState({
+    account: session.account,
+    client,
+    cosignedKey: {
+      permissionId: session.permissionId,
+      signerId: session.signerId,
+      coSigner
+    },
+    permission: createPermissionData(session)
+  })
+  return installed
+}
+
 /** Check all checkout modules and the exact signer coordinates together at one block. */
 export const isSliceWalletCheckoutPermissionInstalled = async ({
   blockNumber,
@@ -591,25 +621,20 @@ export const isSliceWalletCheckoutPermissionInstalled = async ({
         moduleRead(callPolicy),
         moduleRead(timestampPolicy),
         moduleRead(signer),
-        {
-          abi: cosignedSessionSignerAbi,
-          address: signer.module,
-          args: [
-            pad(permission.id, { dir: "right", size: 32 }),
-            session.account
-          ],
-          functionName: "configuration"
-        }
+        cosignedSessionConfiguration(
+          signer.module,
+          permission.id,
+          session.account
+        )
       ]
     })
   return (
     callInstalled &&
     timestampInstalled &&
     signerInstalled &&
-    stored[2] &&
-    isAddressEqual(stored[0], getSliceWalletSignerId(session.publicKey)) &&
-    isAddressEqual(
-      stored[1],
+    matchesCosignedSession(
+      stored,
+      getSliceWalletSignerId(session.publicKey),
       getSliceWalletSessionCoSigner(session) ?? zeroAddress
     )
   )

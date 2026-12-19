@@ -7,8 +7,12 @@ import {
   keccak256,
   numberToHex
 } from "viem"
-import { getCode, multicall } from "viem/actions"
+import { getCode, multicall, readContract } from "viem/actions"
 import { getAction } from "viem/utils"
+import {
+  cosignedSessionConfiguration,
+  matchesCosignedSession
+} from "../cosignedSession"
 import type {
   SliceKernelClient,
   SliceKernelPermissionData
@@ -68,33 +72,50 @@ export const getKernelPermissionInstallState = async ({
   account,
   blockNumber,
   client,
+  cosignedKey,
   permission
 }: {
   account: Address
   blockNumber?: bigint
   client: SliceKernelClient
+  cosignedKey?: { permissionId: Hex; signerId: Address; coSigner: Address }
   permission: SliceKernelPermissionData
 }) => {
+  const block = blockNumber === undefined ? {} : { blockNumber }
+  const configuration =
+    cosignedKey &&
+    cosignedSessionConfiguration(
+      permission.signer.address,
+      cosignedKey.permissionId,
+      account
+    )
   const code = await getAction(
     client,
     getCode,
     "getCode"
   )({
     address: account,
-    ...(blockNumber === undefined ? {} : { blockNumber })
+    ...block
   })
   if (code === undefined || code === "0x") {
+    // The signer's record lives outside the account. Its read must still throw on failure.
+    if (configuration)
+      await getAction(
+        client,
+        readContract,
+        "readContract"
+      )({ ...configuration, ...block })
     return { installNonce: 0n, installed: false }
   }
 
   const packages = getKernelPermissionInstalls(permission)
-  const contracts: readonly ContractFunctionParameters[] = [
+  const contracts = [
     {
       abi: kernelAccountAbi,
       address: account,
       args: [0n],
       functionName: "nonce"
-    },
+    } as const,
     ...packages.map((install) => ({
       abi: kernelAccountAbi,
       address: account,
@@ -104,7 +125,8 @@ export const getKernelPermissionInstallState = async ({
         getKernelPermissionInstallContext(permission.id, install)
       ] as const,
       functionName: "isModuleInstalled" as const
-    }))
+    })),
+    ...(configuration ? [configuration] : [])
   ]
   const [installNonce, ...moduleStates] = await getAction(
     client,
@@ -112,11 +134,24 @@ export const getKernelPermissionInstallState = async ({
     "multicall"
   )({
     allowFailure: false,
-    ...(blockNumber === undefined ? {} : { blockNumber }),
+    ...block,
     contracts
   })
   if (typeof installNonce !== "bigint") {
     throw new Error("Kernel permission install nonce response is invalid.")
+  }
+  if (cosignedKey) {
+    const stored = moduleStates.pop()
+    if (typeof stored !== "object")
+      throw new Error("Cosigned session configuration is unavailable.")
+    if (
+      !matchesCosignedSession(
+        stored,
+        cosignedKey.signerId,
+        cosignedKey.coSigner
+      )
+    )
+      return { installNonce, installed: false }
   }
   return {
     installNonce,

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test"
-import { createPublicClient, custom, type Hex, zeroAddress } from "viem"
+import {
+  type Address,
+  createPublicClient,
+  custom,
+  type Hex,
+  pad,
+  zeroAddress
+} from "viem"
 import { base } from "viem/chains"
+import { sliceWalletKernelAddresses } from "./constants"
 import {
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor
@@ -11,11 +19,13 @@ import {
   encodeSliceWalletCheckoutPermissionInstallCall,
   encodeSliceWalletPermissionInstallCall,
   getSliceWalletSessionCoSigner,
+  isSliceWalletCosignedPermissionInstalled,
   isSliceWalletPermissionInstallCall
 } from "./permission"
-import { getWalletPermissionId } from "./policy"
+import { createNativeTransferCallRule, getWalletPermissionId } from "./policy"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
+import type { SliceKernelClient } from "./types/kernel"
 import type { WalletPolicyDescriptor } from "./types/policy"
 
 const account = "0x2222222222222222222222222222222222222222" as const
@@ -156,6 +166,165 @@ describe("canonical permission install call", () => {
         session: management
       })
     ).toBe(false)
+  })
+})
+
+describe("installed co-signed permission", () => {
+  const {
+    scopedCallPolicy,
+    timestampPolicy,
+    cosignedSessionSigner,
+    slicerRegistryHook
+  } = sliceWalletKernelAddresses
+  const { permissionId, signerId } = management
+  const verify = async ({
+    deployed = true,
+    hookInstalled = true,
+    nonce = 1n,
+    stored = [signerId, coSigner, true]
+  }: {
+    deployed?: boolean
+    hookInstalled?: boolean
+    nonce?: bigint | null
+    stored?: readonly [Address, Address, boolean] | Error
+  } = {}) => {
+    const reads: string[] = []
+    const configuration = () => {
+      if (stored instanceof Error) throw stored
+      return stored
+    }
+    const client = Object.assign(Object.create(null) as SliceKernelClient, {
+      getCode: async ({ address }: { address: Address }) => {
+        expect(address).toBe(account)
+        reads.push("code")
+        return deployed ? "0x6000" : "0x"
+      },
+      readContract: async () => {
+        reads.push("configuration")
+        return configuration()
+      },
+      multicall: async ({
+        allowFailure,
+        contracts
+      }: {
+        allowFailure: boolean
+        contracts: readonly {
+          address: Address
+          functionName: string
+          args: readonly (Hex | bigint)[]
+        }[]
+      }) => {
+        reads.push("multicall")
+        expect(allowFailure).toBe(false)
+        expect(
+          contracts.map(({ address, functionName, args }) => [
+            address,
+            functionName,
+            ...args
+          ])
+        ).toEqual([
+          [account, "nonce", 0n],
+          [account, "isModuleInstalled", 5n, scopedCallPolicy, permissionId],
+          [account, "isModuleInstalled", 5n, timestampPolicy, permissionId],
+          [
+            account,
+            "isModuleInstalled",
+            6n,
+            cosignedSessionSigner,
+            permissionId
+          ],
+          [
+            account,
+            "isModuleInstalled",
+            11n,
+            slicerRegistryHook,
+            `0x0102${permissionId.slice(2)}${"00".repeat(16)}`
+          ],
+          [
+            cosignedSessionSigner,
+            "configuration",
+            pad(permissionId, { dir: "right", size: 32 }),
+            account
+          ]
+        ])
+        return [nonce, true, true, true, hookInstalled, configuration()]
+      }
+    })
+    const installed = await isSliceWalletCosignedPermissionInstalled({
+      client,
+      session: management
+    })
+    expect(reads).toEqual(["code", deployed ? "multicall" : "configuration"])
+    return installed
+  }
+
+  it("holds the exact key, co-signer and store modules in one batch after code", async () => {
+    expect(await verify()).toBe(true)
+  })
+
+  it("refuses an undeployed account and a missing scoped hook", async () => {
+    expect(await verify({ deployed: false })).toBe(false)
+    expect(await verify({ hookInstalled: false })).toBe(false)
+  })
+
+  it("excludes an app grant without reading the chain", async () => {
+    const policy = {
+      account,
+      chainId: base.id,
+      calls: [createNativeTransferCallRule({ recipient: store })],
+      grantKind: "generic",
+      feeLimit: { allowance: 1n, periodSec: 86_400 },
+      rateLimit: { count: 1, intervalSec: 60 },
+      spendingLimits: [],
+      validAfter: management.policy.validAfter,
+      validUntil: management.policy.validUntil,
+      version: 1
+    } satisfies WalletPolicyDescriptor
+    const client = createPublicClient({
+      chain: base,
+      transport: custom(
+        {
+          async request() {
+            throw new Error("Unexpected RPC")
+          }
+        },
+        { retryCount: 0 }
+      )
+    })
+    expect(
+      await isSliceWalletCosignedPermissionInstalled({
+        client,
+        session: {
+          account,
+          chainId: base.id,
+          expiresAt: policy.validUntil,
+          grantKind: policy.grantKind,
+          policy,
+          publicKey: management.publicKey,
+          permissionId: getWalletPermissionId(policy, signerId),
+          signerId
+        }
+      })
+    ).toBe(false)
+  })
+
+  it("refuses another signer at the same four-byte id", async () => {
+    expect(await verify({ stored: [store, coSigner, true] })).toBe(false)
+  })
+
+  it("refuses another co-signer", async () => {
+    expect(await verify({ stored: [signerId, store, true] })).toBe(false)
+  })
+
+  it("refuses an uninitialized record", async () => {
+    expect(await verify({ stored: [signerId, coSigner, false] })).toBe(false)
+  })
+
+  it("throws on an invalid nonce and failed signer reads, even without code", async () => {
+    await expect(verify({ nonce: null })).rejects.toThrow("install nonce")
+    const stored = new Error("Signer read failed")
+    await expect(verify({ stored })).rejects.toThrow(stored)
+    await expect(verify({ deployed: false, stored })).rejects.toThrow(stored)
   })
 })
 
