@@ -48,8 +48,14 @@ theorem message_sound {fork : Fork} (hfork : .dencun ≤ fork) {message : Messag
     rintro e ⟨s, t, reads, hk⟩
     refine Safe.of_any (enterParseAny hf _ _ _ _ _ hn) ?_ hk
     intro parse start
-    -- At 0x2e33 prove _approvalEnds for nonempty input and carry Checked through
-    -- _verifySorted. Relate runtimeDigest to digest and use message_return at 0x223b.
+    refine Safe.of_any (approvalEnds hf hdata hsig (fun h => hz (.inr h)) _ _) ?_ start
+    rintro after (refusal | ⟨xs, ends, offsets, parsed, positive, room, ready⟩)
+    · refine Safe.of_any (message_return (p := 416) (by decide) (by decide) false
+        _ _ _ _ _ _ _) ?_ refusal
+      rintro last ⟨stop, -, out, eq, -⟩
+      exact Safe.of_stopped stop fun _ => ⟨eq.symm ▸ reads, .inl out⟩
+    -- At 0x29e4 carry Checked through _verifySorted. Relate runtimeDigest to digest
+    -- and use message_return at 0x223b.
     sorry
   · exact Safe.of_reaches (steps.mono fun hs => .step hs) (Safe.of_failed failed)
 

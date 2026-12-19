@@ -349,6 +349,14 @@ The bytecode proofs also cover these segments:
   computes `runtimeDigest` with the install hash. It reaches `_verifySorted` or fails.
   `enterParseAny` takes the nonzero threshold branch to `_approvalEnds`. `emptyParse`
   follows both empty loops and the zero approval count to the Boolean refusal.
+- For nonempty signatures, `approvalEnds` runs both loops at any gas. At both call sites
+  `approvalLength` returns the distance to the next approval or zero on a malformed entry.
+  `countApprovals` counts a complete parse or follows the empty-array exit to refusal.
+  `fillLoop` writes the end offsets of that same parse. On reaching the approval checks,
+  `Ends.spec` gives `Parsed` and bounds the count by one approval per 26 signature bytes.
+- `signerEntry` follows a parsed approval from `_recoverSigner` through the tag check in
+  `_approvalSigner`. A wallet passes the 65 bytes after the tag to `tryRecoverCalldata`.
+  A key reaches the code that reads the signer length.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
@@ -357,7 +365,7 @@ The bytecode proofs also cover these segments:
 - `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
   signer and weight checks, it proves `accepts` for any number of approvals.
 
-For a positive threshold and nonempty signature, the proof from `_approvalEnds` through the
-approval checks is open. The runtime hashes the name and version strings. `CodeHash.lean`
+For a positive threshold and a complete nonempty parse, the signer and weight checks
+in `_verifySorted` remain open. The runtime hashes the name and version strings. `CodeHash.lean`
 tests their hashes against the constants in `digest` at build time. Equality of the digests
 is unproved. The user-operation path is outside this coverage.

@@ -1,4 +1,5 @@
-import WeightedValidator.Proofs.Parse
+import WeightedValidator.Proofs.ApprovalEnds
+import WeightedValidator.Proofs.SignerEntry
 import WeightedValidator.Proofs.Message
 import WeightedValidator.Proofs.Approvals
 import WeightedValidator.CodeHash
@@ -272,5 +273,17 @@ info: 'WeightedValidator.bodyAny' depends on axioms: [propext, Classical.choice,
 -/
 #guard_msgs in
 #print axioms bodyAny
+
+/--
+info: 'WeightedValidator.approvalEnds' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms approvalEnds
+
+/--
+info: 'WeightedValidator.signerEntry' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms signerEntry
 
 end WeightedValidator

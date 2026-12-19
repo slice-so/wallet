@@ -371,8 +371,8 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For a nonempty signature and positive threshold, the parse, signer checks and accumulation
-remain open. There is no proof that acceptance implies `accepts`, or that a verifier call
+For a nonempty signature and positive threshold, signer checks and accumulation remain
+open after the parse. There is no proof that acceptance implies `accepts`, or that a verifier call
 occurs only for a signer with positive weight. No user operation, installation or owner
 mutation is covered.
 
@@ -387,6 +387,15 @@ mutation is covered.
   at build time only. `enterParseAny` takes a nonzero threshold at `_verifySorted`.
   The gas bounds in `messageBody`, `emptyParse`, `zeroExit` and `zeroRun` are internal
   to the segment proofs and the witness.
+- `approvalEnds` starts with the stack and memory from `enterParseAny`. It takes `hf`
+  (Shapella or later), `hd` (canonical message calldata), `hl` (fewer than `2 ^ 61`
+  signature bytes) and `hne` (nonempty signature). It assumes no gas bound. It reaches
+  Boolean refusal, reaches the first approval check with a complete parse and its array
+  of end offsets, or stops with an error. It establishes no signer identity.
+- `signerEntry` assumes `hf`, `hd` and `hl` as above, `ha` (one successful `nextApproval`)
+  and `ht` (at most 50 words below the approval and digest). It starts at `_recoverSigner`
+  with that approval's offset and length. The connection to the array reads in `_approval`,
+  ECRECOVER, the key hash and the verifier call remain open.
 - `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
   `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
   and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).
