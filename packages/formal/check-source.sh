@@ -3,7 +3,7 @@
 set -euo pipefail
 project=${PWD##*/}
 # `Wip/` holds unfinished proofs that no built module imports.
-if grep -rn --include='*.lean' -E '\b(sorry|admit|native_decide|bv_decide|implemented_by|unsafe)\b|^[[:space:]]*axiom[[:space:]]+' \
+if grep -rn --include='*.lean' -E '\b(sorry|axiom|admit|native_decide|bv_decide|implemented_by|unsafe)\b' \
   --exclude-dir=.lake --exclude-dir=Wip .; then
   echo "$project: forbidden term" >&2
   exit 1
