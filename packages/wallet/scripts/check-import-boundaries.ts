@@ -1,6 +1,5 @@
 import { relative, resolve, sep } from "node:path"
-// TypeScript 7 has no programmatic compiler API; the boundary checks need
-// type-only import detection, so they pin the official TS6 compiler package.
+// Use the in-process TypeScript 6 parser to include type-only imports.
 import ts from "@typescript/typescript6"
 
 const defaultPackageRoot = resolve(import.meta.dir, "..")
