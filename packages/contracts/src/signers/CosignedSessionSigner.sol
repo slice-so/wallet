@@ -89,7 +89,7 @@ contract CosignedSessionSigner is EIP712, SignerBase {
             return SIG_VALIDATION_FAILED_UINT;
         }
         uint256 tail = userOp.signature.length - TAIL_LENGTH;
-        uint256 signerEnd = 2 + uint16(bytes2(userOp.signature[0:2]));
+        uint256 signerEnd = 2 + uint256(uint16(bytes2(userOp.signature[0:2])));
         uint48 validUntil = uint48(bytes6(userOp.signature[tail + 65:tail + 71]));
         if (signerEnd > tail || validUntil == 0) return SIG_VALIDATION_FAILED_UINT;
         uint128 maxAccountFee = uint128(bytes16(userOp.signature[tail + 71:]));

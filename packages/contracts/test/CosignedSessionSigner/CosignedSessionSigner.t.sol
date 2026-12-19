@@ -58,7 +58,7 @@ contract CosignedSessionSignerTest is Test {
     /// @dev The test operation's most possible cost: (3 + 4 + 5) gas at 7 wei.
     uint128 private constant MAX_ACCOUNT_FEE = 84;
     bytes4 private constant ERC1271_INVALID = 0xffffffff;
-    address private constant PINNED_CREATE2_ADDRESS = 0xf357D7b81AC71cE741FCed155C4713558A580E83;
+    address private constant PINNED_CREATE2_ADDRESS = 0x33aDD413E552D9F691a3DDD229C9CFFD210F9c40;
 
     CosignedSessionSignerHarness private signer;
     address private verifier;
@@ -359,6 +359,17 @@ contract CosignedSessionSignerTest is Test {
     function testFuzzMalformedSignatureLength(bytes calldata signature) public {
         vm.prank(KERNEL);
         assertEq(signer.checkUserOpSignature(PERMISSION_ID, userOperation(signature), USER_OP_HASH), 1);
+    }
+
+    /// @dev A signer length past the signature fails like a wrong signature, up to the most two bytes state.
+    function testSignerLengthPastTheSignatureFails() public {
+        bytes memory rest = new bytes(108);
+        uint16[3] memory lengths = [uint16(0xfffd), 0xfffe, 0xffff];
+        for (uint256 i; i < lengths.length; i++) {
+            PackedUserOperation memory userOp = userOperation(abi.encodePacked(lengths[i], rest));
+            vm.prank(KERNEL);
+            assertEq(signer.checkUserOpSignature(PERMISSION_ID, userOp, USER_OP_HASH), 1);
+        }
     }
 
     function expectInvalidPublicKey(bytes memory configuredSessionSigner) private {

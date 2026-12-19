@@ -15,11 +15,11 @@ const proposal = {
 describe("co-signed session proposal fingerprint", () => {
   test("matches a stable regression vector", () => {
     // The domain uses the manifest's deterministic CosignedSessionSigner
-    // ("CosignedSessionSigner", "0.0.1", at 0xf357D7…580E83 on Base); the vector
+    // ("CosignedSessionSigner", "0.0.1", at 0x33aDD4…9F9c40 on Base); the vector
     // was cross-checked against the contract's PROPOSAL_TYPEHASH, encoded by
     // hand with `cast`.
     expect(hashSliceWalletSessionProposal(proposal)).toBe(
-      "0xb8a5d76eb40e54f9e7e183c0118a9a0c8a916c490ba7123232d1c68d44985026"
+      "0x7947c1b28b24fa35b3f4032eafd2abf9b174f7f7665658f3e8f3c54c649b1835"
     )
   })
 
