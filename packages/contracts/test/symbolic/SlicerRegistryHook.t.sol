@@ -7,6 +7,7 @@ import {Multicall} from "@openzeppelin-4.8.0/utils/Multicall.sol";
 import {IFundsModule, IHook, IProductsModule, ISliceCore, ISlicer} from "slice/interfaces.sol";
 import {HookTarget, HookScope} from "slice/types/Hook.sol";
 import {SliceParams} from "slice/types/Inputs.sol";
+import {Contracts} from "slice/utils/Contracts.sol";
 import {SlicerRegistryHook} from "src/hooks/SlicerRegistryHook.sol";
 import {IERC7579Account} from "src/interfaces/IERC7579Account.sol";
 import {Execution} from "src/kernel-v3/src/types/Structs.sol";
@@ -25,9 +26,9 @@ contract SlicerRegistryHookSymbolic is Test {
     address private constant ACCOUNT = address(0xABCD);
     address private constant OTHER = address(0xDCBA);
     address private constant STORE = address(0xCAFE);
-    address private constant CORE = 0x5Cef0380cE0aD3DAEefef8bDb85dBDeD7965adf9;
+    address private constant CORE = address(Contracts.SLICE_CORE);
     bytes32 private constant ID = bytes32(hex"010211223344");
-    address private constant PRODUCTS = 0xb9d5B99d5D0fA04dD7eb2b0CD7753317C2ea1a84;
+    address private constant PRODUCTS = address(Contracts.PRODUCTS_MODULE);
     bytes32 private constant SECOND = bytes32(hex"010255667788");
     SlicerRegistryHook private hook;
 

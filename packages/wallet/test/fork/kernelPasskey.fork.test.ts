@@ -36,7 +36,8 @@ import {
   getSliceWalletCredentialIdHash,
   parseSliceWalletCeremonyRootSignRequest,
   type SliceWalletSignerFrameClient,
-  type SliceWalletUnsignedUserOperation
+  type SliceWalletUnsignedUserOperation,
+  sliceWalletRecoveryOperationGas
 } from "@slicekit/wallet"
 import {
   getSliceWalletPermissionUnavailableReason,
@@ -207,13 +208,6 @@ const kernelFactoryGetAddressAbi = [
     type: "function"
   }
 ] as const
-const recoveryGas = {
-  callGasLimit: 800_000n,
-  maxFeePerGas: parseGwei("1"),
-  maxPriorityFeePerGas: parseGwei("0.1"),
-  preVerificationGas: 160_000n,
-  verificationGasLimit: 2_500_000n
-} as const
 
 const createForkPublicClient = () =>
   createPublicClient({ chain: forkChain, transport: http(rpcUrl) })
@@ -798,7 +792,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
             account: recoveryAccount,
             calls,
             chainId: forkChain.id,
-            gas: recoveryGas
+            gas: sliceWalletRecoveryOperationGas
           })
         )
       ).rejects.toThrow()
@@ -815,7 +809,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
               })
             ],
             chainId: forkChain.id,
-            gas: recoveryGas
+            gas: sliceWalletRecoveryOperationGas
           })
         )
       ).toBe(true)
@@ -852,7 +846,7 @@ runForkTests("KernelUUPS v4 Base fork", () => {
             account: recoveryAccount,
             calls,
             chainId: forkChain.id,
-            gas: recoveryGas
+            gas: sliceWalletRecoveryOperationGas
           })
         )
       ).toBe(true)
