@@ -1,0 +1,19 @@
+name = "bytecode-logic"
+version = "0.1.0"
+defaultTargets = ["BytecodeLogic"]
+# The Lake packages, shared by every project of the folder.
+packagesDir = "../.lake/packages"
+
+[leanOptions]
+warningAsError = true
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# The EVM, its interpreter and the program logic over its bytecode, at a pinned commit.
+[[require]]
+name = "EthLib"
+git = "https://github.com/ethereum/EthLib"
+rev = "e23e423c11bf2fbd9e9324386f35c2d8d04e81e0"
+
+[[lean_lib]]
+name = "BytecodeLogic"

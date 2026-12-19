@@ -1,0 +1,411 @@
+# Limitations
+
+What the end theorems do not prove, and each hypothesis that restricts them: those of
+`composite_key_verifier`, those of `p256_key_verifier`, those of
+`authorization_revocation_registry`, then the model and the trusted base that they share.
+
+## `composite_key_verifier`
+
+### What `verify_sound` does not say
+
+- It is soundness only. It bounds no gas, and it does not say that a call with a valid signature
+  returns the word of acceptance: the code refuses whenever a call to ECRECOVER or to a verifier
+  fails, for too little gas or too deep a stack, even for a signature that `accepts` accepts.
+  That valid signatures are accepted, with enough gas, is proved by `verify_decides` for calls
+  whose verifiers settle on the call data they are sent (`VerifiersSettle`, below), and by
+  `verify_decides_addresses` for keys whose members are all addresses.
+- It says nothing of a run that ends with an error, such as running out of gas or a revert: not
+  its output, and not that it cannot happen.
+- Its state is that of `ReadsAs`: the same account, storage and transient storage at every
+  address, and the same code at every code hash. The records of what the run read, the original
+  words of storage and the record of created accounts may differ. It says nothing of the
+  substate (the accessed addresses and storage keys, logs, refunds).
+- What a verifier answers is `verifierAnswers`, defined from `Accepting` (below), not from what a
+  given verifier's code does. For a key whose members are all 20-byte addresses, `accepts` asks no
+  verifier (`accepts_addresses`).
+
+### `Accepting`
+
+`Assumptions.lean` defines what it is for the verifier at an address to accept call data, for the
+call of `verify` that starts from a state: some message that the code's STATICCALL would send it
+with that call data (`VerifierMessage`: the sender, no value, static, one frame deeper, the
+verifier's code or, from Pectra, that of its EIP-7702 delegate), with some gas, from some state
+that reads as the start state and some substate, ends with no error and returns an output whose
+size, counted as RETURNDATASIZE counts it modulo `2 ^ 256`, is 32, and whose first 32 bytes are
+the word of acceptance. It is an existential over the gas and the substate of the verifier's
+message: a verifier that accepts with some gas and refuses with other gas is `Accepting`. An
+output whose size is 32 more than a nonzero multiple of `2 ^ 256` counts as 32 bytes, as the code
+counts it.
+
+### Hypotheses of `verify_sound`
+
+- `hfork`: the fork is Shapella or later, the first with PUSH0, which the bytecode uses.
+- `hcode`, `hdata`: the message runs the bytecode with the canonical ABI encoding of
+  `verify(key, hash, signature)` (`verifyCalldata`). Other call data is not covered: another
+  selector, or an encoding whose offsets or lengths differ, makes the decoder revert or read
+  other bytes.
+- `hvalue`: the message moves no value. `verify` is not payable, and a call with value reverts;
+  that is not proved.
+- `hprecompile`: the message's code address is no precompile.
+- `hhash`: the hash is a word, as a `bytes32` is.
+- `hkey`, `hsig`: the key and the signature are below `2 ^ 61` bytes. Call data that large costs
+  far more gas than a block holds.
+- `hrecover` (`RecoverReady`): the transaction runs ECRECOVER at address 1 (its map of precompiles
+  takes address 1 to itself, as it does unless a simulation moves a precompile), and the account
+  at address 1 holds no code.
+- `hrun`, `herr`: the theorem is about a run that ends without an error.
+
+It takes no hypothesis on gas, on the depth of the message, or on the verifiers.
+`verify_sound_hypotheses` shows that its hypotheses hold together.
+
+### Hypotheses of `verify_decides_addresses`
+
+`hfork`, `hcode`, `hdata`, `hvalue`, `hprecompile`, `hhash`, `hkey`, `hsig` and `hrecover` are
+those of `verify_sound`, and:
+
+- `haddresses` (`AddressKey`): each of the key's `count` members has the length 20, so that the
+  members are 22 bytes apart from byte 2. A key with a longer member is not covered.
+- `hdepth`: the message is at a depth that leaves room for one more frame, the call to ECRECOVER.
+  Deeper, the code reads no address and refuses.
+- `hgas`: the message has `verifyGas key` gas at least: 3000, and 9500 for each of the key's
+  `count` members. The bound is an upper bound on what the code spends, not the exact cost. With
+  less gas the theorem says nothing; `verify_sound` still holds.
+- `hword`: the gas of the message is below `2 ^ 256`. The code passes its gas to ECRECOVER as a
+  word.
+
+It says nothing of the substate, as `verify_sound`. `verify_decides_addresses_hypotheses` shows
+that its hypotheses hold together, with a key of one address; no theorem exhibits a signature
+that the code accepts for a key of addresses, which would take evaluating ECRECOVER.
+
+### Hypotheses of `verify_decides`
+
+`hfork`, `hcode`, `hdata`, `hvalue`, `hprecompile`, `hhash`, `hkey`, `hsig` and `hrecover` are
+those of `verify_sound`, and:
+
+- `hsettle` (`VerifiersSettle message state key hash signature need`): each verifier settles with
+  `need` gas on each call data that the call can send it (`VerifierSettles`). Those call data are,
+  for each index `i` below the key's count whose member (`keyMember key i`) is longer than 20
+  bytes, and each byte `a` of the signature that holds `i` and from which an entry (its index, its
+  2-byte length `N` and `N` bytes) lies in the signature (any such byte, not only where the
+  signature's entries start), the call data of
+  `verify(rest, digest, entry)`, where `rest` is the member after its first 20 bytes, `digest` is
+  the EIP-712 digest of `hash` for the account that runs the code, and `entry` is the entry's `N`
+  bytes; the verifier is the address in the member's first 20 bytes. For each of them: the
+  verifier's code is in the start state, along its route (its own code or, from Pectra, that of
+  its EIP-7702 delegate); each message that the code's STATICCALL sends it with that call data and
+  `need` gas at least, from any state that reads as the start state and any substate, ends in a
+  frame (`processMessage` returns one rather than an error of its own); when that frame has no
+  error it has used at most `need` gas; and it has no error and returns 32 bytes that are the word
+  of acceptance exactly when the verifier is `Accepting` that call data. So, on those call data,
+  its answer depends neither on gas beyond `need`, nor on the substate (whether an address or a
+  storage key is warm or cold), nor on the records of what the run read. Nothing is asked of other
+  call data, so a verifier whose gas grows with its call data meets it with a `need` that covers
+  the call data of this signature. The theorem says nothing for a verifier that does not meet
+  this. `verify_decides_hypotheses` shows it of a verifier that holds no code, and
+  `verifierSettles_accept` (`Proofs/Example.lean`) of a verifier whose code returns the word of
+  acceptance for every call; no theorem proves it of a verifier that checks signatures.
+- `hdepth`: the message is at a depth that leaves room for one more frame, the call to ECRECOVER
+  or to a verifier. Deeper, the code refuses.
+- `hgas`: the message has `verifyGasWith need key signature` gas at least:
+  `3000 + count * (23400 + need) + need / 63 + 1 + 64 * (600 + top) + top`, with `count` the
+  key's second byte and `top` the price (`memoryGasCost`) of `memoryTop key signature` bytes of
+  memory, `546 + 240 * count + key.size + signature.size`, which bounds the memory that the call
+  reaches. `need / 63 + 1` and `64 * (600 + top)` are kept at each call to a verifier, not spent:
+  the STATICCALL forwards all but one 64th of the gas left, and the code must still refuse with
+  the 64th it kept. The bound is an upper bound on what the code needs, not the exact cost. For a
+  key of 2 members, 100 bytes, a signature of 12,000 bytes and `need` of 2,000,000 it is
+  4,221,477. With less gas the theorem says nothing; `verify_sound` still holds.
+- `hword`: the gas of the message is below `2 ^ 256`. The code passes its gas to ECRECOVER and to
+  the verifiers as a word.
+
+It says nothing of the substate, as `verify_sound`. `verify_decides_hypotheses` shows that its
+hypotheses hold together, with a key whose one member is a verifier at an address that holds no
+code and that the transaction maps to no precompile, and a signature with one entry for that
+member, so that `hsettle` asks something of that verifier; such a verifier settles on any call
+data with any `need` and is never `Accepting`.
+
+`verify_accepts_example` exhibits one call that the code accepts, through `verify_decides`: its
+key's one member names a verifier whose code (`ACCEPT_CODE`, `Proofs/Example.lean`) returns the
+word of acceptance for every call, so it is `Accepting` every call data and settles with 16 gas.
+That verifier checks nothing. No theorem exhibits an accepted signature with ECDSA recovery or
+with a verifier that checks a signature. The example's state holds the verifier's code at a fixed
+code hash other than that of the empty code, not at the Keccak-256 of the code: showing that the
+Keccak-256 of the code is not the hash of the empty code would take evaluating Keccak-256.
+
+### Hypotheses of `verify_refuses_malformed_header`
+
+`hfork`, `hcode`, `hdata`, `hvalue`, `hprecompile`, `hhash`, `hkey` and `hsig` are those of
+`verify_sound`, and:
+
+- `hgas`: the message has 1700 gas at least. With less, the theorem says nothing.
+- `hbad`: the key's header is malformed.
+
+`verify_refuses_empty_key` shows that the hypotheses on the key and the signature hold.
+
+### Hypotheses of `verify_refuses_empty_signature`
+
+`hfork`, `hcode`, `hvalue`, `hprecompile`, `hhash` and `hkey` are those of `verify_sound`, and:
+
+- `hdata`: the call data is `verifyCalldata key hash ""`, the signature empty.
+- `hgas`: the message has 400,000 gas at least, enough for a count of 255 members. With less,
+  the theorem says nothing.
+
+It holds for every key below `2 ^ 61` bytes, so its hypotheses hold.
+
+## `p256_key_verifier`
+
+### What `verify_sound` does not say
+
+- It is soundness only. It bounds no gas, and it does not say that a call with a valid signature
+  returns the word of acceptance: where `CANARY` holds code, the code takes a failed call of
+  P256VERIFY as a refusal, with no error, even for a signature that `accepts` accepts. That valid
+  signatures are accepted, with enough gas and room for the calls, is `verify_decides_canary`,
+  where `CANARY` holds code. No theorem says it where `CANARY` holds no code.
+- It says nothing of a run that ends with an error: not its output, and not that it cannot
+  happen. The code reverts when its call of SHA-256 fails in the branch of a 64-byte signature,
+  and stops at INVALID when a call of SHA-256 fails in Solady's `WebAuthn.verify` or when the call
+  of the fallback verifier fails.
+- Its state is that of `ReadsAs`, as `composite_key_verifier`'s, and it says nothing of the
+  substate.
+- The P-256 decision is `p256Answers`, not what the fallback verifier's code does. Where `CANARY`
+  holds no code, the code sends each signature that P256VERIFY does not accept to the fallback
+  verifier, and `accepts` then holds with whatever that verifier accepts (`FallbackAccepting`,
+  below). No theorem is about the fallback verifier's code. Where `CANARY` holds code, the
+  decision is P256VERIFY's alone (`accepts_canary`).
+
+### `accepts`
+
+`Spec.lean` states what the contract documents. For a passkey that is less than WebAuthn asks of
+an assertion.
+
+- The key is 64 bytes, `x ‖ y`, each below `p`, on the curve. `accepts` refuses any other key.
+- A signature of 64 bytes is `r ‖ s` over the SHA-256 of the 32 bytes of the hash.
+- Any other signature is read as `r ‖ s ‖ L ‖ authenticatorData ‖ tail`, with `L` the 2-byte
+  length of the authenticator data, and refused when it is shorter than 66 bytes or than
+  `66 + L`. `accepts` asks that the authenticator data is longer than 32 bytes and that its byte
+  32 has the flags of user presence and of user verification (`0x05`), that the tail is not empty
+  and starts with `"`, and that `r`, `s` sign the SHA-256 of the authenticator data followed by
+  the SHA-256 of the client data, which is `{"type":"webauthn.get","challenge":"`, the base64url
+  of the hash, and the tail. It asks nothing else of the authenticator data (the hash of the
+  relying party's identifier, the counter) and nothing of the tail after its first byte (the
+  origin, or that the client data is well-formed JSON).
+- In both forms `s ≤ ⌊n / 2⌋`, and the P-256 decision is a parameter: `p256Answers` in
+  `verify_sound`, EthLib's P256VERIFY (`precompileValid`) in `verify_decides_canary`. No theorem
+  relates P256VERIFY to ECDSA over P-256 as mathematics, or EthLib's SHA-256 to the standard.
+
+### `FallbackAccepting`
+
+`Assumptions.lean` defines what it is for the fallback verifier to accept 160 bytes, for the call
+of `verify` that starts from a state: some message that the code's STATICCALL would send it with
+those bytes as call data (`VerifierMessage`), with some gas, from some state that reads as the
+start state and some substate, ends with no error and returns at least 32 bytes whose first 32 are
+the word 1. It is an existential over the gas and the substate of that message: a verifier that
+accepts with some gas and refuses with other gas is `FallbackAccepting`.
+
+### Hypotheses of `verify_sound`
+
+- `hfork`: the fork is Fusaka or later, the first with P256VERIFY at `0x100`.
+- `hcode`, `hdata`, `hvalue`, `hprecompile`, `hhash`: as `composite_key_verifier`'s `verify_sound`
+  takes them.
+- `hkey`: the key is below `2 ^ 61` bytes.
+- `hsig`: the signature is below `2 ^ 31` bytes; the proofs keep the offsets of memory below
+  `2 ^ 32`. Call data that large costs far more gas than a block holds.
+- `hsha`, `hp256` (`PrecompileReady` at addresses 2 and `0x100`): the transaction runs SHA-256 and
+  P256VERIFY at their addresses (its map of precompiles takes each address to itself), and the
+  accounts at those addresses hold no code.
+- `hzero` (`ZeroReady`): the account at address 0 holds no code, and the transaction maps address
+  0 to no precompile. When its first call of SHA-256 fails, Solady's `WebAuthn.verify` sends its
+  second call to address 0, and the theorem needs that call to return nothing, so that the code
+  stops at INVALID.
+- `hfallback`: `FALLBACK_VERIFIER` holds code. After a refusal by Solady's `WebAuthn.verify`, the
+  code runs `hasPrecompileOrVerifier`, which asks P256VERIFY a fixed question and reads whether
+  `FALLBACK_VERIFIER` holds code: with code there the refusal stands, whatever P256VERIFY
+  answers. With no code there, and P256VERIFY not accepting the fixed question, the code checks
+  the signature again with a third verifier, at `0xc2b78104907F722DABAc4C69f826a522B2754De4`.
+  The theorems do not cover that path.
+- `hrun`, `herr`: the theorem is about a run that ends without an error.
+
+It takes no hypothesis on gas, on the depth of the message, or on `CANARY`.
+`verify_sound_hypotheses` shows that its hypotheses hold together, for every key, hash and
+signature within `hhash`, `hkey` and `hsig`.
+
+### Hypotheses of `verify_decides_canary`
+
+`hfork`, `hcode`, `hdata`, `hvalue`, `hprecompile`, `hhash`, `hkey`, `hsig`, `hsha`, `hp256` and
+`hfallback` are those of `verify_sound`, and:
+
+- `hcanary`: `CANARY` holds code, so that the code takes P256VERIFY's answer as final. Without it
+  the theorem says nothing: the code then asks the fallback verifier whenever P256VERIFY does not
+  accept, and no theorem bounds that verifier's gas or says what it answers. `verify_sound` still
+  holds.
+- `hdepth`: the message is at a depth that leaves room for one more frame, the calls to SHA-256
+  and to P256VERIFY. Deeper, those calls fail.
+- `hgas`: the message has `verifyGas signature` gas at least: 18,700 for a signature of 64 bytes;
+  for a signature of any other length `n`,
+  `42300 + 4 * n + 2 * memoryGasCost (1248 + (n + 31) / 32 * 32)`, which is 43,194 for 156
+  bytes. The bound is an upper bound on what the code needs, not the exact cost: it pays for
+  `hasPrecompileOrVerifier`, which runs only after a refusal, for cold accesses of the addresses
+  that the code calls or reads, and for the gas that each call holds back. With less gas the
+  theorem says nothing; `verify_sound` still holds.
+- `hword`: the gas of the message is below `2 ^ 256`. The code passes its gas to the precompiles
+  as a word.
+
+It says nothing of the substate, as `verify_sound`. `verify_decides_canary_hypotheses` shows that
+its hypotheses hold together, for every key, hash and signature within `hhash`, `hkey` and `hsig`.
+No theorem exhibits a signature that the code accepts, which would take evaluating SHA-256 and
+P256VERIFY. The state of the `_hypotheses` theorems holds one byte of code at `CANARY` and at
+`FALLBACK_VERIFIER`, at a fixed code hash other than that of the empty code, not at the Keccak-256
+of that byte.
+
+## `authorization_revocation_registry`
+
+### What the theorems do not say
+
+- `called`, the three theorems after it and the `_sound` theorems are soundness only. They bound
+  no gas, and they say nothing of a run that ends with an error, such as running out of gas or a
+  revert: not its output, and not that it cannot happen, beyond `no_value` and `no_function`.
+- They are about one call of the registry's code. That a revocation stays over many calls follows
+  call by call from `revocation_stays`; no theorem states it for a sequence, and none states that
+  the code of another account cannot write the registry's storage, which is the EVM's.
+- Two slots of the registry's mappings are Keccak-256 hashes of their keys. No theorem says that
+  different keys have different slots: `revoked_changes`, `revocation_stays` and `epoch_changes`
+  name the equality of two slots as an alternative. Where the slots of a revocation and of an
+  epoch are equal, `advanceEpoch` can change what `revoked` reads, and a revocation can change
+  what `currentEpoch` reads.
+- A state that a view leaves is that of `ReadsAs`: the same account, storage and transient
+  storage at every address, and the same code at every code hash. A state that a write leaves is
+  that of `Writes`: one word of the registry's storage, and otherwise the same account, storage,
+  transient storage and code. The records of what the run read, the original words of storage and
+  the record of created accounts may differ. Of the substate the theorems state the logs only,
+  not the accessed addresses and storage keys or the refunds.
+- `revokeBySig_sound` states its arguments as the code decodes them (`argument`,
+  `bytesArgument`), for any encoding that the decoder takes, not only the canonical one. It does
+  not say that a signature is used once: the registry keeps no nonce, and a signature authorizes
+  the same revocation again, which leaves the identifier revoked.
+- The signature of an issuer that holds no code is `ecdsaAuthorizes`, through EthLib's ECRECOVER,
+  and the hash is `digest`, through EthLib's Keccak-256. No theorem relates ECRECOVER to ECDSA
+  over secp256k1 as mathematics, or `digest` to EIP-712 beyond its definition.
+- Whether an issuer holds code is what EXTCODESIZE reads when the call runs (`HasCode`): an
+  account whose constructor is running reads as one with no code, and from Pectra an account with
+  an EIP-7702 delegation reads as one with code, whose `isValidSignature` is its delegate's.
+
+### `ContractAccepting`
+
+`Assumptions.lean` defines what it is for the contract at an issuer's address to accept a
+signature, for the call of `revokeBySig` that starts from a state: some message that the code's
+STATICCALL would send it with the call data of `isValidSignature(hash, signature)`
+(`VerifierMessage`: the registry as sender, no value, static, one frame deeper, the issuer's code
+or, from Pectra, that of its EIP-7702 delegate), with some gas, from some state that reads as the
+start state and some substate, ends with no error and returns at least 32 bytes whose first 32
+are ERC-1271's magic value, left-aligned in a word. It is an existential over the gas and the
+substate of that message: a contract that accepts with some gas and refuses with other gas is
+`ContractAccepting`. The theorems are about no issuer's code: what a given contract accepts is
+that contract's.
+
+### Hypotheses of `called` and of the `_sound` theorems
+
+- `hfork`: the fork is Shapella or later, the first with PUSH0. For `eip712Domain_sound`, `called`,
+  `revoked_changes`, `revocation_stays` and `epoch_changes` it is Dencun or later, the first with
+  MCOPY, which `eip712Domain` uses.
+- `hcode`: the message runs the bytecode.
+- `hvalue`: the message moves no value. `called` and the three theorems after it do not take it:
+  a call with value ends with an error (`no_value`).
+- `hprecompile`: the message's code address is no precompile.
+- `hselector`: the call data starts with the function's selector. `called` does not take it: a
+  call with data shorter than a selector, or with another selector, ends with an error
+  (`no_function`).
+- `hdata`, for `revokeBySig_sound`, `called` and the three theorems after it: the call data is
+  shorter than `2 ^ 32` bytes, which bounds the memory that the copy of the signature reaches.
+  Call data that large costs far more gas than a block holds.
+- `hrecover` (`PrecompileReady` at address 1), for the same theorems: the transaction runs
+  ECRECOVER at address 1 (its map of precompiles takes address 1 to itself), and the account at
+  address 1 holds no code.
+- `hrun`, `herr`: the theorems are about a run that ends without an error.
+- `hchanged`, `hrevoked`: the premises of `revoked_changes`, `epoch_changes` and
+  `revocation_stays`, that a reading differs after the call, or that an identifier is revoked
+  before it.
+
+They take no hypothesis on gas, on the depth of the message, on whether the frame may write, on
+the account that runs the code, or on the issuer. `sound_hypotheses` shows that the hypotheses of
+`called` and of each `_sound` theorem but `revokeBySig_sound` hold together;
+`revoked_changes_hypotheses`, `epoch_changes_hypotheses` and `revocation_stays_hypotheses` show it
+with the premises. `revokeBySig_hypotheses` shows it for `revokeBySig_sound`, given a signature
+that `ecdsaAuthorizes` accepts.
+
+### Hypotheses of the `_runs` theorems
+
+`hfork`, `hcode`, `hvalue` and `hprecompile` are those of the `_sound` theorems, and:
+
+- `hdata`: the call data is the canonical ABI encoding of the function's arguments
+  (`revokeCalldata`, `revokeBySigCalldata`, `currentEpochCalldata`, `statusCalldata`,
+  `revokedCalldata`, or the selector alone). For other call data the theorems say nothing; the
+  `_sound` theorems still hold.
+- `hissuer`, `hid`: the issuer is an address and the identifier a word, as an `address` and a
+  `bytes32` are.
+- `hgas`: the message has the gas of `Gas.lean` at least: 5,184 for `currentEpoch`, `status` and
+  `revoked`; 194 for `REVOKE_TYPEHASH`; 966 for `eip712Domain`; `4110 + storeGas fork` for
+  `revoke`, `9641 + storeGas fork` for `advanceEpoch` and `14636 + storeGas fork` for
+  `revokeBySig`, where `storeGas fork` is 22,100 before Glamsterdam and 110,500 from it. They are
+  upper bounds on what the code needs, not exact costs: they pay each read of storage, each
+  address and the write at the cold price of a new word. With less gas the theorems say nothing.
+- `hstatic`, `haccount`, for the three functions that write: the frame is not static, and the
+  state holds the account that runs the code, whose storage EthLib's SSTORE writes. Without them
+  the theorems say nothing.
+- `hroom`, for `advanceEpoch_runs`: the caller's epoch is below `2 ^ 64 - 1`. At `2 ^ 64 - 1` the
+  code panics; `advanceEpoch_sound` states that no call that ends with no error starts there.
+- `hrecover`, `hnocode`, `hread`, `hauth`, for `revokeBySig_runs`: the transaction runs ECRECOVER as
+  above; the issuer holds no code; the state gives the code at the hash of the issuer's account, a
+  lookup that fails in EthLib only for a code hash whose code the state does not hold; and the
+  signature is the issuer's (`ecdsaAuthorizes`). No theorem says that `revokeBySig` ends with no
+  error for an issuer that holds code: that would take an assumption on the gas and the answer of
+  the issuer's contract. `revokeBySig_sound` still holds.
+- `hdepth`, `hword`, for `revokeBySig_runs`: the message is at a depth that leaves room for one
+  more frame, the call to ECRECOVER, and its gas is below `2 ^ 256`.
+
+`runs_hypotheses` shows that these hypotheses hold together, for every call data and every word
+of gas, but for `hauth`: no theorem exhibits a signature that `ecdsaAuthorizes` accepts, which
+would take evaluating Keccak-256 and ECRECOVER. `Proofs/Example.lean` checks one as it builds, with
+Lean's interpreter: a test, not a theorem. The state of the `_hypotheses` theorems holds the
+registry's account with the hash of the empty code, and no code at any address: the message
+carries the code that it runs.
+
+## The model and the trusted base
+
+- Gas is counted as a natural number, as EthLib counts it before Glamsterdam. From Glamsterdam
+  EthLib also meters state gas, which the theorems do not cover: there
+  `authorization_revocation_registry`'s `storeGas` is what a write pays with gas counted as one
+  number.
+- The EVM is Ethereum's, as EthLib models its forks. A chain with another EVM is covered only as
+  far as it runs the code's opcodes and the precompiles that the code calls (ECRECOVER; SHA-256
+  and P256VERIFY) the same way, at the same gas.
+- The theorems are about one message (`processMessage`): the effects of a transaction around it,
+  such as its fee and nonce, are outside them. From Paris a message starts from the state it is
+  given.
+- Trusted: EthLib's interpreter, its gas schedule, its precompiles (its Keccak-256, ECRECOVER,
+  SHA-256 and P256VERIFY among them) and its program logic, as the EVM's semantics; Lean's
+  kernel; and each project's definitions.
+- `composite_key_verifier`'s: `Spec.lean`, as the statement of what the contract accepts, with
+  the definitions it uses from `bytecode_logic`
+  (`BytecodeLogic/Bytes.lean`, and `BytecodeLogic/Erc7913.lean` for the call data and the result
+  word); `Assumptions.lean`, as the statement of what a verifier accepts and of `RecoverReady`,
+  with `BytecodeLogic/Messages.lean` for `VerifierMessage` and `PrecompileReady`;
+  `AddressKeys.lean`, as the statement of a key of addresses and of the gas asked for it;
+  `Settles.lean`, as the statement of what `verify_decides` assumes of the verifiers and of the gas
+  asked for it.
+- `p256_key_verifier`'s: `Spec.lean`, as the statement of what the contract accepts, with the
+  same definitions of `bytecode_logic`; `Assumptions.lean`, as the statement of the P-256
+  decision that a call makes (`p256Answers`, `FallbackAccepting`) and of `ZeroReady`, with
+  `BytecodeLogic/Messages.lean` for `VerifierMessage`, `PrecompileReady` and `HasCode`; and
+  `Gas.lean`, as the statement of the gas that `verify_decides_canary` asks.
+- `authorization_revocation_registry`'s: `Spec.lean`, as the statement of what the registry
+  reads, of what a call changes and of the signature of an issuer that holds no code, with
+  `BytecodeLogic/Bytes.lean` and `BytecodeLogic/Erc7913.lean`; `Assumptions.lean`, as the
+  statement of what an issuer's contract accepts and of `Authorized`, with
+  `BytecodeLogic/Messages.lean` for `VerifierMessage`, `PrecompileReady` and `HasCode`; and
+  `Gas.lean`, as the statement of the gas that the `_runs` theorems ask, with
+  `BytecodeLogic/StorageGas.lean`.
+- Each `Code.lean`'s bytes are tied to the source by `check-contract.sh`, which needs Foundry, and
+  to `CODE_HASH` by a build-time `#guard`, run by Lean's interpreter: a test, not a theorem.
+  `composite_key_verifier`'s four constants of the digest are checked the same way, and so are
+  the constants that `p256_key_verifier`'s and `authorization_revocation_registry`'s `Spec.lean`
+  and `Assumptions.lean` write out, against the bytes of the code.
