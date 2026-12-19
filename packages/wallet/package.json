@@ -234,7 +234,7 @@
   },
   "dependencies": {
     "@cipherman/pake-js": "0.1.1",
-    "@scure/bip39": "2.4.0",
+    "@scure/bip39": "2.5.0",
     "@slicekit/abi": "workspace:*",
     "ox": "catalog:",
     "viem": "catalog:",
