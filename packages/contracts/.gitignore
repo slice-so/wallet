@@ -8,4 +8,5 @@ out/
 /dependencies
 
 /.certora_internal/
+/.kernel-certora/
 /emv-*/
