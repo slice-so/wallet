@@ -247,6 +247,38 @@ For charged window `w` and period `p`, EntryPoint enforces `validAfter = max(w *
 
 For these three modules, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary wallet copy, then run `bash ../scripts/certora.sh <Contract> --rule <rule>`.
 
+## SlicerRegistryHook
+
+`SlicerRegistryHook` covers arbitrary sequences of installs, updates and removals, with up to two entries per install, add and remove list. `SlicerRegistryCalls` checks `executionsAuthorized` from `preCheck` for single calls and batches of one or two calls. The harness reads the outer frame independently and shares Solady's batch decoder with the hook.
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `selectionCount` | Each permission's count equals the number of selected store IDs, including after removal and re-addition in one update. | `forget-removals` |
+| `installationCount` | Each account's installation count equals its number of live permissions. | `wrong-account` |
+| `accountIsolation` | Every entry point preserves other accounts' installation counts, live bits, selection counts and memberships. | `wrong-account` |
+| `scopePersists` | A scoped permission keeps a nonempty selection through updates and removal. A retired permission stays inactive. | `allow-empty`, `reuse-scoped` |
+| `uninstallClears` | Successful removal clears the caller's live bit and retains the selection count. | `wrong-account` |
+| `retiredIdBlocksInstall` | Installation at a retired scoped ID reverts for every payload. | `reuse-scoped` |
+| `executionsAuthorized` | An accepted execution uses a live permission and single or nonempty batch mode with default or try execution and zero remaining mode bytes. Each call goes outside the account and excludes multicall and role changes. | `first-call-only`, `accept-trailing-word`, `trust-registration` |
+
+For `_addCurrencies` and `release`, the target answers `slicerId()` and SliceCore answers `slicers(id)` with exactly one word each. The low 160 bits of the registry answer equal the target. Each read has independent success, length and word. Scoped permissions require a selected ID from the target for these calls and from the full first argument for other calls. Only unrestricted permissions accept data shorter than four bytes, `slice` or `batchWithdraw`.
+
+Halmos checks canonical and missing stores (`check_canonical`, `check_missingStore`), mixed batches (`check_batch`, `check_forbiddenBatch`, `check_dynamicBatch`, `check_nonCanonicalBatch`), selection changes and retirement (`check_update`, `check_resize`, `check_atomicUpdate`, `check_uninstall`).
+
+## Erc6492BootstrapFactory
+
+Two iterations cover up to two re-encoded packages. KernelFactory and a symbolic account each supply an arbitrary status, 64-bit return length and first word. A symbolic index checks every byte sent to these endpoints, including on failure. The call trace retains destinations, values, sizes and status for other returned addresses.
+
+| Rule | Guarantee | Mutation |
+| --- | --- | --- |
+| `noAuthority` | Plain calls preserve the factory's storage. Only the deployment methods call KernelFactory, and only preparation can then call the account it returns. Only the fallback can delegate, to itself. | `cache-account` |
+| `forwardsDeployment` | `deploy` forwards the complete original request and value once, preserving offsets, padding and trailing bytes. It returns the address KernelFactory supplies and reverts on failure. | `drop-value` |
+| `preparesAccount` | `deployAndCall` deploys the supplied packages and nonce, calls the returned account once with the supplied bytes and returns that account. Both calls carry zero value and either failure reverts. | `change-selector`, `next-nonce`, `ignore-failure` |
+
+Compressed calls stay with the Halmos vectors (`check_compressed`, `check_vectors`). Halmos also checks value rejection (`check_rejectValue`) and exact revert bytes (`check_deploy`, `check_deployAndCall`).
+
+For both contracts, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary wallet copy, then run `bash ../scripts/certora.sh <configuration> --rule <rule>`.
+
 ## Recovery
 
 `test/symbolic/RecoveryKernel.t.sol` checks how the recovery permission composes on the released Kernel implementation (`deployments/kernel-v0.4.0.json`) behind an ERC-1967 proxy. Every operation runs through Kernel's `validateUserOp` and execution. A stand-in EntryPoint applies EntryPoint v0.9's timestamp window, valid after `validAfter` and through `validUntil`, and refuses a failed signature or policy check. It skips nonce sequencing, so a replayed operation reaches the policies, and reverts a refused or failed operation whole. Every check expects each execution it allows to succeed. The Forge test `testRecoveryAtEntryPoint` runs the same signed operations through the canonical EntryPoint and factory, at both window boundaries.
