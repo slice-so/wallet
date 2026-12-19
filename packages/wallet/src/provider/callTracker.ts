@@ -1,11 +1,5 @@
-import {
-  type Address,
-  bytesToHex,
-  encodeEventTopics,
-  type Hex,
-  numberToHex
-} from "viem"
-import { sliceWalletEntryPoint } from "../protocol/constants"
+import { type Address, bytesToHex, type Hex, numberToHex } from "viem"
+import { readSliceWalletOperationHash } from "../protocol/calls"
 import type { WalletCall } from "../protocol/index"
 import type { SliceWalletRequestPaymasterService } from "../types/bundler"
 import type { StoredWalletCall } from "../types/providerInternal"
@@ -14,11 +8,6 @@ import {
   readStoredSliceWalletCall,
   writeStoredSliceWalletCall
 } from "./storage"
-
-const [operationTopic] = encodeEventTopics({
-  abi: sliceWalletEntryPoint.abi,
-  eventName: "UserOperationEvent"
-})
 
 type OperationLog = {
   address: Address
@@ -60,15 +49,11 @@ export const readSliceWalletCallsStatus = async (
     )
     // Bundlers can omit the EntryPoint event from the operation's own logs.
     // Include only this operation's event from the full transaction.
-    const isOwnEvent = ({ address, topics }: OperationLog) =>
-      address.toLowerCase() === sliceWalletEntryPoint.address.toLowerCase() &&
-      topics[0]?.toLowerCase() === operationTopic &&
-      topics[1]?.toLowerCase() === call.userOperationHash.toLowerCase()
+    const isOwnEvent = (log: OperationLog) =>
+      readSliceWalletOperationHash(log) === call.userOperationHash.toLowerCase()
     const ownEvent = operation.logs.find(isOwnEvent)
-    const fullEvent =
-      ownEvent?.logIndex == null
-        ? operation.receipt.logs?.find(isOwnEvent)
-        : undefined
+    const ordinal = operation.receipt.logs?.findIndex(isOwnEvent) ?? -1
+    const fullEvent = operation.receipt.logs?.[ordinal]
     const logs =
       fullEvent && !ownEvent ? [...operation.logs, fullEvent] : operation.logs
     const { transactionIndex } = operation.receipt
@@ -88,6 +73,7 @@ export const readSliceWalletCallsStatus = async (
           blockHash: operation.receipt.blockHash,
           blockNumber: numberToHex(operation.receipt.blockNumber),
           gasUsed: numberToHex(operation.actualGasUsed),
+          ...(ordinal < 0 ? {} : { operationLogOrdinal: numberToHex(ordinal) }),
           logs: logs.map((log) => {
             const index =
               log === ownEvent

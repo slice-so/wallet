@@ -4,6 +4,7 @@ import {
   decodeAbiParameters,
   decodeFunctionData,
   encodeAbiParameters,
+  encodeEventTopics,
   type Hex,
   hexToBigInt,
   isAddress,
@@ -11,9 +12,28 @@ import {
   sliceHex,
   toFunctionSelector
 } from "viem"
+import { sliceWalletEntryPoint } from "./constants"
 import { unwrapKernelExecuteUserOp } from "./kernel/permission"
 import { SliceWalletOperationValidationError } from "./operationValidationError"
 import type { WalletCall } from "./types/policy"
+
+const [operationTopic] = encodeEventTopics({
+  abi: sliceWalletEntryPoint.abi,
+  eventName: "UserOperationEvent"
+})
+
+/** The normalized operation hash only for EntryPoint's UserOperationEvent. */
+export const readSliceWalletOperationHash = ({
+  address,
+  topics
+}: {
+  address: Hex
+  topics: readonly Hex[]
+}) =>
+  address.toLowerCase() === sliceWalletEntryPoint.address.toLowerCase() &&
+  topics[0]?.toLowerCase() === operationTopic
+    ? topics[1]?.toLowerCase()
+    : undefined
 
 const erc7579ExecutionAbi = [
   {
