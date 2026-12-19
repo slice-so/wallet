@@ -216,25 +216,29 @@ if (stakerFacts.owner === null) {
     `The Slice Staker facts do not derive ${staker} from its init-code hash and salt.`
   )
   if (observedRuntimeCodeHashes.sliceStaker !== null) {
-    const [owner, kernelFactoryApproved, depositInfo] = await Promise.all([
-      client.readContract({
-        abi: stakerAbi,
-        address: staker,
-        functionName: "owner"
-      }),
-      client.readContract({
-        abi: stakerAbi,
-        address: staker,
-        args: [getAddress(deployments.contracts.kernelFactory.address)],
-        functionName: "approved"
-      }),
-      client.readContract({
-        abi: entryPoint09Abi,
-        address: getAddress(deployments.contracts.entryPoint.address),
-        args: [staker],
-        functionName: "getDepositInfo"
-      })
-    ])
+    const [owner, kernelFactoryApproved, depositInfo] = await client.multicall({
+      allowFailure: false,
+      deployless: true,
+      contracts: [
+        {
+          abi: stakerAbi,
+          address: staker,
+          functionName: "owner"
+        },
+        {
+          abi: stakerAbi,
+          address: staker,
+          args: [getAddress(deployments.contracts.kernelFactory.address)],
+          functionName: "approved"
+        },
+        {
+          abi: entryPoint09Abi,
+          address: getAddress(deployments.contracts.entryPoint.address),
+          args: [staker],
+          functionName: "getDepositInfo"
+        }
+      ]
+    })
     Object.assign(observedSliceStaker, {
       kernelFactoryApproved,
       owner,

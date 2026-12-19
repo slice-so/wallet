@@ -62,7 +62,10 @@ import {
   sliceWalletCurrentDeploymentProfileId,
   sliceWalletKernelAddresses
 } from "../src/protocol/constants"
-import { sliceWalletEntryPoint } from "../src/protocol/index"
+import {
+  readSliceWalletOperationFunds,
+  sliceWalletEntryPoint
+} from "../src/protocol/index"
 import { getSliceWalletOwnerId } from "../src/protocol/ownerKey"
 import {
   buildRecoveryPermissionInitConfig,
@@ -244,16 +247,9 @@ if (!(await hasCode(chainA)) || (await hasCode(chainB)))
 
 /** What the account pays its operations with on a chain: ETH and its deposit. */
 const fundsOn = async ({ client }: Chain) => {
-  const [balance, deposit] = await Promise.all([
-    client.getBalance({ address: account }),
-    client.readContract({
-      abi: entryPoint09Abi,
-      address: sliceWalletEntryPoint.address,
-      args: [account],
-      functionName: "balanceOf"
-    })
-  ])
-  return balance + deposit
+  const { walletBalance, entryPointDeposit } =
+    await readSliceWalletOperationFunds(client, account)
+  return walletBalance + entryPointDeposit
 }
 
 // The ID registry's rows: the passkeys, the target, the copies and stops.

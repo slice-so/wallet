@@ -25,6 +25,7 @@ export {
   readSliceWalletLocalOwnerKey,
   signSliceWalletLocalOwnerApproval
 } from "./localOwner"
+export * from "./operationFunds"
 export { SliceWalletOperationValidationError } from "./operationValidationError"
 export * from "./ownerKey"
 export * from "./p256Server"

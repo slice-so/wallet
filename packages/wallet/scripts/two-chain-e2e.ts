@@ -118,6 +118,13 @@ const _localChain = (chainId: number, rpcUrl: string) =>
     }
   })
 
+const grantValidation = (session: SliceWalletFrameSession) => ({
+  abi: kernelValidationInfoAbi,
+  address: session.account,
+  args: [getKernelPermissionValidationId(session.permissionId)] as const,
+  functionName: "validationInfo" as const
+})
+
 const results = await Promise.all(
   configurations.map(async ({ bundlerUrl, chainId, rpcUrl }) => {
     const chain = defineChain({
@@ -352,11 +359,9 @@ const results = await Promise.all(
     // account: Kernel holds DenySignaturePolicy last among the grant's
     // policies, and refuses the session key's signature in the form it takes
     // the root's.
-    const { policies } = await publicClient.readContract({
-      abi: kernelValidationInfoAbi,
-      address: account.address,
-      args: [getKernelPermissionValidationId(session.permissionId)],
-      functionName: "validationInfo"
+    const [{ policies }] = await publicClient.multicall({
+      allowFailure: false,
+      contracts: [grantValidation(session)]
     })
     const lastPolicy = policies.at(-1)
     if (
@@ -405,8 +410,9 @@ const results = await Promise.all(
         }
       })
     ])
-    const [rootAnswer, grantAnswer] = await Promise.all(
-      [
+    const [rootAnswer, grantAnswer] = await publicClient.multicall({
+      allowFailure: false,
+      contracts: [
         // Deployed now: the root's signature is Kernel's, with no wrapper.
         await account.signMessage({ message }),
         concat([
@@ -424,17 +430,15 @@ const results = await Promise.all(
             })
           })
         ])
-      ].map((messageSignature) =>
-        publicClient.readContract({
-          abi: parseAbi([
-            "function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)"
-          ]),
-          address: account.address,
-          args: [hashMessage(message), messageSignature],
-          functionName: "isValidSignature"
-        })
-      )
-    )
+      ].map((messageSignature) => ({
+        abi: parseAbi([
+          "function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)"
+        ]),
+        address: account.address,
+        args: [hashMessage(message), messageSignature] as const,
+        functionName: "isValidSignature" as const
+      }))
+    })
     if (rootAnswer !== "0x1626ba7e" || grantAnswer !== "0xffffffff") {
       throw new Error(
         `Wallet e2e grant's key signs messages for the account on chain ${chainId}.`
