@@ -6,3 +6,6 @@ out/
 
 # Soldeer
 /dependencies
+
+/.certora_internal/
+/emv-*/
