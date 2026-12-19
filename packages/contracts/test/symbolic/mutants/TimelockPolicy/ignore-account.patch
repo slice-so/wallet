@@ -1,0 +1,71 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -276,9 +276,9 @@
+         if (_configs[id][account].delay == 0) revert IModule.NotInitialized(account);
+ 
+         // Create userOp key to look up the proposal
+-        bytes32 userOpKey = keccak256(abi.encode(account, keccak256(callData), nonce));
++        bytes32 userOpKey = keccak256(abi.encode(keccak256(callData), nonce));
+ 
+-        Proposal storage proposal = _proposals[userOpKey][id][account];
++        Proposal storage proposal = _proposals[userOpKey][id][address(0)];
+         if (proposal.status != ProposalStatus.Pending) {
+             revert ProposalNotPending();
+         }
+@@ -317,7 +317,7 @@
+         TimelockConfig memory config = _configs[id][msg.sender];
+         if (config.delay == 0) revert IModule.NotInitialized(msg.sender);
+ 
+-        bytes32 userOpKey = keccak256(abi.encode(msg.sender, keccak256(proposalCallData), proposalNonce));
++        bytes32 userOpKey = keccak256(abi.encode(keccak256(proposalCallData), proposalNonce));
+         uint152 epoch = config.epoch;
+         bytes32 creationUserOpHash = IEntryPoint(_entryPointOf(id, msg.sender)).getCurrentUserOpHash();
+         if (
+@@ -325,13 +325,13 @@
+                 || !_consumeProposalCommitment(creationUserOpHash, userOpKey, id, msg.sender, epoch)
+         ) revert MissingProposalCommitment();
+ 
+-        if (_proposals[userOpKey][id][msg.sender].status != ProposalStatus.None) revert ProposalNotPending();
++        if (_proposals[userOpKey][id][address(0)].status != ProposalStatus.None) revert ProposalNotPending();
+ 
+         uint256 validAfter256 = block.timestamp + uint256(config.delay);
+         uint256 validUntil256 = validAfter256 + uint256(config.expirationPeriod);
+         if (validUntil256 > type(uint48).max) revert ParametersTooLarge();
+ 
+-        _proposals[userOpKey][id][msg.sender] = Proposal({
++        _proposals[userOpKey][id][address(0)] = Proposal({
+             status: ProposalStatus.Pending,
+             validAfter: uint48(validAfter256),
+             validUntil: uint48(validUntil256),
+@@ -381,7 +381,7 @@
+         }
+         if (creationUserOpHash == bytes32(0)) return false;
+ 
+-        bytes32 userOpKey = keccak256(abi.encode(account, proposalCallDataHash, proposalNonce));
++        bytes32 userOpKey = keccak256(abi.encode(proposalCallDataHash, proposalNonce));
+         bytes32 slot = _proposalCommitmentSlot(creationUserOpHash, userOpKey, id, account);
+         uint256 committedEpoch;
+         assembly ("memory-safe") {
+@@ -417,9 +417,9 @@
+         uint256 epoch
+     ) internal returns (uint256) {
+         // Create userOp key to look up the proposal
+-        bytes32 userOpKey = keccak256(abi.encode(userOp.sender, keccak256(userOp.callData), userOp.nonce));
++        bytes32 userOpKey = keccak256(abi.encode(keccak256(userOp.callData), userOp.nonce));
+ 
+-        Proposal storage proposal = _proposals[userOpKey][id][account];
++        Proposal storage proposal = _proposals[userOpKey][id][address(0)];
+ 
+         // Check proposal exists and is pending
+         if (proposal.status != ProposalStatus.Pending) return SIG_VALIDATION_FAILED_UINT;
+@@ -494,8 +494,8 @@
+         if (creation) {
+             if (creationId != id) return SIG_VALIDATION_FAILED_UINT;
+             if (_isEip7702InitCode(userOp.initCode)) return SIG_VALIDATION_FAILED_UINT;
+-            bytes32 userOpKey = keccak256(abi.encode(account, proposalCallDataHash, proposalNonce));
+-            if (_proposals[userOpKey][id][account].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
++            bytes32 userOpKey = keccak256(abi.encode(proposalCallDataHash, proposalNonce));
++            if (_proposals[userOpKey][id][address(0)].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
+             bytes32 creationUserOpHash = _entryPointUserOpHash(userOp, _entryPointOf(id, account));
+             _storeProposalCommitment(creationUserOpHash, userOpKey, id, account, config.epoch);
+             if (SliceAccount.isProxy(account)) {

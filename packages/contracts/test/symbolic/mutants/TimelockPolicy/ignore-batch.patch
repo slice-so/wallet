@@ -1,0 +1,29 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -317,7 +317,7 @@
+         TimelockConfig memory config = _configs[id][msg.sender];
+         if (config.delay == 0) revert IModule.NotInitialized(msg.sender);
+ 
+-        bytes32 userOpKey = keccak256(abi.encode(msg.sender, keccak256(proposalCallData), proposalNonce));
++        bytes32 userOpKey = keccak256(abi.encode(msg.sender, proposalNonce));
+         uint152 epoch = config.epoch;
+         bytes32 creationUserOpHash = IEntryPoint(_entryPointOf(id, msg.sender)).getCurrentUserOpHash();
+         if (
+@@ -417,7 +417,7 @@
+         uint256 epoch
+     ) internal returns (uint256) {
+         // Create userOp key to look up the proposal
+-        bytes32 userOpKey = keccak256(abi.encode(userOp.sender, keccak256(userOp.callData), userOp.nonce));
++        bytes32 userOpKey = keccak256(abi.encode(userOp.sender, userOp.nonce));
+ 
+         Proposal storage proposal = _proposals[userOpKey][id][account];
+ 
+@@ -494,7 +494,7 @@
+         if (creation) {
+             if (creationId != id) return SIG_VALIDATION_FAILED_UINT;
+             if (_isEip7702InitCode(userOp.initCode)) return SIG_VALIDATION_FAILED_UINT;
+-            bytes32 userOpKey = keccak256(abi.encode(account, proposalCallDataHash, proposalNonce));
++            bytes32 userOpKey = keccak256(abi.encode(account, proposalNonce));
+             if (_proposals[userOpKey][id][account].status != ProposalStatus.None) return SIG_VALIDATION_FAILED_UINT;
+             bytes32 creationUserOpHash = _entryPointUserOpHash(userOp, _entryPointOf(id, account));
+             _storeProposalCommitment(creationUserOpHash, userOpKey, id, account, config.epoch);

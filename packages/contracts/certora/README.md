@@ -114,3 +114,30 @@ Recovery calls `onUninstall` then `onInstall` directly. Kernel can also revoke a
 Validation uses abstract domain hashes and recovered signers. Halmos checks approval reuse and binding (`check_reinstall`, `check_rekey`, `check_staleProposal`, `check_removed`), rejected and padded installs (`check_install`), the cap (`check_cap`), three-owner links and quorum (`check_unlink`, `check_threeOwners`), edit sequences (`check_sequence`) and cross-account changes (`check_isolation`, `check_otherChanges`).
 
 The patches in `mutants/WeightedValidator/` use paths relative to the wallet directory. Apply one at a time in a temporary copy with `patch -p1`, then run `bash ../scripts/certora.sh WeightedValidator --rule <rule>` there.
+
+## Recovery
+
+`test/symbolic/RecoveryKernel.t.sol` checks how the recovery permission composes on the released Kernel implementation (`deployments/kernel-v0.4.0.json`) behind an ERC-1967 proxy. Every operation runs through Kernel's `validateUserOp` and execution. A stand-in EntryPoint applies EntryPoint v0.9's timestamp window, valid after `validAfter` and through `validUntil`, and refuses a failed signature or policy check. It skips nonce sequencing, so a replayed operation reaches the policies, and reverts a refused or failed operation whole. Every check expects each execution it allows to succeed. The Forge test `testRecoveryAtEntryPoint` runs the same signed operations through the canonical EntryPoint and factory, at both window boundaries.
+
+The account starts on chain 8453 with one root owner, weight 1, threshold 1. Its recovery permission allows only `onUninstall` and `onInstall` on the root validator and `createProposal` on the timelock. It has a timelock with a 10-second delay, a 20-second window and a cancelling guardian, and a two-of-two guardian signer. The guardians' ERC-7913 verifier accepts a proof the test computes, so every signed operation carries both approvals and only the policies and Kernel decide. Operations charge no fees and carry no paymaster or `initCode`. Proposals start at time 100 and attempts run at 111 unless a check makes them symbolic. The rotation batch is `[onUninstall(""), onInstall(config)]`. Five iterations bound each loop. Halmos takes keccak as collision-free, and `check_calls` states that for a concrete preimage over 128 bytes, which Halmos leaves without that axiom.
+
+| Check | Guarantee | Mutation |
+| --- | --- | --- |
+| `check_batch` | Only the proposed calldata at the proposed nonce executes. Another one-owner rotation, with symbolic owner addresses, salts and nonce sequence, is refused, and the proposal still executes. | `ignore-batch` |
+| `check_calls` | Reversed calls, the uninstall alone or the uninstall with symbolic data is refused. | `ignore-batch` |
+| `check_scope` | A proposal executes only for the account and permission that proposed it, even when it names another account's or permission's exact nonce. | `ignore-account`, `ignore-id` |
+| `check_window` | With symbolic creation time, delay, window and attempt time, the proposal executes exactly after its delay and within its window, and otherwise stays pending. Creation time, delay and window are nonzero, the window closes before 2^47, and the attempt is a 48-bit time from creation on. | `drop-delay`, `drop-expiry` |
+| `check_cancel` | A proposal cancelled by the account or the guardian, at any time from creation, never executes at any later time below 2^47 − 30. A new proposal for the same batch does. | `accept-cancelled` |
+| `check_once` | An executed proposal, executed at any time in its window, is refused at every later time. | `accept-executed` |
+| `check_reinstall` | Reinstalling the timelock with any nonzero 32-bit delay voids pending proposals. | `ignore-epoch` |
+| `check_replace` | Removing the permission retires its ID with its pending proposals. A proposal that named the next ID's nonce doesn't carry over to it. | `ignore-id` |
+| `check_owners` | After execution, the root holds exactly the batch's two distinct symbolic owners, nonzero weights and threshold, in list order, and every other address has no weight. | `retain-owner` |
+
+Each `check_` has a `reach_` counterpart that runs it and then fails. Halmos must report a counterexample for every one: `reach_batch`, `reach_calls`, `reach_scope`, `reach_windowDue`, `reach_windowEarly`, `reach_windowLate`, `reach_cancel`, `reach_once`, `reach_reinstall`, `reach_replace` and `reach_owners`.
+
+```sh
+bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic
+bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic --function reach_
+```
+
+The patches in `test/symbolic/mutants/<Contract>/` use paths relative to the wallet directory. In a temporary copy of `packages/contracts`, apply one from its wallet directory with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash ../scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.

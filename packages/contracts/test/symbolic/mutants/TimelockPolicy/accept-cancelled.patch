@@ -1,0 +1,11 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -422,7 +422,7 @@
+         Proposal storage proposal = _proposals[userOpKey][id][account];
+ 
+         // Check proposal exists and is pending
+-        if (proposal.status != ProposalStatus.Pending) return SIG_VALIDATION_FAILED_UINT;
++        if (proposal.status != ProposalStatus.Pending && proposal.status != ProposalStatus.Cancelled) return SIG_VALIDATION_FAILED_UINT;
+ 
+         // Check proposal is from current epoch (not a stale proposal from previous installation)
+         if (proposal.epoch != epoch) return SIG_VALIDATION_FAILED_UINT;

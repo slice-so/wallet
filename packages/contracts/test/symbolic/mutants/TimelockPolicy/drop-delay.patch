@@ -1,0 +1,11 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -432,7 +432,7 @@
+ 
+         if (SliceAccount.isProxy(account)) emit ProposalExecuted(account, id, userOpKey);
+ 
+-        return _packValidationData(proposal.validAfter, proposal.validUntil);
++        return _packValidationData(0, proposal.validUntil);
+     }
+ 
+     /**

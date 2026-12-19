@@ -1,0 +1,10 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -425,7 +425,6 @@
+         if (proposal.status != ProposalStatus.Pending) return SIG_VALIDATION_FAILED_UINT;
+ 
+         // Check proposal is from current epoch (not a stale proposal from previous installation)
+-        if (proposal.epoch != epoch) return SIG_VALIDATION_FAILED_UINT;
+ 
+         // Mark as executed
+         proposal.status = ProposalStatus.Executed;
