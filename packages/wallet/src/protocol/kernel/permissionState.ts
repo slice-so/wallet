@@ -78,7 +78,7 @@ export const getKernelPermissionInstallState = async ({
   account: Address
   blockNumber?: bigint
   client: SliceKernelClient
-  cosignedKey?: { permissionId: Hex; signerId: Address; coSigner: Address }
+  cosignedKey?: { signerId: Address; coSigner: Address }
   permission: SliceKernelPermissionData
 }) => {
   const block = blockNumber === undefined ? {} : { blockNumber }
@@ -98,7 +98,7 @@ export const getKernelPermissionInstallState = async ({
     cosignedKey &&
     cosignedSessionConfiguration(
       permission.signer.address,
-      cosignedKey.permissionId,
+      permission.id,
       account
     )
   const packages = getKernelPermissionInstalls(permission)
@@ -127,6 +127,7 @@ export const getKernelPermissionInstallState = async ({
     "multicall"
   )({
     allowFailure: false,
+    batchSize: 0,
     ...block,
     contracts
   })

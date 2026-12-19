@@ -412,6 +412,7 @@ const results = await Promise.all(
     ])
     const [rootAnswer, grantAnswer] = await publicClient.multicall({
       allowFailure: false,
+      batchSize: 0,
       contracts: [
         // Deployed now: the root's signature is Kernel's, with no wrapper.
         await account.signMessage({ message }),

@@ -38,7 +38,10 @@ import {
   toWalletPermissionHook,
   toWalletPermissionPolicies
 } from "./policy"
-import { readSliceWalletSessionSigner } from "./sessionKey"
+import {
+  getSliceWalletSessionSignerId,
+  readSliceWalletSessionSigner
+} from "./sessionKey"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelPermissionData } from "./types/kernel"
 import type { BuildSliceWalletPermissionEnableTypedDataParameters } from "./types/permission"
@@ -111,8 +114,24 @@ export const getSliceWalletSessionCoSigner = ({
   return coSignerAddress
 }
 
+/** The signer and permission derived from the session key and policy, or null if either id disagrees. */
+export const resolveSliceWalletSessionIdentity = (
+  session: Pick<
+    SliceWalletFrameSession,
+    "policy" | "publicKey" | "signerId" | "permissionId"
+  >
+) => {
+  const signerId = getSliceWalletSessionSignerId(session.publicKey)
+  if (!isAddressEqual(signerId, session.signerId)) return null
+  const permissionId = getWalletPermissionId(session.policy, signerId)
+  return permissionId.toLowerCase() === session.permissionId.toLowerCase()
+    ? { signerId, permissionId }
+    : null
+}
+
 const createPermissionData = (
-  session: SliceWalletFrameSession
+  session: SliceWalletFrameSession,
+  id = getWalletPermissionId(session.policy, session.signerId)
 ): SliceKernelPermissionData => {
   const deployment = resolveSliceWalletDeployment({ chainId: session.chainId })
   if (session.grantKind === "checkout" && session.checkout === undefined) {
@@ -141,7 +160,7 @@ const createPermissionData = (
       : getSliceWalletCheckoutGrantTermsHash(checkout)
   const hook = toWalletPermissionHook(session.policy)
   return {
-    id: getWalletPermissionId(session.policy, session.signerId),
+    id,
     policies: toWalletPermissionPolicies(session.policy).map((policy) =>
       termsHash !== null && policy.kind === "timestamp"
         ? { ...policy, data: concat([policy.data, termsHash]) }
@@ -569,15 +588,13 @@ export const isSliceWalletCosignedPermissionInstalled = async ({
 }) => {
   const coSigner = getSliceWalletSessionCoSigner(session)
   if (coSigner === null) return false
+  const identity = resolveSliceWalletSessionIdentity(session)
+  if (identity === null) return false
   const { installed } = await getKernelPermissionInstallState({
     account: session.account,
     client,
-    cosignedKey: {
-      permissionId: session.permissionId,
-      signerId: session.signerId,
-      coSigner
-    },
-    permission: createPermissionData(session)
+    cosignedKey: { signerId: identity.signerId, coSigner },
+    permission: createPermissionData(session, identity.permissionId)
   })
   return installed
 }

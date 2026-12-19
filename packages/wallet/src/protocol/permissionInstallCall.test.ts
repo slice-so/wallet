@@ -1,9 +1,14 @@
 import { describe, expect, it } from "bun:test"
+import { cosignedSessionSignerAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   createPublicClient,
   custom,
+  decodeFunctionData,
+  encodeFunctionResult,
+  getAbiItem,
   type Hex,
+  numberToHex,
   pad,
   zeroAddress
 } from "viem"
@@ -13,6 +18,7 @@ import {
   createSliceCheckoutPolicyDescriptor,
   createSliceStoreManagementPolicyDescriptor
 } from "./execution/commerce/policies"
+import { kernelAccountAbi } from "./kernel/abi"
 import { getSliceWalletSignerId } from "./ownerKey"
 import {
   buildSliceWalletPermissionInstallCalls,
@@ -24,6 +30,7 @@ import {
 } from "./permission"
 import { createNativeTransferCallRule, getWalletPermissionId } from "./policy"
 import { encodeSliceWalletSessionSigner } from "./sessionKey"
+import { recordMulticalls } from "./test/recordMulticalls"
 import type { SliceWalletFrameSession } from "./types/frame"
 import type { SliceKernelClient } from "./types/kernel"
 import type { WalletPolicyDescriptor } from "./types/policy"
@@ -177,6 +184,59 @@ describe("installed co-signed permission", () => {
     slicerRegistryHook
   } = sliceWalletKernelAddresses
   const { permissionId, signerId } = management
+  const installedAccount = () =>
+    recordMulticalls((data) => {
+      const read = decodeFunctionData({
+        abi: [
+          getAbiItem({ abi: kernelAccountAbi, name: "nonce" }),
+          getAbiItem({ abi: kernelAccountAbi, name: "isModuleInstalled" }),
+          getAbiItem({ abi: cosignedSessionSignerAbi, name: "configuration" })
+        ],
+        data
+      })
+      if (read.functionName === "configuration") {
+        return encodeFunctionResult({
+          abi: cosignedSessionSignerAbi,
+          functionName: "configuration",
+          result: [signerId, coSigner, true]
+        })
+      }
+      // Nonce one and all modules installed.
+      return numberToHex(1, { size: 32 })
+    })
+
+  it("keeps all six management reads together despite a small client batch size", async () => {
+    const { client, requests } = installedAccount()
+    expect(
+      await isSliceWalletCosignedPermissionInstalled({
+        client,
+        session: management
+      })
+    ).toBe(true)
+    expect(requests).toEqual([
+      { method: "eth_getCode", block: "latest" },
+      { method: "eth_call", block: "latest", calls: 6 }
+    ])
+  })
+
+  it.each([
+    ["public key", { publicKey: checkout.publicKey }],
+    ["signer id", { signerId: checkout.signerId }],
+    ["permission id", { permissionId: "0x12345678" as const }]
+  ] as const)(
+    "rejects an inconsistent %s before reading the chain",
+    async (_label, change) => {
+      const { client, requests } = installedAccount()
+      expect(
+        await isSliceWalletCosignedPermissionInstalled({
+          client,
+          session: { ...management, ...change }
+        })
+      ).toBe(false)
+      expect(requests).toEqual([])
+    }
+  )
+
   const verify = async ({
     deployed = true,
     hookInstalled = true,

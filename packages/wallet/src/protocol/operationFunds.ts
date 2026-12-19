@@ -11,6 +11,7 @@ export const readSliceWalletOperationFunds = async (
 ) => {
   const [balance, deposit] = await client.multicall({
     allowFailure: true,
+    batchSize: 0,
     multicallAddress: sliceWalletSimulationMulticall,
     contracts: [
       {
