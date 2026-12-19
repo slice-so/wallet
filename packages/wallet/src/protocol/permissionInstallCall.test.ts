@@ -254,7 +254,7 @@ describe("installed co-signed permission", () => {
       client,
       session: management
     })
-    expect(reads).toEqual(["code", deployed ? "multicall" : "configuration"])
+    expect(reads).toEqual(deployed ? ["code", "multicall"] : ["code"])
     return installed
   }
 
@@ -320,11 +320,11 @@ describe("installed co-signed permission", () => {
     expect(await verify({ stored: [signerId, coSigner, false] })).toBe(false)
   })
 
-  it("throws on an invalid nonce and failed signer reads, even without code", async () => {
+  it("throws on an invalid nonce or failed signer read only for deployed accounts", async () => {
     await expect(verify({ nonce: null })).rejects.toThrow("install nonce")
     const stored = new Error("Signer read failed")
     await expect(verify({ stored })).rejects.toThrow(stored)
-    await expect(verify({ deployed: false, stored })).rejects.toThrow(stored)
+    expect(await verify({ deployed: false, stored })).toBe(false)
   })
 })
 

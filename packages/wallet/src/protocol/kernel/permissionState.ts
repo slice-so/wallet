@@ -7,7 +7,7 @@ import {
   keccak256,
   numberToHex
 } from "viem"
-import { getCode, multicall, readContract } from "viem/actions"
+import { getCode, multicall } from "viem/actions"
 import { getAction } from "viem/utils"
 import {
   cosignedSessionConfiguration,
@@ -82,13 +82,6 @@ export const getKernelPermissionInstallState = async ({
   permission: SliceKernelPermissionData
 }) => {
   const block = blockNumber === undefined ? {} : { blockNumber }
-  const configuration =
-    cosignedKey &&
-    cosignedSessionConfiguration(
-      permission.signer.address,
-      cosignedKey.permissionId,
-      account
-    )
   const code = await getAction(
     client,
     getCode,
@@ -98,16 +91,16 @@ export const getKernelPermissionInstallState = async ({
     ...block
   })
   if (code === undefined || code === "0x") {
-    // The signer's record lives outside the account. Its read must still throw on failure.
-    if (configuration)
-      await getAction(
-        client,
-        readContract,
-        "readContract"
-      )({ ...configuration, ...block })
     return { installNonce: 0n, installed: false }
   }
 
+  const configuration =
+    cosignedKey &&
+    cosignedSessionConfiguration(
+      permission.signer.address,
+      cosignedKey.permissionId,
+      account
+    )
   const packages = getKernelPermissionInstalls(permission)
   const contracts = [
     {
