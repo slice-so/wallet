@@ -336,7 +336,13 @@ authorization_revocation_registry/check-contract.sh   # and for AuthorizationRev
 Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
 for the first three projects only.
 
-For `isValidSignatureWithSender`, `message_refusal` proves that when the caller's threshold
+For `isValidSignatureWithSender`, `message_sound` proves that every error-free call under
+the hypotheses in `LIMITATIONS.md` preserves the starting state's reads and returns the
+refusal word or the ERC-1271 success word. Success implies `accepts` for the caller's
+installed configuration and the supplied hash and signature. The proof covers arbitrary
+gas. It gives no guarantee that a valid signature succeeds.
+
+`message_refusal` proves that when the caller's threshold
 is zero or the signature is empty, every error-free `processMessage` run returns the refusal
 word and leaves a state that reads as the starting state. `message_refusal_hypotheses` gives
 an error-free run on Dencun with empty storage and an empty signature.
@@ -390,6 +396,13 @@ The bytecode proofs also cover these segments:
 - `approvalOrder` checks the low 160 bits at both signer returns. A non-increasing
   address reaches refusal at `0x223b`. A larger address reaches the weight lookup
   at `0x2a4b` or, for the final approval, `0x2b30`.
+- `priorSlot` and `lastSlot` compute the owner slot. `priorWeight` and `lastWeight` read
+  its low 24 bits and refuse zero weight. The new total must stay below the threshold
+  before the last approval and reach it on the last.
+- `approvalLoop` follows the loop from `0x29e4` to `0x223b`. Each continuing iteration
+  adds at least one to the total, so the 24-bit threshold bounds memory growth.
+  `verifyApprovals` starts with the array from `approvalEnds` and zero signer and weight.
+  A true return implies `Checked` for every approval.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
@@ -398,8 +411,7 @@ The bytecode proofs also cover these segments:
 - `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
   signer and weight checks, it proves `accepts` for any number of approvals.
 
-For a positive threshold and a complete nonempty parse, the weight lookups and accumulation
-in `_verifySorted` and the induction over the loop remain open.
-The runtime hashes the name and version strings. `CodeHash.lean`
-tests their hashes against the constants in `digest` at build time. Equality of the digests
-is unproved. The user-operation path is outside this coverage.
+`runtimeDigest_eq` identifies the runtime digest with `digest` by definition. Both use
+Keccak-256 of the UTF-8 bytes of the name and version. `CodeHash.lean` checks the two
+hashes against their documented values at build time. `message_sound_hypotheses` uses
+the error-free Dencun refusal run. User operations remain outside the proof.

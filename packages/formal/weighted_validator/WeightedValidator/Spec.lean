@@ -16,8 +16,8 @@ def messageWord (accepted : Bool) : ByteArray :=
   word ((if accepted then 0x1626ba7e else 0xffffffff) * 2 ^ 224)
 
 def DOMAIN_TYPEHASH : Nat := 0x91ab3d17e3a50a9d89e63fd30b92be7f5336b03b287bb946787a83a9d62a2766
-def NAME_HASH : Nat := 0x428d091a20e2572bb91a5f782fd623849bd5f61ab1387b2847b6d49b40e3cba7
-def VERSION_HASH : Nat := 0xae209a0b48f21c054280f2455d32cf309387644879d9acbd8ffc199163811885
+def NAME_HASH : Nat := (keccak "WeightedValidator".toUTF8).toNat
+def VERSION_HASH : Nat := (keccak "0.0.1".toUTF8).toNat
 def MESSAGE_TYPEHASH : Nat := 0xc4c9df17a4d0fd60cdd9ba8e9c34c204777211b0b636a8fdb5b62ab772a3ec5a
 
 /-- WeightedMessage under the domain without a chain id. -/

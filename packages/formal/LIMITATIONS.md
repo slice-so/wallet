@@ -371,33 +371,25 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-The accumulation loop and message soundness remain open. User operations, installation
-and owner mutation are outside the proof.
+User operations, installation and owner mutation are outside the proof.
 
-- `message_refusal` takes the entry hypotheses below, `hprecompile` (the call runs the code),
-  `hzero` (the caller's threshold is zero or the signature is empty), `hrun` (an actual
-  `processMessage` result) and `herr` (no error). It proves refusal and `ReadsAs` at any gas.
-  `message_refusal_hypotheses` exhibits a Dencun run with both conditions of `hzero`,
-  10,000 gas and ECRECOVER ready. No signature recovery is needed for this refusal.
-- `bodyAny` starts with the decoded stack and free pointer from `message_entry`, assuming
-  Shapella or later and a word-sized hash. Its `runtimeDigest` uses Keccak-256 of the
-  actual name and version bytes. Equality with the two constants in `digest` is checked
-  at build time only. `enterParseAny` takes a nonzero threshold at `_verifySorted`.
-  The gas bounds in `messageBody`, `emptyParse`, `zeroExit` and `zeroRun` are internal
-  to the segment proofs and the witness.
-- `approvalEnds` starts with the stack and memory from `enterParseAny`. It takes `hf`
-  (Shapella or later), `hd` (canonical message calldata), `hl` (fewer than `2 ^ 61`
-  signature bytes) and `hne` (nonempty signature). It assumes no gas bound. It reaches
-  Boolean refusal, reaches the first approval check with a complete parse and its array
-  of end offsets, or stops with an error. It establishes no signer identity.
-- `signerEntry` assumes `hf`, `hd` and `hl` as above, `ha` (one successful `nextApproval`)
-  and `ht` (at most 50 words below the approval and digest). It starts at `_recoverSigner`
-  with that approval's offset and length.
-- `approvalCall` starts with the loop locals at `0x29e4`, an index below the count, a count
-  below `2 ^ 61` and at most 30 words below the locals. `approvalSignerEntry` takes `hf`, `hd`
-  and `hl` as above, a complete `Ends` parse from zero, an in-range index, the array count
-  and entries in memory, and at most 49 words below the digest. It runs from `_approval`
-  to the wallet or key branch at any gas.
+- `message_sound` assumes `hfork` (Dencun or later), the code, data, value and bounds of
+  `message_entry` below, `hprecompile` (the call runs the code), `hrecover` (ECRECOVER ready
+  at address 1), `hrun` (an actual `processMessage` result) and `herr` (no error). It uses
+  `verifierAnswers` for the starting state. Child calls can fail even for valid approvals.
+  `message_sound_hypotheses` exhibits an error-free Dencun refusal.
+- `message_refusal` takes the entry hypotheses, `hprecompile`, `hrun`, `herr` and `hzero`
+  (zero threshold or empty signature). `message_refusal_hypotheses` gives both on Dencun
+  with 10,000 gas and ECRECOVER ready.
+- `bodyAny` takes the decoded frame, Shapella or later and a word-sized hash.
+  `runtimeDigest_eq` holds for all inputs. `enterParseAny` requires a nonzero threshold.
+- `approvalEnds` takes the frame from `enterParseAny`, `hf` (Shapella or later), `hd`
+  (canonical calldata), `hl` (signature size below `2 ^ 61`) and `hne` (nonempty signature).
+- `signerEntry` assumes `hf`, `hd`, `hl`, one successful `nextApproval` and at most
+  50 words below the approval and digest at `_recoverSigner`.
+- `approvalCall` takes loop locals at `0x29e4`, index below count, count below `2 ^ 61` and
+  at most 30 words below the locals. `approvalSignerEntry` takes `hf`, `hd`, `hl`, an `Ends`
+  parse from zero, a valid index, the array in memory and at most 49 words below the digest.
 - `walletInput` starts with length 65 on the stack, an offset below `2 ^ 62`, at least 128
   bytes of memory, the free pointer at 64, other facts at or above 128 and at most 70
   words below the digest. `walletCall` takes the resulting input layout, at most 80 words
@@ -426,31 +418,35 @@ and owner mutation are outside the proof.
   requires ECRECOVER ready at address 1 and an indexed approval as in `approvalSignerEntry`.
 - `approvalOrder` takes Shapella or later, either signer return stack and at most 30 words
   below the return address of `_verifySorted`.
+- `priorSlot` and `lastSlot` take Shapella or later, the corresponding order-check stack,
+  at least 128 bytes of memory, retained ranges starting at 64 or later and at most
+  25 words below the return address. `priorWeight` and `lastWeight` also require a
+  total below a threshold smaller than `2 ^ 24`.
+- `approvalLoop` assumes Shapella or later, ECRECOVER ready, canonical calldata with
+  fewer than `2 ^ 61` signature bytes, a complete parse, its array in memory, a valid
+  index and remaining count, and a state reading as the starting state. It takes at
+  most nine words below the return address, a total below the installed threshold,
+  memory at most `2 ^ 62 + total * 2 ^ 18` bytes and retained ranges between 128 and
+  the free pointer within memory. `verifyApprovals` establishes these loop bounds from
+  a nonempty parse, its initial frame and a positive threshold. Both take a continuation
+  for the Boolean return that may assume `Checked` on success.
 - `keyVerifier` assumes Shapella or later, a runner meeting `Runs`, a state reading as
   the starting state, memory below `2 ^ 64` bytes, retained facts from byte 32 on and at
   most 50 words below the return to `_recoverSigner`. It assumes the verifier address,
   call operands and complete `verifyCalldata` in memory. A failed call can give false
   even if a different call would satisfy `Accepting`. `keyReturnFromVerifier` starts with
   the encoded bytes and length at `0x33f8` and takes the return conditions of `keyExit`.
-- `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
-  `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
-  and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).
-  It starts at `startFrame`, after any precompile routing. It assumes no gas bound.
-  `message_entry_hypotheses` exhibits these conditions on Shapella.
-- `zero_threshold_return` starts at `_verifySorted` with threshold zero, its message return address
-  and arguments on the stack. It takes `hfork` as above and the free pointer bounds below.
-  The intermediate `zeroThreshold` takes `hg` (at least 100 gas) and `hroom` (at most 1,000
-  words below the arguments and return address).
-- `message_return` assumes the Boolean result, seven local words, return address and selector
-  on the stack at the return from `_verifySorted`. Memory holds its free pointer at byte 64,
-  with `hp` and `hp'` bounding it from 128 inclusive to `2 ^ 64` exclusive. Gas is arbitrary.
-  `selectWord` alone uses `hg` (100 gas or more) to reach the ABI encoder.
-  `result_hypotheses` constructs such frames with pointer 128 and 10,000 gas. It does
-  not establish reachability from the dispatcher.
-- `accepts_of_checked` assumes `hp` (the signature parses completely) and `hc` (each approval
-  passes the local checks in `Checked`, starting from signer and weight zero). It is a logical
-  implication for arbitrary verifier answers. It establishes no bytecode step or existence
-  of a valid signature.
+- `message_entry` takes `hfork` (Shapella or later), `hcode` (runtime bytecode), `hdata`
+  (canonical ABI encoding), `hvalue` (zero), `hsender` (address), `hhash` (word) and `hsig`
+  (fewer than `2 ^ 61` signature bytes). `message_entry_hypotheses` uses Shapella.
+- `zero_threshold_return` assumes Shapella or later, the message stack at `_verifySorted`,
+  zero threshold and the pointer bounds below. `zeroThreshold` assumes at least 100 gas
+  and at most 1,000 words below the arguments and return address.
+- `message_return` takes a Boolean, seven locals, return address and selector, with a free
+  pointer at byte 64 in `[128, 2 ^ 64)`. `selectWord` takes at least 100 gas.
+  `result_hypotheses` constructs frames with pointer 128 and 10,000 gas.
+- `accepts_of_checked` assumes a complete parse and `Checked` from zero signer and weight
+  for arbitrary verifier answers.
 
 ## The model and the trusted base
 

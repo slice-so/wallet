@@ -1,4 +1,4 @@
-import WeightedValidator.Proofs.ApprovalOrder
+import WeightedValidator.Proofs.VerifyApprovals
 import WeightedValidator.Proofs.KeyArguments
 import WeightedValidator.Proofs.KeyReturn
 import WeightedValidator.Proofs.ApprovalEnds
@@ -13,7 +13,7 @@ import WeightedValidator.Proofs.Return
 
 namespace WeightedValidator
 
-open EthLib.Base (Fork)
+open EthLib.Base (Fork toAddressMasked)
 open EthLib.Execution
 open EthLib.Execution.Evm
 open EthLib.Execution.Evm.Logic
@@ -307,5 +307,120 @@ info: 'WeightedValidator.approvalOrder' depends on axioms: [propext, Classical.c
 -/
 #guard_msgs in
 #print axioms approvalOrder
+
+/-- The runtime domain and WeightedMessage bytes give the specified digest. -/
+theorem runtimeDigest_eq (self hash installHash : Nat) :
+    (runtimeDigest self hash installHash).toNat = digest self hash installHash := rfl
+
+def MessageResult {fork : Fork} (message : Message fork) (state : TransactionState)
+    (hash : Nat) (signature : ByteArray) (stopped : Evm fork Nat) : Prop :=
+  ReadsAs stopped.state state ∧
+  (stopped.output = messageWord false ∨
+    stopped.output = messageWord true ∧
+      accepts (verifierAnswers message state) message.currentTarget.toU256.toNat hash
+        (installed state message.currentTarget message.caller) signature)
+
+/-- Every error-free isValidSignatureWithSender run preserves reads and returns
+refusal or the success word for a signature satisfying accepts. -/
+theorem message_sound {fork : Fork} (hfork : .dencun ≤ fork) {message : Message fork}
+    {state : TransactionState} {substate : Substate} {sender hash : Nat} {signature : ByteArray}
+    (hcode : message.code = CODE) (hdata : message.data = messageCalldata sender hash signature)
+    (hvalue : message.value = 0) (hprecompile : precompileAddress fork message = none)
+    (hsender : sender < 2 ^ 160) (hhash : hash < 2 ^ 256) (hsig : signature.size < 2 ^ 61)
+    (hrecover : PrecompileReady message state (toAddressMasked 1)) {stopped : Evm fork Nat}
+    (hrun : (processMessage fork message state substate).map Subtype.val = .ok stopped)
+    (herr : stopped.error = none) : MessageResult message state hash signature stopped := by
+  have hf : .shapella ≤ fork := Nat.le_trans (by decide : Fork.shapella ≤ .dencun) hfork
+  by_cases hz : (installed state message.currentTarget message.caller).threshold = 0 ∨
+      signature.size = 0
+  · obtain ⟨reads, out⟩ := message_refusal hf hcode hdata hvalue hprecompile hsender hhash hsig
+      hz hrun herr
+    exact ⟨reads, .inl out⟩
+  have hn : w (installed state message.currentTarget message.caller).threshold ≠ 0 := by
+    intro he
+    have ht : (installed state message.currentTarget message.caller).threshold < 2 ^ 256 :=
+      Nat.lt_trans (Nat.mod_lt _ (Nat.two_pow_pos 24)) (by decide)
+    have h := congrArg BitVec.toNat he
+    rw [w_toNat ht] at h
+    exact hz (.inl h)
+  refine processMessage_of_safe (Q := MessageResult message state hash signature) hf hvalue hprecompile ?_ hrun herr
+  obtain ⟨frame, steps, body | failed⟩ :=
+    message_entry hf state substate hcode hdata hvalue hsender hhash hsig
+  · refine Safe.of_reaches (steps.mono fun hs => .step hs) ?_
+    refine Safe.of_any (bodyAny hf hhash) ?_ body
+    rintro e ⟨s, t, reads, hk⟩
+    refine Safe.of_any (enterParseAny hf _ _ _ _ _ hn) ?_ hk
+    intro parse start
+    refine Safe.of_any (approvalEnds hf hdata hsig (fun h => hz (.inr h)) _ _) ?_ start
+    rintro after (refusal | ⟨xs, ends, offsets, parsed, positive, -, ready⟩)
+    · refine Safe.of_any (message_return (p := 416) (by decide) (by decide) false
+        _ _ _ _ _ _ _) ?_ refusal
+      rintro last ⟨stop, -, out, eq, -⟩
+      exact Safe.of_stopped stop fun _ => ⟨eq.symm ▸ reads, .inl out⟩
+    refine verifyApprovals hf hrecover hdata hsig offsets positive reads
+      (runtimeDigest message.currentTarget.toU256.toNat hash
+        (installed state message.currentTarget message.caller).installHash)
+      (Nat.pos_of_ne_zero fun h => hz (.inl h)) ?_ ready
+    intro st ss output frame' q size ok same low high checked result
+    refine Safe.of_any (message_return low high ok _ _ _ _ _ _ _) ?_ result
+    rintro last ⟨stop, -, out, eq, -⟩
+    refine Safe.of_stopped stop fun _ => ⟨eq.symm ▸ same, ?_⟩
+    cases ok with
+    | false => exact .inl out
+    | true =>
+      have valid := checked rfl
+      rw [runtimeDigest_eq] at valid
+      exact .inr ⟨out, accepts_of_checked parsed valid⟩
+  · exact Safe.of_reaches (steps.mono fun hs => .step hs) (Safe.of_failed failed)
+
+/-- The Dencun refusal run satisfies all the hypotheses of message_sound. -/
+theorem message_sound_hypotheses :
+    ∃ (m : Message .dencun) (s : TransactionState) (u : Substate) (sender hash : Nat)
+        (sig : ByteArray) (e : Evm .dencun Nat),
+      (.dencun : Fork) ≤ .dencun ∧ m.code = CODE ∧ m.data = messageCalldata sender hash sig ∧
+      m.value = 0 ∧ precompileAddress .dencun m = none ∧ sender < 2 ^ 160 ∧ hash < 2 ^ 256 ∧
+      sig.size < 2 ^ 61 ∧ PrecompileReady m s (toAddressMasked 1) ∧
+      (processMessage .dencun m s u).map Subtype.val = .ok e ∧ e.error = none ∧
+      e.output = messageWord false ∧ ReadsAs e.state s := by
+  obtain ⟨m, s, u, sender, hash, sig, e, -, code, data, value, pre, address, word, len, -,
+    run, err, out, reads, ready⟩ := message_refusal_hypotheses
+  exact ⟨m, s, u, sender, hash, sig, e, by decide, code, data, value, pre, address, word, len,
+    ready, run, err, out, reads⟩
+
+/--
+info: 'WeightedValidator.priorWeight' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms priorWeight
+
+/--
+info: 'WeightedValidator.lastWeight' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms lastWeight
+
+/--
+info: 'WeightedValidator.approvalLoop' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms approvalLoop
+
+/--
+info: 'WeightedValidator.verifyApprovals' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms verifyApprovals
+
+/--
+info: 'WeightedValidator.message_sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms message_sound
+
+/--
+info: 'WeightedValidator.message_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms message_sound_hypotheses
 
 end WeightedValidator
