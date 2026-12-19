@@ -354,9 +354,16 @@ The bytecode proofs also cover these segments:
   `countApprovals` counts a complete parse or follows the empty-array exit to refusal.
   `fillLoop` writes the end offsets of that same parse. On reaching the approval checks,
   `Ends.spec` gives `Parsed` and bounds the count by one approval per 26 signature bytes.
+- `approvalCall` follows both calls of `_approval` from the loop head, including the final
+  approval. `Ends.lookup` identifies the parsed approval between consecutive offsets.
+  `approvalStart` and `approvalEnd` read the array and check the slice bounds.
+  `approvalSignerEntry` joins those reads to `signerEntry` for any index in the parse.
 - `signerEntry` follows a parsed approval from `_recoverSigner` through the tag check in
   `_approvalSigner`. A wallet passes the 65 bytes after the tag to `tryRecoverCalldata`.
   A key reaches the code that reads the signer length.
+- `walletInput` saves the free pointer and writes the digest, v, r and s for ECRECOVER.
+  `walletCall` runs GAS and STATICCALL through the return to `0x33e0`, keeping the array
+  outside the output buffer. It separates precompile success from call failure.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271

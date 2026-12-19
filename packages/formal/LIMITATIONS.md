@@ -394,8 +394,19 @@ mutation is covered.
   of end offsets, or stops with an error. It establishes no signer identity.
 - `signerEntry` assumes `hf`, `hd` and `hl` as above, `ha` (one successful `nextApproval`)
   and `ht` (at most 50 words below the approval and digest). It starts at `_recoverSigner`
-  with that approval's offset and length. The connection to the array reads in `_approval`,
-  ECRECOVER, the key hash and the verifier call remain open.
+  with that approval's offset and length.
+- `approvalCall` starts with the loop locals at `0x29e4`, an index below the count, a count
+  below `2 ^ 61` and at most 30 words below the locals. `approvalSignerEntry` takes `hf`, `hd`
+  and `hl` as above, a complete `Ends` parse from zero, an in-range index, the array count
+  and entries in memory, and at most 49 words below the digest. It runs from `_approval`
+  to the wallet or key branch at any gas.
+- `walletInput` starts with length 65 on the stack, an offset below `2 ^ 62`, at least 128
+  bytes of memory, the free pointer at 64, other facts at or above 128 and at most 70
+  words below the digest. `walletCall` takes the resulting input layout, at most 80 words
+  below the call arguments, `PrecompileReady` at address 1 and a runner meeting
+  `RunsPrecompile`. Both require Shapella or later. The continuations at `0x33e0` must
+  still connect the returned bytes or call failure to the wallet signer. The key hash
+  and verifier call remain open.
 - `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
   `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
   and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).
