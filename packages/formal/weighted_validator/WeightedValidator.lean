@@ -1,3 +1,7 @@
+import WeightedValidator.Proofs.OpPriorStep
+import WeightedValidator.Proofs.OpLastStep
+import WeightedValidator.Proofs.OpParse
+import WeightedValidator.Proofs.OpLoopEntry
 import WeightedValidator.Proofs.OpDispatch
 import WeightedValidator.Proofs.OpApprovals
 import WeightedValidator.Proofs.OpScan
@@ -144,6 +148,24 @@ info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.
 -/
 #guard_msgs in
 #print axioms op_entry_hypotheses
+
+/--
+info: 'WeightedValidator.opParseToLoop' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms opParseToLoop
+
+/--
+info: 'WeightedValidator.opPriorStep' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms opPriorStep
+
+/--
+info: 'WeightedValidator.opLastStep' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms opLastStep
 
 /-- The entry hypotheses hold for a call with an empty signature. -/
 theorem message_entry_hypotheses :

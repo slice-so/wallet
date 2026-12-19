@@ -37,16 +37,17 @@ private theorem keyResult (hk : (byteAtOrZero sig pos).toNat = 1) :
 
 /-- At either call site _approvalLength returns zero exactly on a failed parse, or the
 distance to the next approval. No memory, storage or substate changes. -/
-theorem approvalLength (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig)
+theorem approvalLengthAt {off : Nat} (hf : .shapella ≤ fork)
+    (ho : off < 2 ^ 61)
+    (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
     (hl : sig.size < 2 ^ 61) (hp : pos < sig.size)
     (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 35) :
     ∃ n, LengthResult sig pos n ∧
-      Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: w ret :: tail)
+      Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w off :: w ret :: tail)
         size facts state substate .empty)
         (fun e => KnownAny (codeWith imm) message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
   have kind := approvalKind (imm := imm) (state := state) (substate := substate) (size := size) (facts := facts)
-    hf hd hp hl (w ret :: tail) (by simp; omega)
+    hf ho hd hp hl (w ret :: tail) (by simp; omega)
   by_cases hw : (byteAtOrZero sig pos).toNat = 0
   · rw [hw] at kind
     refine ⟨if pos + 66 ≤ sig.size then 66 else 0, ?_,
@@ -65,11 +66,11 @@ theorem approvalLength (hf : .shapella ≤ fork)
     refine ⟨_, keyResult hk, Hoare.any_seq kind (Hoare.any_seq (keyHeader hf hl ht) ?_)⟩
     by_cases h : pos + 3 ≤ sig.size
     · rw [ite_eq_left h]
-      refine Hoare.any_seq (signerLength hf hd h hl ht)
+      refine Hoare.any_seq (signerLength hf ho hd h hl ht)
         (Hoare.any_seq (keyOffset hf hn ht) (Hoare.any_seq (keyFits hf hl hn ht) ?_))
       by_cases fit : 20 < n ∧ pos + (n + 5) ≤ sig.size
       · rw [ite_eq_left fit]
-        refine Hoare.any_seq (signatureLength hf hd fit.2 hl ht)
+        refine Hoare.any_seq (signatureLength hf ho hd fit.2 hl ht)
           (Hoare.any_seq (keyEnd hf hl hn hm ht) ?_)
         simp only [show 20 < beAt sig (pos + 1) 2 from fit.1, true_and]
         exact keyReturn hr _
@@ -83,6 +84,20 @@ theorem approvalLength (hf : .shapella ≤ fork)
     unfold nextApproval
     split <;> first | rfl | contradiction
 
+/-- At either call site _approvalLength returns zero exactly on a failed parse, or the
+distance to the next approval. No memory, storage or substate changes. -/
+theorem approvalLength (hf : .shapella ≤ fork)
+    (hd : message.data = messageCalldata sender hash sig)
+    (hl : sig.size < 2 ^ 61) (hp : pos < sig.size)
+    (hr : ret = 0x2e4c ∨ ret = 0x2eea) (ht : tail.length ≤ 35) :
+    ∃ n, LengthResult sig pos n ∧
+      Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: w ret :: tail)
+        size facts state substate .empty)
+        (fun e => KnownAny (codeWith imm) message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
+  refine approvalLengthAt (off := 132) hf (by decide) ?_ hl hp hr ht
+  intro j k h
+  rw [hd, signatureRead h]
+
 def CountResult (message : Message fork) (state : State.TransactionState) (substate : Substate)
     (sig : ByteArray) (bound hash sender threshold : U256) (pos count : Nat) (e : Evm fork Nat) :=
   KnownAny (codeWith imm) message 0x223b
@@ -93,36 +108,42 @@ def CountResult (message : Message fork) (state : State.TransactionState) (subst
       (parseTail message sig.size bound hash sender threshold))
     384 [(64, wordBytes 384#256)] state substate .empty e
 
-/-- The first pass of _approvalEnds either refuses or counts a complete parse. -/
-theorem countLoop (hf : .shapella ≤ fork) (hl : sig.size < 2 ^ 61)
-    (bound hash sender threshold : U256)
-    {fromArg value : Nat} (hd : message.data = messageCalldata fromArg value sig)
+/-- The counting pass shares its byte reads and cursor invariant across both callers.
+The caller supplies the continuation for a malformed approval. -/
+theorem countLoop {off : Nat} {ret : U256} {refusal : Evm fork Nat → Prop}
+    (hf : .shapella ≤ fork) (ho : off < 2 ^ 61)
+    (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
+    (hl : sig.size < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 25)
+    (reject : ∀ pos count, Hoare fork (KnownAny (codeWith imm) message 0x2e4c
+      (0 :: 0 :: countStackAt off ret sig.size pos count tail) size facts state substate .empty)
+      (fun e => refusal e ∨ Failed e))
     (pos count : Nat) (hp : pos ≤ sig.size) (hc : count ≤ pos) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e38
-      (countStack sig.size pos count (parseTail message sig.size bound hash sender threshold))
-      384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => CountResult (imm := imm) message state substate sig bound hash sender threshold pos count e ∨ Failed e) := by
-  let tail := parseTail message sig.size bound hash sender threshold
-  have ht : tail.length ≤ 30 := by simp [tail, parseTail]
+      (countStackAt off ret sig.size pos count tail) size facts state substate .empty)
+      (fun e => (refusal e ∨ ∃ xs ends, Ends sig pos xs ends ∧
+        KnownAny (codeWith imm) message 0x2e8d
+          (countStackAt off ret sig.size sig.size (count + ends.length) tail)
+          size facts state substate .empty e) ∨ Failed e) := by
+  have room : tail.length ≤ 30 := by omega
   rcases Nat.eq_or_lt_of_le hp with rfl | lt
   · intro e he
-    obtain ⟨last, steps, ok | fail⟩ := countDone hl tail ht e he
+    obtain ⟨last, steps, ok | fail⟩ := countDone hl tail room e he
     · exact ⟨last, steps, .inl (.inr ⟨[], [], .done, ok⟩)⟩
     · exact ⟨last, steps, .inr fail⟩
-  obtain ⟨n, spec, call⟩ := approvalLength (imm := imm) (state := state) (substate := substate)
-    (size := 384) (facts := [(64, wordBytes 384#256)]) (ret := 0x2e4c)
-    (tail := 0 :: countStack sig.size pos count tail) hf hd hl lt
-    (.inl rfl) (by simp [countStack, tail, parseTail])
-  refine Hoare.any_seq (countCall hf lt hl tail ht) (Hoare.any_seq call ?_)
+  obtain ⟨n, spec, call⟩ := approvalLengthAt (imm := imm) (state := state) (substate := substate)
+    (size := size) (facts := facts) (ret := 0x2e4c)
+    (tail := 0 :: countStackAt off ret sig.size pos count tail) hf ho hd hl lt
+    (.inl rfl) (by simp [countStackAt]; omega)
+  refine Hoare.any_seq (countCall hf lt hl tail room) (Hoare.any_seq call ?_)
   rcases spec with ⟨rfl, -⟩ | ⟨hn, fit, a, ha⟩
   · intro e he
-    obtain ⟨last, steps, ok | fail⟩ := countReject hf sig.size pos count bound hash sender threshold e he
+    obtain ⟨last, steps, ok | fail⟩ := reject pos count e he
     · exact ⟨last, steps, .inl (.inl ok)⟩
     · exact ⟨last, steps, .inr fail⟩
-  refine Hoare.any_seq (countAdvance hf (by omega) fit hc hl tail ht) ?_
+  refine Hoare.any_seq (countAdvance hf (by omega) fit hc hl tail room) ?_
   intro e he
   obtain ⟨last, steps, (refusal | ⟨xs, ends, parsed, ok⟩) | fail⟩ :=
-    countLoop hf hl bound hash sender threshold hd (pos + n) (count + 1) fit (by omega) e he
+    countLoop hf ho hd hl tail ht reject (pos + n) (count + 1) fit (by omega) e he
   · exact ⟨last, steps, .inl (.inl refusal)⟩
   · refine ⟨last, steps, .inl (.inr ⟨a :: xs, (pos + n) :: ends, .more ha (by omega) parsed, ?_⟩)⟩
     rw [List.length_cons, show count + (ends.length + 1) = count + 1 + ends.length by omega]
@@ -138,7 +159,12 @@ theorem countApprovals (hf : .shapella ≤ fork)
       (w sig.size :: w 132 :: 0x29c8#256 :: parseTail message sig.size bound (w hash) (w sender) threshold)
       384 [(64, wordBytes 384#256)] state substate .empty)
       (fun e => CountResult (imm := imm) message state substate sig bound (w hash) (w sender) threshold 0 0 e ∨ Failed e) := by
+  unfold CountResult
   refine Hoare.any_seq (countStart hf _ _ (by simp [parseTail]))
-    (countLoop hf hl _ _ _ _ hd 0 0 (Nat.zero_le _) (Nat.le_refl _))
+    (countLoop hf (by decide) ?_ hl _ (by simp)
+      (fun pos count => countReject hf sig.size pos count bound (w hash) (w sender) threshold)
+      0 0 (Nat.zero_le _) (Nat.le_refl _))
+  intro j k h
+  rw [hd, signatureRead h]
 
 end WeightedValidator

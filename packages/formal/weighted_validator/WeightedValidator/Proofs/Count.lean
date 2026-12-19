@@ -17,19 +17,23 @@ macro "parse_until " n:num : tactic =>
   `(tactic| repeat (fail_if_at_pc $n; first | validator_step | (cnorm []; validator_step)))
 
 /-- The first loop in _approvalEnds keeps its cursor and count above the array placeholder. -/
-def countStack (len pos count : Nat) (tail : List U256) :=
-  [w pos, w count, w 96, w len, w 132, 0x29c8#256] ++ tail
+def countStackAt (off : Nat) (ret : U256) (len pos count : Nat) (tail : List U256) :=
+  [w pos, w count, w 96, w len, w off, ret] ++ tail
+
+abbrev countStack := countStackAt 132 0x29c8#256
+
+variable {off size : Nat} {ret : U256} {facts : List (Nat × ByteArray)}
 
 theorem countCall (hf : .shapella ≤ fork) {len pos count : Nat}
     (hp : pos < len) (hl : len < 2 ^ 61) (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStack len pos count tail)
-      384 [(64, wordBytes 384#256)] state substate .empty)
+    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len pos count tail)
+      size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x3071
-        ([w pos, w len, w 132, w 0x2e4c, 0] ++ countStack len pos count tail)
-        384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
+        ([w pos, w len, w off, w 0x2e4c, 0] ++ countStackAt off ret len pos count tail)
+        size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 100) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
-  simp only [countStack, List.cons_append, List.nil_append]
+  simp only [countStackAt, List.cons_append, List.nil_append]
   parse_until 12401
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
@@ -39,10 +43,10 @@ theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
     (hn : 0 < n) (hp : pos + n ≤ len) (hc : count ≤ pos) (hl : len < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 30) :
     Hoare fork (KnownAny (codeWith imm) message 0x2e4c
-      ([w n, 0] ++ countStack len pos count tail)
-      384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStack len (pos + n) (count + 1) tail)
-        384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
+      ([w n, 0] ++ countStackAt off ret len pos count tail)
+      size facts state substate .empty)
+      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len (pos + n) (count + 1) tail)
+        size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 300) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   have hn' : sub 0 (w n) ≠ 0 := by
@@ -52,7 +56,7 @@ theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
     rw [w_toNat (by omega : n < 2 ^ 256)] at this
     change n = 0 at this
     omega
-  simp only [countStack, List.cons_append, List.nil_append]
+  simp only [countStackAt, List.cons_append, List.nil_append]
   have hinc : sub (w count) 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff#256 ≠ 0 := by
     simp [sub]
     intro he
@@ -66,10 +70,10 @@ theorem countAdvance (hf : .shapella ≤ fork) {len pos count n : Nat}
 
 theorem countStart (hf : .shapella ≤ fork) (len : Nat)
     (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny (codeWith imm) message 0x2e33 (w len :: w 132 :: 0x29c8#256 :: tail)
-      384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStack len 0 0 tail)
-        384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
+    Hoare fork (KnownAny (codeWith imm) message 0x2e33 (w len :: w off :: ret :: tail)
+      size facts state substate .empty)
+      (fun e => KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len 0 0 tail)
+        size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 20) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   validator_until 11832
@@ -77,13 +81,13 @@ theorem countStart (hf : .shapella ≤ fork) (len : Nat)
 
 theorem countDone {len count : Nat} (hl : len < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 30) :
-    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStack len len count tail)
-      384 [(64, wordBytes 384#256)] state substate .empty)
-      (fun e => KnownAny (codeWith imm) message 0x2e8d (countStack len len count tail)
-        384 [(64, wordBytes 384#256)] state substate .empty e ∨ Failed e) := by
+    Hoare fork (KnownAny (codeWith imm) message 0x2e38 (countStackAt off ret len len count tail)
+      size facts state substate .empty)
+      (fun e => KnownAny (codeWith imm) message 0x2e8d (countStackAt off ret len len count tail)
+        size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
-  simp only [countStack, List.cons_append, List.nil_append]
+  simp only [countStackAt, List.cons_append, List.nil_append]
   parse_until 11917
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
@@ -101,7 +105,7 @@ theorem countReject (hf : .shapella ≤ fork) (len pos count : Nat)
         416 [(64, wordBytes 416#256)] state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 400) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
-  simp only [countStack, List.cons_append, List.nil_append]
+  simp only [countStack, countStackAt, List.cons_append, List.nil_append]
   validator_until 8763
   exact Triple.of_imp fun _ h => ⟨_, h.mono (by simp)⟩
 

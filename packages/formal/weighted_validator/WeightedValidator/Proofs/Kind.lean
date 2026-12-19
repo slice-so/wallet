@@ -21,40 +21,41 @@ theorem signatureRead {sender hash pos k : Nat} {sig : ByteArray} (hp : pos + k 
   rw [show 132 + pos - 100 - 32 = pos by omega]
 
 variable {size : Nat} {facts : List (Nat × ByteArray)} {sig : ByteArray}
-  {sender hash pos len ret : Nat} {tail : List U256}
+  {off pos len ret : Nat} {tail : List U256}
 
 -- The subtraction helper, bounds check and first calldata load share one cursor.
 set_option maxHeartbeats 300000 in
 theorem approvalKind (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig)
+    (ho : off < 2 ^ 61)
+    (hd : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k)
     (hp : pos < sig.size) (hl : sig.size < 2 ^ 61)
     (tail : List U256) (ht : tail.length ≤ 40) :
-    Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w 132 :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3071 (w pos :: w sig.size :: w off :: tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x309e
         (w (EthLib.Base.byteAtOrZero sig pos).toNat :: w (sig.size - pos) :: 0 ::
-          w pos :: w sig.size :: w 132 :: tail)
+          w pos :: w sig.size :: w off :: tail)
         size facts state substate .empty e ∨ Failed e) := by
-  have hread : beAt message.data (132 + pos) 32 / 2 ^ 248 =
+  have hread : beAt message.data (off + pos) 32 / 2 ^ 248 =
       (EthLib.Base.byteAtOrZero sig pos).toNat := by
-    rw [hd, ← beAt_one, ← signatureRead (sig := sig) (k := 1) (sender := sender) (hash := hash) (by omega)]
+    rw [← beAt_one, ← hd pos 1 (by omega)]
     exact beAt_div _ _ 1 31
   refine any_of (cost := 250) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   parse_until 12446
-  cnorm [Nat.add_comm pos 132, hread]
+  cnorm [Nat.add_comm pos off, hread]
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
-def kindStack (kind len pos ret : Nat) (tail : List U256) :=
-  w kind :: w (len - pos) :: 0 :: w pos :: w len :: w 132 :: w ret :: tail
+def kindStack (off kind len pos ret : Nat) (tail : List U256) :=
+  w kind :: w (len - pos) :: 0 :: w pos :: w len :: w off :: w ret :: tail
 
 -- The two wallet exits join at the same stack cleanup.
 theorem walletLength (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack 0 len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off 0 len pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2478
-        (w (if pos + 66 ≤ len then 66 else 0) :: w pos :: w len :: w 132 :: w ret :: tail)
+        (w (if pos + 66 ≤ len then 66 else 0) :: w pos :: w len :: w off :: w ret :: tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 150) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -69,7 +70,7 @@ theorem walletLength (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
 
 theorem lengthReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (n : Nat) :
     Hoare fork (KnownAny (codeWith imm) message 0x2478
-      (w n :: w pos :: w len :: w 132 :: w ret :: tail) size facts state substate .empty)
+      (w n :: w pos :: w len :: w off :: w ret :: tail) size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message ret (w n :: tail) size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -79,10 +80,10 @@ theorem lengthReturn (hr : ret = 0x2e4c ∨ ret = 0x2eea) (n : Nat) :
 -- The nonzero tag goes through a mask, a comparison and a short-circuit branch.
 theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
     (hu : 1 < k) (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack k len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off k len pos ret tail)
       size facts state substate .empty)
       (fun e => KnownAny (codeWith imm) message 0x2478
-        (0 :: w pos :: w len :: w 132 :: w ret :: tail)
+        (0 :: w pos :: w len :: w off :: w ret :: tail)
         size facts state substate .empty e ∨ Failed e) := by
   refine any_of (cost := 200) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -103,11 +104,11 @@ theorem unknownLength (hf : .shapella ≤ fork) {k : Nat} (hk : k < 256)
 set_option maxHeartbeats 300000 in
 theorem keyHeader (hf : .shapella ≤ fork) (hl : len < 2 ^ 61)
     (ht : tail.length ≤ 35) :
-    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack 1 len pos ret tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x309e (kindStack off 1 len pos ret tail)
       size facts state substate .empty)
       (fun e => (if pos + 3 ≤ len then KnownAny (codeWith imm) message 0x30e2
-        (kindStack 1 len pos ret tail) size facts state substate .empty
-        else KnownAny (codeWith imm) message 0x2478 (0 :: w pos :: w len :: w 132 :: w ret :: tail)
+        (kindStack off 1 len pos ret tail) size facts state substate .empty
+        else KnownAny (codeWith imm) message 0x2478 (0 :: w pos :: w len :: w off :: w ret :: tail)
           size facts state substate .empty) e ∨ Failed e) := by
   unfold kindStack
   by_cases hp : pos + 3 ≤ len <;> simp only [hp, ite_true, ite_false]

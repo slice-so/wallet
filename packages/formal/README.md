@@ -391,15 +391,26 @@ both hashes and the signature to `_verifyOperations` at `0x247f` for the `0xff` 
 Boolean at `0x1bf9` or `0x1c2e` through RETURN, with zero for success and one for refusal.
 
 In `_verifyUserOp`, `opZeroThreshold` returns false and `opParseEntry` takes a nonzero threshold
-to `_approvalEnds` at `0x2e33`. From `0x27c1`, `opFinish` scans the supplied `proposalSigners`
-array, adds the final weight only for a new signer and compares the total with the threshold.
-`opApprovals_of_checked` proves that a complete parse and the local checks in `OpChecked` imply
-`opApprovals` for any number of approvals.
+to `_approvalEnds` at `0x2e33`. From there, `opParseToLoop` proves that an error-free run
+returns false for an empty array or enters the loop at `0x25f7` with a complete nonempty parse,
+each approval end in memory and `proposalSigners` allocated for every approval except the last.
+`opApprovalEnds` uses the same counting and filling loops as the message path. `opArrayBounds`
+bounds both arrays and the maximum total of 24-bit weights from the signature size.
 
-The operation parse, allocation and filling of `proposalSigners`, prior checks at `0x25f7` and
-final check at `0x271b` through the weight lookup remain unproved, as do `_verifyOperations` at
-`0x247f` and `_merkleRoot` at `0x2ccb`. `op_sound` in `Wip/Operation.lean` states the implication from
-an error-free return to refusal or success with `acceptsOp`.
+`opLoopGuard` selects the prior or final branch. `opPriorCall` and `opLastCall` reach
+`_approval` at `0x2f25` with the corresponding index and the proposal or final digest on the stack.
+From the recovery return at `0x2623`, `opPriorStep` checks strict ordering, writes the signer
+to the indexed slot and adds its positive weight. Bad ordering and zero weight revert.
+From the final recovery return at `0x273b`, `opLastStep` refuses a zero signer or weight and
+uses `opFinish` to count the final signer once. Given the recovery result and filled prefix,
+success establishes `OpChecked.last`. `opCheckedLast` derives the count, pointer and arithmetic
+bounds from the parse and the sum of the installed weights. `opApprovals_of_checked` proves
+that a complete parse and the local checks in `OpChecked` imply `opApprovals`.
+
+The operation proof still needs to connect approval slicing, recovery and verifier calls to
+these steps and prove `OpChecked` across the loop. `_verifyOperations` at `0x247f` and
+`_merkleRoot` at `0x2ccb` remain unproved. `op_sound` in `Wip/Operation.lean` states the
+implication from an error-free return to refusal or success with `acceptsOp`.
 
 The bytecode proofs also cover these segments:
 

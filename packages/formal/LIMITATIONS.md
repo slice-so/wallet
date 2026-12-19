@@ -407,6 +407,44 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   `opApprovals_of_checked` assumes a positive threshold, a complete parse and `OpChecked`
   from no prior signers, zero previous signer and zero total. The bytecode proof does not yet
   establish those local checks.
+- `opParseToLoop` starts at `0x2e33` on Shapella or later with canonical operation calldata
+  below `2 ^ 61` bytes, a free pointer in `[128, 736]`, a valid return destination and at most
+  15 trailing words. `opApprovalEnds` takes an in-bounds matching signature slice, the same
+  fork and calldata bound, a pointer in `[128, 2 ^ 64)` and at most 25 trailing words.
+  `approvalLengthAt`, `countLoop` and `fillLoop` require matching in-slice reads, offset and
+  length below `2 ^ 61`, and room for their stacks. Counting needs a malformed-item exit.
+  Filling needs an `Ends` parse, the count in memory and space for the remaining offsets.
+- `opMalformed`, `opEndsHead`, `opEndsCopy` and `opEndsReturn` use the corresponding parser
+  frames with at most 25 trailing words. Allocation takes the pointer and count bounds above,
+  and copying requires the header in memory and word-sized calldata length. `opNoApprovals`
+  needs a zero header, a valid return destination and at most 19 trailing words.
+- `opArrayBounds` uses a nonempty `Ends` parse, signature size below `2 ^ 61` and base at most
+  736. `opAllocateSigners` also takes Shapella or later, calldata below `2 ^ 61` bytes, base
+  at least 128, the count and retained ranges in the ends array and at most 24 trailing words.
+  Its steps `opPriorCount`, `opSignerHead` and `opSignerCopy` take at most 30 trailing words,
+  pointers below `2 ^ 64`, prior count below `2 ^ 61` where used and nonoverlapping retained
+  ranges. The copy needs the header in memory and word-sized calldata length.
+- `opLoopGuard` takes the nonempty count in memory, base below `2 ^ 64`, prior count below
+  `2 ^ 61`, index at most the prior count and at most 30 trailing words. `opPriorCall` and
+  `opLastCall` take at most 20 trailing words. The latter also needs the header and both bounds.
+- `opPriorStep` starts after recovery at `0x2623` on Shapella or later with at most 19 trailing
+  words. It takes signer and free pointers in `[128, 2 ^ 64)`, an allocated array with count
+  below `2 ^ 61`, a valid index, total at most the index times `2 ^ 24` and retained memory
+  above scratch space and outside the unfilled slots. `opPriorOrder`, `opPriorStore` and
+  `opPriorAdvance` allow 30 trailing words. The addition alone assumes a word-sized sum.
+  `opPriorRevert` takes the free pointer, either error branch and at most 40 trailing words.
+- `opLastStep` starts after recovery at `0x273b` on Shapella or later with at most 19 trailing
+  words, at least 128 bytes of memory, facts above scratch space and state reading as the
+  initial state. It assumes zero recovery or a matching confirmed signer for the supplied
+  approval. `opCheckedLast` takes a matching positive signer and weight, confirmation and a
+  valid destination. Both use a complete parse with one more item than the filled array,
+  signature length below `2 ^ 61`, base at most 736, 160-bit entries and their installed
+  weight sum on the stack. `opWeightSum` bounds that sum for any list. Connecting those
+  entries and the final approval to their positions in the parse remains unproved.
+- `opLastId`, `opLastWeight` and `opPriorWeight` use the direct operation return at `0x1c2e`,
+  Shapella or later and at most 19 trailing words. Both weight reads and their slot calculations
+  (`opLastSlot`, `opPriorSlot`) need at least 128 memory bytes and retained facts starting at
+  byte 64 or later. The slot calculations allow 25 trailing words.
 - `opDuplicateScan` assumes an array pointer below `2 ^ 64`, a count below `2 ^ 61`, the count
   and remaining 160-bit identifiers in memory, a matching cursor and at most 30 trailing words.
   `opCountLast` takes a Boolean duplicate flag, at most 30 trailing words and a sum that fits a

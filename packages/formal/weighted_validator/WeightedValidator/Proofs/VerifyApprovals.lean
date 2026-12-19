@@ -19,7 +19,7 @@ private theorem endsFit (i : Nat) (ends : List Nat) (facts : List (Nat × ByteAr
   induction ends generalizing i facts with
   | nil => exact h
   | cons next rest ih =>
-    rw [writeEnds, List.length_cons, show i + (rest.length + 1) = i + 1 + rest.length by omega]
+    rw [writeEnds, writeEndsAt, List.length_cons, show i + (rest.length + 1) = i + 1 + rest.length by omega]
     apply ih
     intro x hx
     rcases List.mem_cons.mp hx with rfl | old
@@ -56,7 +56,7 @@ theorem verifyApprovals {fork : Fork} {message : Message fork} {state start : Tr
   have he : ∀ j (hj : j < ends.length), (416 + 32 * j, wordBytes (w ends[j])) ∈ facts := by
     intro j hj
     refine List.mem_filter.mpr ⟨?_, by simp; omega⟩
-    simpa only [Nat.zero_add] using writeEnds_get (arrayFacts ends.length) 0 ends j hj
+    simpa only [Nat.zero_add] using writeEnds_get (addr := 416) (arrayFacts ends.length) 0 ends j hj
   have hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p := by
     intro x hx
     obtain ⟨mem, lo⟩ := List.mem_filter.mp hx
