@@ -10,6 +10,19 @@ only a `null` entry. For `WeightedValidator` it checks the address and the per-c
 `constructorValues` at that address and the chain id as the cached deployment chain.
 These checks use the manifest and make no RPC calls.
 
+With Foundry and the contracts' dependencies installed, run the bytecode checks from this
+folder. The full check also needs Lean via [elan](https://github.com/leanprover/elan).
+
+```sh
+composite_key_verifier/check-contract.sh
+p256_key_verifier/check-contract.sh
+authorization_revocation_registry/check-contract.sh
+weighted_validator/check-contract.sh
+
+(cd bytecode_logic && lake exe cache get)  # fetch the shared mathlib cache once
+./check-all.sh                             # check all four contracts and build all six projects
+```
+
 ## `bytecode_logic`
 
 The projects share the contract-independent library `BytecodeLogic` in
@@ -329,13 +342,6 @@ call keeps the logs (`bytecode_logic`'s `StaticLogs.lean`). `Proofs/RevokeBySig.
 and the three theorems after it; `Proofs/Example.lean` gives the message and the state of the
 `_hypotheses` theorems, which `Proofs/Hypotheses.lean` proves.
 
-```sh
-./check-all.sh                                        # forbidden terms, contract, proofs, axioms
-composite_key_verifier/check-contract.sh              # the contract alone, in seconds
-p256_key_verifier/check-contract.sh                   # the same for P256KeyVerifier
-authorization_revocation_registry/check-contract.sh   # and for AuthorizationRevocationRegistry
-```
-
 ## `weighted_validator`
 
 The compiler's runtime template `CODE` for `WeightedValidator.sol` has 15,703 bytes, Keccak-256
@@ -357,9 +363,6 @@ Keccak-256 of `domainBytes` for that address and chain id. The current chain id 
 and `runtimePush` outside the cache region. Inside it, `fixedByte` and `fixedPush` cover instructions
 between the five operands. `cacheWords` reads the operands themselves. The chain-bound proof
 uses `constructorValues` to relate those words to the current address and deployment chain.
-
-Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
-for the first three projects only.
 
 The configuration theorems in `Edits.lean`, `LifecycleResults.lean` and `Installation.lean` start at
 `processMessage` on Shapella or later with zero value, canonical calldata, no precompile
