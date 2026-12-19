@@ -187,21 +187,37 @@ const checkInstall = async (session: SliceWalletFrameSession) => {
     session
   })
   expect(approval.message.packages).toEqual(packages)
+  if (grantKind === "checkout") {
+    expect(encodeSliceWalletCheckoutPermissionInstallCall(session)).toEqual(
+      call
+    )
+  }
+  const wallet = await permissionAccount(session, approval.message.nonce)
+  const enabled = decodeKernelEnableSignature(await wallet.getStubSignature())
+  if (grantKind === "checkout") {
+    expect(signerModules(enabled.packages)).toEqual(signerModules(packages))
+    return
+  }
+  expect(enabled.packages).toEqual(packages)
+}
+
+const permissionAccount = (
+  session: SliceWalletFrameSession,
+  enableNonce: bigint
+) => {
+  const { grantKind } = session
   const common = {
     accountIndex: 0n,
     address: account,
     client,
     credential,
-    enableNonce: approval.message.nonce,
+    enableNonce,
     enableSignature: "0x01",
     frameClient: { destroy: () => {}, request: unexpectedSignature },
     session
   } as const
   if (grantKind === "checkout") {
-    expect(encodeSliceWalletCheckoutPermissionInstallCall(session)).toEqual(
-      call
-    )
-    const wallet = await createSliceWalletPermissionAccount({
+    return createSliceWalletPermissionAccount({
       ...common,
       mode: grantKind,
       checkoutCoSigner: {
@@ -210,11 +226,8 @@ const checkInstall = async (session: SliceWalletFrameSession) => {
       },
       walletPermissionId: "checkout"
     })
-    const enabled = decodeKernelEnableSignature(await wallet.getStubSignature())
-    expect(signerModules(enabled.packages)).toEqual(signerModules(packages))
-    return
   }
-  const wallet = await createSliceWalletPermissionAccount({
+  return createSliceWalletPermissionAccount({
     ...common,
     ...(grantKind === "generic"
       ? { mode: grantKind }
@@ -224,8 +237,6 @@ const checkInstall = async (session: SliceWalletFrameSession) => {
           walletPermissionId: "management"
         })
   })
-  const enabled = decodeKernelEnableSignature(await wallet.getStubSignature())
-  expect(enabled.packages).toEqual(packages)
 }
 
 const rates = [{}, { rateLimit: { count: 2, intervalSec: 60 } }] as const
@@ -296,6 +307,36 @@ describe("ERC-1271 refusal in the packages the account approves and installs", (
 
 describe("caller-supplied permission data", () => {
   const policies = toWalletPermissionPolicies(management)
+
+  const { policy: generic } = parseSliceWalletGrantPermissions({
+    account,
+    chainId,
+    now: startsAt,
+    params: [genericRequest(false)]
+  })
+  for (const baseSession of [
+    { ...key, grantKind: "generic" as const },
+    executionSession(management),
+    executionSession(checkoutPolicy, { termsVersion: 1, termsHash: zeroHash })
+  ])
+    for (const policy of [generic, management, checkoutPolicy]) {
+      if (baseSession.grantKind === policy.grantKind) continue
+      const session = {
+        ...baseSession,
+        permissionId: getWalletPermissionId(policy, signerId),
+        policy
+      }
+      const mismatch = `${session.grantKind} session with a ${policy.grantKind} policy`
+      const error = "Wallet session kind does not match its policy."
+      test(`permission install rejects a ${mismatch}`, () => {
+        expect(() => encodeSliceWalletPermissionInstallCall(session)).toThrow(
+          error
+        )
+      })
+      test(`permission account rejects a ${mismatch}`, async () => {
+        await expect(permissionAccount(session, 0n)).rejects.toThrow(error)
+      })
+    }
 
   test("wallet_grantPermissions rejects caller-supplied policies", () => {
     expect(() =>

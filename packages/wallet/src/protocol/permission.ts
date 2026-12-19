@@ -32,6 +32,7 @@ import { buildKernelInstallTypedData } from "./kernel/typedData"
 import { getSliceWalletSignerId } from "./ownerKey"
 import {
   getWalletPermissionId,
+  normalizeWalletPolicyDescriptor,
   toWalletPermissionHook,
   toWalletPermissionPolicies
 } from "./policy"
@@ -78,13 +79,21 @@ export const encodeSliceWalletAppGrantSignerData = (publicKey: Hex) => {
  * The co-signer of a checkout or store-management key, which Slice holds and
  * which approves each of the key's operations beside it
  * (CosignedSessionSigner), or null for an app's generic grant, whose key
- * signs alone. Throws for a co-signed kind without one, or a generic grant
- * with one.
+ * signs alone. The grant kind must agree with the policy when supplied.
+ * Throws for a co-signed kind without a co-signer or a generic grant with one.
  */
 export const getSliceWalletSessionCoSigner = ({
   coSignerAddress,
-  grantKind
-}: Pick<SliceWalletFrameSession, "coSignerAddress" | "grantKind">) => {
+  grantKind,
+  policy
+}: Pick<SliceWalletFrameSession, "coSignerAddress" | "grantKind"> & {
+  policy?: SliceWalletFrameSession["policy"]
+}) => {
+  if (
+    policy !== undefined &&
+    normalizeWalletPolicyDescriptor(policy).grantKind !== grantKind
+  )
+    throw new Error("Wallet session kind does not match its policy.")
   if (grantKind === "generic") {
     if (coSignerAddress !== undefined)
       throw new Error("An app's grant has no co-signer.")
