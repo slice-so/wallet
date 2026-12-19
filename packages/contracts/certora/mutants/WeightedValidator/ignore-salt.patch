@@ -1,0 +1,11 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -156,7 +156,7 @@
+             keccak256(abi.encode(_owners, _weights, _threshold, _salt)) == configuration, NonCanonicalConfiguration()
+         );
+         configurationHash[msg.sender] = configuration;
+-        installHash[msg.sender] = configuration;
++        installHash[msg.sender] = keccak256(abi.encode(_owners, _weights, _threshold));
+         bool logged = SliceAccount.isProxy(msg.sender);
+         require(_owners.length == _weights.length, LengthMismatch());
+         require(_owners.length > 0, EmptyOwners());

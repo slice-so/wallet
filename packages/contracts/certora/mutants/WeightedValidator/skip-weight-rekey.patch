@@ -1,0 +1,10 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -284,7 +284,6 @@
+         config.totalWeight = config.totalWeight - owned.weight + weight;
+         require(config.threshold <= config.totalWeight, ThresholdExceedsTotalWeight());
+         weightedStorage[msg.sender] = config;
+-        if (weight > owned.weight) _rekey();
+         owned.weight = weight;
+         owners[owner][msg.sender] = owned;
+         bool logged = SliceAccount.isProxy(msg.sender);

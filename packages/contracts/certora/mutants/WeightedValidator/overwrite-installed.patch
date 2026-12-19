@@ -1,0 +1,10 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -145,7 +145,6 @@
+     // ==================== install / uninstall ====================
+ 
+     function onInstall(bytes calldata _data) external payable override {
+-        if (_isInitialized(msg.sender)) revert AlreadyInitialized(msg.sender);
+ 
+         (address[] memory _owners, uint24[] memory _weights, uint24 _threshold, bytes32 _salt) =
+             abi.decode(_data, (address[], uint24[], uint24, bytes32));

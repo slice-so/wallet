@@ -1,0 +1,10 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -297,7 +297,6 @@
+     function setThreshold(uint24 threshold) external {
+         WeightedValidatorStorage memory config = _installed();
+         require(threshold > 0, ZeroThreshold());
+-        require(threshold <= config.totalWeight, ThresholdExceedsTotalWeight());
+         config.threshold = threshold;
+         weightedStorage[msg.sender] = config;
+         _rekey();

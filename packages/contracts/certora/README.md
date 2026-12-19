@@ -90,3 +90,27 @@ Three iterations cover up to three members or approvals. Domain hashes are arbit
 | `freshConfiguration` | Removal clears weight, configuration hash and signer records, and reinstalling different data changes the hash. |
 
 Halmos checks proposal and final digest binding (`check_proposal`, `check_final`), wallet recovery (`check_wallet`), verifier handling (`check_verifier`, `check_badVerifier`), malformed approvals (`check_malformed`) and stateless validation (`check_stateless`).
+
+## WeightedValidator
+
+Three iterations cover one, two or three owners, including removal at the head, middle and tail. The canonical install payloads are 256, 320 and 384 bytes. The contract allows 256 owners. Only the list invariant bounds addition to a starting count below three for the account being changed. For removal and reweighting it uses the same invariant for the targeted owner as for the arbitrary address being checked. The threshold invariant has no count assumption.
+
+| Rule                                 | Guarantee                                                                                                                                                                                                   | Mutation                |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `ownerIsolation`                     | Each writer preserves every other account's header, owner records, removal marks and both hashes. User operation validation preserves them for every account.                                               | `wrong-account`         |
+| `thresholdBounds`                    | An empty root has zero threshold. A live root has a positive threshold at most its total weight.                                                                                                            | `unreachable-threshold` |
+| `recordsAgree`                       | The account terminates a list of distinct, live, nonzero owners. Its length and weight sum match storage. Every unlisted address has zero weight and no link.                                               | `truncate-list`         |
+| `installedOwners`                    | From a cleared record, `onInstall` assigns only the supplied weight for that address, respects permanent removals, sets the supplied threshold and initializes both hashes to the payload hash.             | `first-weight`          |
+| `explicitChanges`                    | `addOwner` enables an unused ID, `removeOwner` clears and marks a live ID, and `setWeight` changes a live ID. Other weights and marks stay put. Only `setThreshold` changes the threshold between installs. | `forget-removal`        |
+| `hashTransitions`                    | Every edit advances `configurationHash`. Only a weight increase or any threshold assignment, even the same value, advances `installHash`. Each advance hashes the previous value with the call hash.        | `skip-weight-rekey`     |
+| `uninstallClears`                    | With a consistent list, funded call, uint64 byte length and sufficient gas, removal clears the header, links, weights and hashes. Removal marks persist. An empty root stays empty.                         | `leave-owner`           |
+| `freshConfiguration`                 | After successful uninstall and reinstall, the replacement alone supplies weights and threshold. The original install hash returns exactly when the two accepted payloads are byte-identical.                | `ignore-salt`           |
+| `retainedConfigurationBlocksInstall` | A nonzero total weight makes `onInstall` revert for every payload.                                                                                                                                          | `overwrite-installed`   |
+
+The harness independently reads install arrays and hashes canonical edit calls. Freshness follows from the initial payload length differing from a 64-byte update and each later update starting with a different parent hash. The hash rule checks the exact update even without that history. Callers must choose a fresh salt to distinguish otherwise identical installs. The validator binds approvals to `installHash` and uses current membership and weights. Adding or removing an owner and lowering or retaining a weight leave that hash intact.
+
+Recovery calls `onUninstall` then `onInstall` directly. Kernel can also revoke a validator and ignore a failed cleanup callback. A revert leaves the old validator storage intact, so the next install is blocked until cleanup succeeds. The rule starts from that retained state. It does not model gas exhaustion, Kernel registration or execution of the recovery batch.
+
+Validation uses abstract domain hashes and recovered signers. Halmos checks approval reuse and binding (`check_reinstall`, `check_rekey`, `check_staleProposal`, `check_removed`), rejected and padded installs (`check_install`), the cap (`check_cap`), three-owner links and quorum (`check_unlink`, `check_threeOwners`), edit sequences (`check_sequence`) and cross-account changes (`check_isolation`, `check_otherChanges`).
+
+The patches in `mutants/WeightedValidator/` use paths relative to the wallet directory. Apply one at a time in a temporary copy with `patch -p1`, then run `bash ../scripts/certora.sh WeightedValidator --rule <rule>` there.

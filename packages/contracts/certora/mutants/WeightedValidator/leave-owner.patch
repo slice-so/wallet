@@ -1,0 +1,10 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -200,7 +200,6 @@
+         while (currentOwner != msg.sender) {
+             address nextOwner = owners[currentOwner][msg.sender].nextOwner;
+             if (logged) emit OwnerRemoved(currentOwner, msg.sender);
+-            delete owners[currentOwner][msg.sender];
+             currentOwner = nextOwner;
+         }
+         delete weightedStorage[msg.sender];

@@ -1,0 +1,11 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -268,7 +268,7 @@
+             owners[previous][msg.sender].nextOwner = removing.nextOwner;
+         }
+         weightedStorage[msg.sender] = config;
+-        owners[owner][msg.sender] = OwnerStorage({weight: 0, nextOwner: address(0), removed: true});
++        owners[owner][msg.sender] = OwnerStorage({weight: 0, nextOwner: address(0), removed: false});
+         bool logged = SliceAccount.isProxy(msg.sender);
+         if (logged) emit OwnerRemoved(owner, msg.sender);
+         _changed(config, logged);

@@ -1,0 +1,11 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -286,7 +286,7 @@
+         weightedStorage[msg.sender] = config;
+         if (weight > owned.weight) _rekey();
+         owned.weight = weight;
+-        owners[owner][msg.sender] = owned;
++        owners[owner][owner] = owned;
+         bool logged = SliceAccount.isProxy(msg.sender);
+         if (logged) emit OwnerAdded(owner, msg.sender, weight);
+         _changed(config, logged);

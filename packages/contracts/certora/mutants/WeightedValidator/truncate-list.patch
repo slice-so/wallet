@@ -1,0 +1,11 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -265,7 +265,7 @@
+                 previous = next;
+                 next = owners[previous][msg.sender].nextOwner;
+             }
+-            owners[previous][msg.sender].nextOwner = removing.nextOwner;
++            owners[previous][msg.sender].nextOwner = msg.sender;
+         }
+         weightedStorage[msg.sender] = config;
+         owners[owner][msg.sender] = OwnerStorage({weight: 0, nextOwner: address(0), removed: true});

@@ -1,0 +1,11 @@
+--- a/src/validators/WeightedValidator.sol
++++ b/src/validators/WeightedValidator.sol
+@@ -174,7 +174,7 @@
+             require(existing.weight == 0, OwnerAlreadyEnabled());
+             require(!existing.removed, OwnerWasRemoved());
+             owners[_owners[i]][msg.sender] =
+-                OwnerStorage({weight: _weights[i], nextOwner: weightedStorage[msg.sender].firstOwner, removed: false});
++                OwnerStorage({weight: _weights[0], nextOwner: weightedStorage[msg.sender].firstOwner, removed: false});
+             weightedStorage[msg.sender].firstOwner = _owners[i];
+             weightedStorage[msg.sender].totalWeight += _weights[i];
+             if (logged) emit OwnerAdded(_owners[i], msg.sender, _weights[i]);
