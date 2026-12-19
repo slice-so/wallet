@@ -1,18 +1,18 @@
 import { formatUnits } from "viem"
+import { portfolioSchema } from "./schema"
 import type {
   WalletPortfolio,
   WalletPortfolioHolding,
   WalletPortfolioNetwork
-} from "../types/portfolio"
-import { portfolioSchema } from "./schema"
+} from "./types"
 
 export { getWalletCurrencyIdentity } from "../protocol/execution/currencyIdentity"
+export { portfolioSchema } from "./schema"
 export type {
   WalletPortfolio,
   WalletPortfolioHolding,
   WalletPortfolioNetwork
-} from "../types/portfolio"
-export { portfolioSchema } from "./schema"
+} from "./types"
 
 /** USD arithmetic retains eight decimal places; token amounts remain exact. */
 const usdDecimals = 8

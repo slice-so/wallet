@@ -1,15 +1,15 @@
 import type { Address, Hex } from "viem"
 import type {
-  SliceUserOperationPolicyFetch,
-  SliceWalletExecutionSessionDescriptor
-} from "../protocol/execution"
-import type {
   SerializedWalletPolicyDescriptor,
   SliceWalletCheckoutCurrency,
   SliceWalletCheckoutLimits,
   SliceWalletCheckoutPaymentAuthorization,
   SliceWalletPermissionAuthorization
 } from "../protocol/index"
+import type {
+  SliceUserOperationPolicyFetch,
+  SliceWalletExecutionSessionDescriptor
+} from "../protocol/types"
 import type {
   SliceWalletCheckoutCoSignerClient,
   SliceWalletManagementCoSignerClient

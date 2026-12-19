@@ -38,11 +38,9 @@ import {
   normalizeStoreScope
 } from "./storeScope"
 import type {
-  SliceKernelPermissionData,
-  SliceKernelPolicy
-} from "./types/kernel"
-import type {
   SerializedWalletPolicyDescriptor,
+  SliceKernelPermissionData,
+  SliceKernelPolicy,
   SliceWalletNetworkFeeSetting,
   WalletCall,
   WalletGrantKind,
@@ -53,7 +51,7 @@ import type {
   WalletPolicyParameterCondition,
   WalletPolicyParameterRule,
   WalletPolicySpendingLimit
-} from "./types/policy"
+} from "./types"
 import { isSliceWalletInfrastructureCall } from "./walletInfrastructure"
 
 export type {
@@ -67,7 +65,7 @@ export type {
   WalletPolicyParameterCondition,
   WalletPolicyParameterRule,
   WalletPolicySpendingLimit
-} from "./types/policy"
+} from "./types"
 
 type WalletPolicyJsonRecord = {
   readonly [key: string]: WalletPolicyJsonValue | undefined

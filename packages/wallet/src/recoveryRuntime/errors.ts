@@ -1,4 +1,4 @@
-import type { SliceWalletRotationChainOutcome } from "../types/rotation"
+import type { SliceWalletRecoveryIncompleteChain } from "./types"
 
 /**
  * The recovery's request can't go ahead: one of the account's passkeys
@@ -17,14 +17,6 @@ export class SliceWalletRecoveryCancelledError extends Error {
     this.name = "SliceWalletRecoveryCancelledError"
     this.reason = reason
   }
-}
-
-/** A chain a recovery step hasn't reached, and why. */
-export type SliceWalletRecoveryIncompleteChain = {
-  chainId: number
-  chainName: string
-  error?: string
-  status: SliceWalletRotationChainOutcome["status"] | "reverted"
 }
 
 /**

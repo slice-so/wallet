@@ -1,14 +1,12 @@
 import { hexToBytes, isAddress, isHex } from "viem"
-import {
-  parseSliceWalletExecutionSessionDescriptor,
-  type SliceWalletExecutionSessionDescriptor
-} from "../../protocol/execution"
+import { parseSliceWalletExecutionSessionDescriptor } from "../../protocol/execution"
 import {
   parseSliceWalletCheckoutLimits,
   parseSliceWalletCheckoutTermsHash,
   parseSliceWalletCheckoutTermsSalt,
   parseSliceWalletCheckoutTermsVersion
 } from "../../protocol/execution/checkoutLimits"
+import type { SliceWalletExecutionSessionDescriptor } from "../../protocol/types"
 import type { SliceWalletCheckoutExecutionGrantRegistration } from "../../types/commerce"
 
 /** A checkout grant registration as the API answers it, or a refusal. */

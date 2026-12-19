@@ -16,7 +16,7 @@ type AdmissionEvidence = {
 }
 
 /** What the chain's Slice Staker must satisfy: its recorded owner and policy. */
-export type SliceStakerAdmissionRequirement = {
+type SliceStakerAdmissionRequirement = {
   minimumStakeWei: string
   minimumUnstakeDelaySec: number
   owner: string | null

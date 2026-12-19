@@ -8,23 +8,25 @@ import {
   getSliceBundlerRequestUserOperationHash,
   isAcceptedSliceUserOperation,
   isSliceBundlerUserOperationRequest,
-  type JsonValue,
   normalizeSliceBundlerRpcUrl,
   parseSliceBundlerRequest,
   readUpstreamJsonRpcError,
-  type SliceAcceptedSenderCode,
-  type SliceBundlerMethod,
-  type SliceBundlerRequest,
-  type SliceBundlerUpstreamErrorClassifier,
-  type SliceBundlerUserOperationAuthorizer,
-  type SliceBundlerUserOperationRequest,
-  type SliceJsonRpcId,
-  type SliceSenderAccountFetch,
-  type SliceUpstreamJsonRpcError,
-  type SliceUserOperationPolicyFetch,
   sliceBundlerRetryDataCode,
   sliceBundlerRetryRpcCode
 } from "../../protocol/execution"
+import type {
+  JsonValue,
+  SliceAcceptedSenderCode,
+  SliceBundlerMethod,
+  SliceBundlerRequest,
+  SliceBundlerUpstreamErrorClassifier,
+  SliceBundlerUserOperationAuthorizer,
+  SliceBundlerUserOperationRequest,
+  SliceJsonRpcId,
+  SliceSenderAccountFetch,
+  SliceUpstreamJsonRpcError,
+  SliceUserOperationPolicyFetch
+} from "../../protocol/types"
 import type { SliceBundlerRpcUrlParameters } from "../../types/bundler"
 
 type SliceBundlerConfig = SliceBundlerRpcUrlParameters & {

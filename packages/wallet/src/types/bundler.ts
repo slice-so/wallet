@@ -3,9 +3,9 @@ import type {
   SliceAcceptedSenderCode,
   SliceBundlerUserOperationAuthorizer,
   SliceSenderAccountFetch,
-  SliceUserOperationPolicyFetch
-} from "../protocol/execution"
-import type { SliceWalletProtocolValue } from "../protocol/types/frame"
+  SliceUserOperationPolicyFetch,
+  SliceWalletProtocolValue
+} from "../protocol/types"
 
 export type SliceWalletPaymasterContextValue = Exclude<
   SliceWalletProtocolValue,

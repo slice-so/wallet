@@ -1,6 +1,5 @@
 import {
   classifyAltoBundlerRetryReason,
-  type SliceBundlerRetryReason,
   sliceBundlerRetryDataCode,
   sliceBundlerRetryRpcCode
 } from "../../protocol/execution"
@@ -10,6 +9,7 @@ import {
   isSliceBundlerAdmissionRejectionCode,
   isSliceBundlerPaymasterRejection
 } from "../../protocol/execution/utils/paymasterRejection"
+import type { SliceBundlerRetryReason } from "../../protocol/types"
 
 /** A bundler refused the sender's prefund before it admitted the operation. */
 export const isSliceBundlerPrefundRejection = (code: number, message: string) =>

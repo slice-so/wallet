@@ -119,7 +119,6 @@ import {
 } from "./context"
 import {
   SliceWalletRecoveryCancelledError,
-  type SliceWalletRecoveryIncompleteChain,
   SliceWalletRecoveryIncompleteError
 } from "./errors"
 import {
@@ -136,6 +135,7 @@ import {
   saveSliceWalletRecoverySession,
   sliceWalletRecoverySessionStorageKey
 } from "./session"
+import type { SliceWalletRecoveryIncompleteChain } from "./types"
 import { createSliceWalletRecoveryWalletSigner } from "./wallet"
 
 /** Retry journals, kept beside the session so a reload resumes each step. */

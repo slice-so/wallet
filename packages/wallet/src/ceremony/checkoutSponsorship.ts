@@ -3,7 +3,6 @@ import {
   createJsonRpcError,
   isSlicePaymasterSponsorshipRequest,
   isSliceRedirectResponse,
-  type JsonValue,
   parseSliceChainId,
   parseSlicePaymasterRequest
 } from "../protocol/execution"
@@ -12,6 +11,7 @@ import {
   type SliceWalletProtocolValue,
   sliceWalletEntryPoint
 } from "../protocol/index"
+import type { JsonValue } from "../protocol/types"
 import type { SliceWalletCheckoutPaymasterResponse } from "../types"
 import {
   parseSliceWalletCheckoutPaymasterRequest,

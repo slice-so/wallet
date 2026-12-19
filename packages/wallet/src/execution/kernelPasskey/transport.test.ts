@@ -15,11 +15,11 @@ import {
 import { anvil, base } from "viem/chains"
 import { getSliceWalletPaymasterUrl } from "../../protocol/chains"
 import {
-  type SliceBundlerRetryReason,
   sliceBundlerRetryDataCode,
   sliceBundlerRetryRpcCode,
   sliceKernelPasskeyBackend
 } from "../../protocol/execution"
+import type { SliceBundlerRetryReason } from "../../protocol/types"
 import { createTestTransactionReceipt } from "../../test/transactionReceipt"
 import type { SliceWalletKernelAccount } from "../../types/account"
 import type {

@@ -11,6 +11,10 @@ import {
   zeroAddress
 } from "viem"
 import { getSliceWalletUserOperationDeclaredGasCeiling } from "./executionSafety"
+import type {
+  SliceWalletSnapshotMetadata,
+  SliceWalletSnapshotValues
+} from "./internal/types"
 import { decodeSliceWalletRootUserOperationCalls } from "./protocol/calls"
 import { sliceWalletEntryPoint } from "./protocol/constants"
 import type { SliceWalletProtocolValue } from "./protocol/index"
@@ -31,9 +35,7 @@ export {
 
 import {
   getSliceWalletSimulationErc20Asset,
-  getSliceWalletSimulationSnapshotPlan,
-  type SliceWalletSnapshotMetadata,
-  type SliceWalletSnapshotValues
+  getSliceWalletSimulationSnapshotPlan
 } from "./simulationSnapshots"
 import type {
   SliceWalletAllowanceDelta,

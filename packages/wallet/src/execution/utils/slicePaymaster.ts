@@ -6,21 +6,23 @@ import {
   isAcceptedSliceUserOperation,
   isAddressString,
   isSupportedSliceAcceptedPaymentTokensRequest,
-  type JsonValue,
   parseSlicePaymasterRequest,
   readUpstreamJsonRpcError,
-  type SliceAcceptedSenderCode,
-  type SliceJsonRpcId,
-  type SlicePaymasterMethod,
-  type SlicePaymasterRequest,
-  type SlicePaymasterSponsorshipRequest,
-  type SliceSenderAccountFetch,
-  type SliceUpstreamJsonRpcError,
-  type SliceUserOperation,
-  type SliceUserOperationPolicyFetch,
   slicePaymasterAcceptedPaymentTokensMethod,
   sliceUserOperationPolicyDescription
 } from "../../protocol/execution"
+import type {
+  JsonValue,
+  SliceAcceptedSenderCode,
+  SliceJsonRpcId,
+  SlicePaymasterMethod,
+  SlicePaymasterRequest,
+  SlicePaymasterSponsorshipRequest,
+  SliceSenderAccountFetch,
+  SliceUpstreamJsonRpcError,
+  SliceUserOperation,
+  SliceUserOperationPolicyFetch
+} from "../../protocol/types"
 
 type SlicePaymasterConfig = {
   acceptUserOperation?: (input: {

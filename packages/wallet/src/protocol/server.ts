@@ -21,9 +21,3 @@ export {
   sliceStoreManagementInstallGasPerStore,
   sliceStoreScopeOperationGasMargin
 } from "./storeScope"
-export type * from "./types/account"
-export type * from "./types/appPermission"
-export type * from "./types/chains"
-export type * from "./types/frame"
-export type * from "./types/permission"
-export type * from "./types/recovery"

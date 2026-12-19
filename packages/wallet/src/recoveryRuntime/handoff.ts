@@ -18,10 +18,8 @@ import type {
   SliceWalletPendingIdHandoff,
   SliceWalletRecoveryChain
 } from "../types/recoveryRuntime"
-import {
-  type SliceWalletRecoveryIncompleteChain,
-  SliceWalletRecoveryIncompleteError
-} from "./errors"
+import { SliceWalletRecoveryIncompleteError } from "./errors"
+import type { SliceWalletRecoveryIncompleteChain } from "./types"
 
 /** Resume a root handover using each chain's current nonce and root authority. */
 export const resumeSliceWalletRecoveryHandoff = async ({

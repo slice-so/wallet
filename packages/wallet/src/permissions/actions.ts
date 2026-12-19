@@ -286,7 +286,3 @@ export const sliceWalletPermissionActions = (client: Client) => {
       rotatePermission(provider, permissionId)
   }
 }
-
-export type SliceWalletPermissionActions = ReturnType<
-  typeof sliceWalletPermissionActions
->

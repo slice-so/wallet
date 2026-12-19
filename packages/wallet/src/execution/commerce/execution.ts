@@ -9,7 +9,6 @@ import {
   zeroAddress
 } from "viem"
 import {
-  type SliceWalletExecutionSessionDescriptor,
   walletExecutionPermissionExecutionScope,
   walletExecutionPermissionStoreManagementScope
 } from "../../protocol/execution"
@@ -25,6 +24,7 @@ import type {
 } from "../../protocol/index"
 import { getSliceWalletSessionCoSigner } from "../../protocol/permission"
 import { serializeWalletPolicyDescriptor } from "../../protocol/policy"
+import type { SliceWalletExecutionSessionDescriptor } from "../../protocol/types"
 import type {
   CreateSliceWalletCheckoutExecutionClientParameters,
   SliceWalletCheckoutExecutionClient,
