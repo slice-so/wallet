@@ -1,3 +1,4 @@
+import BytecodeLogic.VerifierCall
 import CompositeKeyVerifier.Proofs.Member
 import BytecodeLogic.Reads
 
@@ -26,20 +27,6 @@ def callStack (p v N L i s a m dg c t sigLen sd hash keyLen : Nat) : List U256 :
   1036829295478026037710316140930652791116508914853706801996140073055342821376#256 :: 0 ::
     w p :: w v :: 207#256 :: 0 :: w N :: w (a + 3 + sd) :: w dg :: w L :: w (m + 134) ::
     1227#256 :: w (a + 3 + N) :: w (m + 2 + L) :: headStack i s a m dg c t sigLen sd hash keyLen
-
-theorem cond_word {M f r : Nat} (hM : M < 2 ^ 256) (hf : f < 2) (hr : r < 2 ^ 256) :
-    bitwiseAnd (bitwiseAnd (equal (w r) 32#256)
-      (equal (w M) 1036829295478026037710316140930652791116508914853706801996140073055342821376#256))
-      (w f) =
-    w (if r = 32 ∧ M = 1036829295478026037710316140930652791116508914853706801996140073055342821376 ∧
-      f = 1 then 1 else 0) := by
-  rw [show (32#256) = w 32 from rfl,
-    show (1036829295478026037710316140930652791116508914853706801996140073055342821376#256) =
-      w 1036829295478026037710316140930652791116508914853706801996140073055342821376 from rfl,
-    equal_w hr (by decide), equal_w hM (by decide)]
-  by_cases h1 : r = 32 <;>
-    by_cases h2 : M = 1036829295478026037710316140930652791116508914853706801996140073055342821376 <;>
-    rcases (by omega : f = 0 ∨ f = 1) with rfl | rfl <;> simp [h1, h2] <;> decide
 
 /-- The RETURN of the word of refusal that `verify` wrote at the free memory pointer `q`. -/
 theorem return_refusal_at {gas q size : Nat} {facts : List (Nat × ByteArray)} (hq : q < 2 ^ 256)

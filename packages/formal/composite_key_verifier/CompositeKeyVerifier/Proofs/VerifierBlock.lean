@@ -1,3 +1,5 @@
+import BytecodeLogic.RecoverBytes
+import BytecodeLogic.PrecompileCall
 import CompositeKeyVerifier.Proofs.VerifierCall
 import CompositeKeyVerifier.Proofs.VerifierResult
 import CompositeKeyVerifier.Proofs.AnyEntry
@@ -33,18 +35,8 @@ variable {fork : Fork} {bound : Nat} {runChild : MessageRunner fork Nat bound}
 
 /-! ## Words -/
 
-/-- The selector of `verify`, left-aligned in a word. -/
-abbrev SELECTOR_WORD : Nat :=
-  1036829295478026037710316140930652791116508914853706801996140073055342821376
-
-theorem resultWord_true_eq_selector : resultWord true = wordBytes (w SELECTOR_WORD) := by
-  rw [wordBytes_w (by decide)]
-  simp [resultWord, VERIFY_SELECTOR]
-
-/-- 32 bytes are the bytes of their word. -/
 theorem wordBytes_beAt_word {out : ByteArray} (h : out.size = 32) :
-    wordBytes (w (beAt out 0 32)) = out := by
-  rw [← loadWord_eq, wordBytes_loadWord (by omega), memoryReadBytes_of_size h]
+    wordBytes (w (beAt out 0 32)) = out := Recovery.wordBytes_beAt h
 
 /-! ## GAS -/
 
@@ -56,16 +48,8 @@ theorem gas_safe_6f8 {stack : List U256} {size : Nat} {facts : List (Nat × Byte
       substate rd evm → Safe bound runChild Q evm)
     {evm : Evm fork Nat} (h : Known CODE message 1784 stack size facts g state substate rd evm) :
     Safe bound runChild Q evm := by
-  have hlt : 1784 < CODE.size := by evm_code [CODE, CODE_NAT, CODE_SIZE]
-  have hbyte : CODE[1784] = 0x5a := by evm_code [CODE, CODE_NAT, CODE_SIZE]
-  by_cases hg : 2 ≤ g
-  · exact Safe.of_hoare (Known.of_at fun _ => gas_rule hlt hbyte hg hstack)
-      (fun e he => hnext _ _ e he) h
-  · refine Safe.of_hoare (gas_short (op := .gas) hlt hbyte (ofByte_of_decode rfl
-      (Fork.frontier_le _)) (by evm_halts_frame)
-      (by simp only [Op.constantGas, OPCODE_GAS, BASE]; omega)) (fun e he => ?_) h.1
-    obtain ⟨hr, x, -, hf⟩ := he
-    exact Safe.of_failed ⟨hr, by rw [hf.2.1]; simp⟩
+  exact BytecodeLogic.gas_safe (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hstack hnext h
 
 /-! ## The answer -/
 

@@ -1,3 +1,6 @@
+import BytecodeLogic.VerifierCall
+import BytecodeLogic.RecoverBytes
+import BytecodeLogic.RecoverCall
 import BytecodeLogic.ReturnWord
 import BytecodeLogic.Bytes
 import BytecodeLogic.Erc7913

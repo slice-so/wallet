@@ -1,4 +1,5 @@
-import BytecodeLogic.PrecompileCall
+import BytecodeLogic.RecoverCall
+import BytecodeLogic.RecoverBytes
 import WeightedValidator.Proofs.SignerEntry
 import BytecodeLogic.Copies
 
@@ -99,15 +100,10 @@ theorem walletCall (hf : .shapella ≤ fork) {bound : Nat}
   refine gas_safe (by evm_code [CODE, CODE_NAT, CODE_SIZE])
     (by evm_code [CODE, CODE_NAT, CODE_SIZE]) (by evm_room) ?_ ready
   intro G n frame hk
-  refine precompileCall_safe (to := 1) (a := 0) (n := w 128) (b := w 64) (k := w 32)
-    (price := 3000) (input := input) (output := Precompiles.Ecrecover.compute input)
-    meets hf (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hp
-    (by rw [address1_toNat]; exact isPrecompile_one) (by left)
-    (by simp [input, size_word, w]) (by exact hs) (by change 96 ≤ size; omega)
-    (by rw [address1_toNat]; exact price_one)
-    (by intro n h; rw [address1_toNat]; exact run_one_ok h) ?_ ?_ hk
-  · intro g st ss after reads _ result
+  refine recoverStaticcall (by evm_code [CODE, CODE_NAT, CODE_SIZE])
+    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hf meets hp.1 hp.2 (input := input)
+    (by left) (by simp [input, size_word]) hs ?_ ?_ hk
+  · intro g st ss after reads result
     apply ok g st ss after reads
     apply result.mono
     change ∀ q ∈ callFacts 64#256 32#256 (Precompiles.Ecrecover.compute input) facts,

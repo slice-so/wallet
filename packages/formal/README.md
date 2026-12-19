@@ -14,8 +14,9 @@ ERC-7913 answers (`Signatures.lean`), all definitions only; the arguments in the
 `Reads.lean`, `ByteStrings.lean`), memory at offsets that are not numerals (`Memory.lean`,
 `Writes.lean`), runs at any gas over steps monotone in gas (`Low.lean`, `Frames.lean`), runs that
 end with no error (`Safe.lean`) up to `processMessage` (`Top.lean`), static messages, which write
-no code (`StaticCodes.lean`), calls (`Call.lean`) and calls to precompiles (`Precompile.lean`,
-`PrecompileCall.lean`), with SHA-256 (`Sha256Precompile.lean`, `Sha256Call.lean`) and P256VERIFY
+no code (`StaticCodes.lean`), calls (`Call.lean`, `VerifierCall.lean`) and calls to precompiles
+(`Precompile.lean`, `PrecompileCall.lean`), with ECRECOVER (`RecoverBytes.lean`, `RecoverCall.lean`),
+SHA-256 (`Sha256Precompile.lean`, `Sha256Call.lean`) and P256VERIFY
 (`P256Verify.lean`), the size of an account's code (`CodeSize.lean`), a copy of no return data
 (`EmptyCopy.lean`), modular arithmetic on words (`Modular.lean`), copies of code and of memory
 (`Copies.lean`), single-byte stores (`Mstore8.lean`), memory that no fact names (`Unnamed.lean`,
@@ -360,10 +361,23 @@ The bytecode proofs also cover these segments:
   `approvalSignerEntry` joins those reads to `signerEntry` for any index in the parse.
 - `signerEntry` follows a parsed approval from `_recoverSigner` through the tag check in
   `_approvalSigner`. A wallet passes the 65 bytes after the tag to `tryRecoverCalldata`.
-  A key reaches the code that reads the signer length.
+  For a key, `keySignerSlice` reads the two-byte length and selects the signer at `0x3230`.
 - `walletInput` saves the free pointer and writes the digest, v, r and s for ECRECOVER.
   `walletCall` runs GAS and STATICCALL through the return to `0x33e0`, keeping the array
-  outside the output buffer. It separates precompile success from call failure.
+  outside the output buffer. `walletSigner` covers the wallet path from `_recoverSigner`
+  to the caller in `_verifySorted`. A successful call yields `recovered` of the parsed
+  signature. A failed call yields zero. Both paths restore the free pointer and preserve
+  the approval offsets and the state's reads.
+- `keyGuard` runs from `_recoverSigner` through the key hash and the caller's weight
+  check. `keyCopy` and `keyHash` hash the parsed signer, `keySlot` computes the nested
+  mapping slot, and `keyWeight` reads its low 24 bits. Zero weight returns zero. Only
+  positive weight reaches `_verifiesKey` at `0x3256`.
+- `verifierSlice` and `verifierArguments` read the signer again, take its first 20 bytes
+  as the verifier and pass the rest, the digest and the signature to the encoder at `0x32d5`.
+- Given the encoded call in memory at `0x33f8`, `keyReturnFromVerifier` covers the return
+  to `_verifySorted`. `verifierOperands` reads the length, then `keyVerifier` runs GAS and STATICCALL at `0x3428`
+  and `0x3429`. `verifierResult` checks the flag, size and selector. A true result at
+  `0x2ff3` implies `confirmed`. `keyExit` returns the signer hash or zero to the caller.
 - `zero_threshold_return` runs the zero threshold branch from `_verifySorted` to the refusal
   word or an error at any gas.
 - `message_return` runs the code from the Boolean result of `_verifySorted` to the ERC-1271
@@ -372,7 +386,8 @@ The bytecode proofs also cover these segments:
 - `accepts_of_checked` is an induction on the approvals. Given a complete parse and the local
   signer and weight checks, it proves `accepts` for any number of approvals.
 
-For a positive threshold and a complete nonempty parse, the signer and weight checks
-in `_verifySorted` remain open. The runtime hashes the name and version strings. `CodeHash.lean`
+For a positive threshold and a complete nonempty parse, the encoding from `0x32d5` to `0x33f8`
+and the ordering and accumulation checks in `_verifySorted` remain open.
+The runtime hashes the name and version strings. `CodeHash.lean`
 tests their hashes against the constants in `digest` at build time. Equality of the digests
 is unproved. The user-operation path is outside this coverage.

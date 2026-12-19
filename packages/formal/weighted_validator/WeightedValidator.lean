@@ -1,6 +1,8 @@
+import WeightedValidator.Proofs.KeyArguments
+import WeightedValidator.Proofs.KeyReturn
 import WeightedValidator.Proofs.ApprovalEnds
 import WeightedValidator.Proofs.ApprovalSlice
-import WeightedValidator.Proofs.WalletInput
+import WeightedValidator.Proofs.WalletSigner
 import WeightedValidator.Proofs.Message
 import WeightedValidator.Proofs.Approvals
 import WeightedValidator.CodeHash

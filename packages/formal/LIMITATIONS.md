@@ -371,9 +371,9 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For a nonempty signature and positive threshold, signer checks and accumulation remain
-open after the parse. There is no proof that acceptance implies `accepts`, or that a verifier call
-occurs only for a signer with positive weight. No user operation, installation or owner
+For a nonempty signature and positive threshold, the verifier ABI encoding from `0x32d5`
+to `0x33f8` and the accumulation loop remain open. The key weight guard is proved.
+There is no proof yet that message acceptance implies `accepts`. No user operation, installation or owner
 mutation is covered.
 
 - `message_refusal` takes the entry hypotheses below, `hprecompile` (the call runs the code),
@@ -404,9 +404,27 @@ mutation is covered.
   bytes of memory, the free pointer at 64, other facts at or above 128 and at most 70
   words below the digest. `walletCall` takes the resulting input layout, at most 80 words
   below the call arguments, `PrecompileReady` at address 1 and a runner meeting
-  `RunsPrecompile`. Both require Shapella or later. The continuations at `0x33e0` must
-  still connect the returned bytes or call failure to the wallet signer. The key hash
-  and verifier call remain open.
+  `RunsPrecompile`. Both require Shapella or later.
+- `walletSigner` takes the same fork, runner and precompile conditions, canonical calldata,
+  a signature shorter than `2 ^ 61` bytes and a parsed wallet approval. It assumes at least
+  128 bytes of memory, the free pointer at 64, retained ranges starting at 128 or later,
+  a valid jump destination and at most 35 words below the return address. At arbitrary
+  gas or depth the call can fail even for a valid signature, giving zero.
+- `keySignerSlice` takes Shapella or later, canonical calldata, the same signature bound,
+  an in-bounds approval containing its two-byte length and signer, and at most 50 words
+  below the digest.
+- `keyGuard` takes the same fork, calldata and size bound, a parsed key approval, a free
+  pointer from 128 through the current memory size and below `2 ^ 64`, retained ranges
+  between 128 and that pointer, a valid return destination and at most 35 words below it.
+  `keyExit` assumes that destination, stack bound and fork, and the Boolean verifier result.
+- `verifierSlice` takes the same bounds as `keySignerSlice`. `verifierArguments` also
+  needs more than 20 signer bytes and room for the signature length after the signer.
+- `keyVerifier` assumes Shapella or later, a runner meeting `Runs`, a state reading as
+  the starting state, memory below `2 ^ 64` bytes, retained facts from byte 32 on and at
+  most 50 words below the return to `_recoverSigner`. It assumes the verifier address,
+  call operands and complete `verifyCalldata` in memory. A failed call can give false
+  even if a different call would satisfy `Accepting`. `keyReturnFromVerifier` starts with
+  the encoded bytes and length at `0x33f8` and takes the return conditions of `keyExit`.
 - `message_entry` takes `hfork` (Shapella or later for PUSH0), `hcode` (the runtime bytecode),
   `hdata` (canonical ABI encoding), `hvalue` (zero), `hsender` (an address), `hhash` (a word)
   and `hsig` (fewer than `2 ^ 61` signature bytes, bounding the decoder arithmetic).
