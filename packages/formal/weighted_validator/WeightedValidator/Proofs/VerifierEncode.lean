@@ -15,7 +15,7 @@ variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
   {rd : ByteArray} {tail : List U256} {digest : U256}
 
 /-- The encoder in _verifiesKey reserves four selector bytes and writes the key offset. -/
-theorem verifierHead (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hb : p < 2 ^ 64)
+theorem verifierHead (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hb : p < 2 ^ 80)
     (ht : tail.length ≤ 65) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p) :
     Hoare fork (KnownAny (codeWith imm) message 0x32d5
       (w n :: w so :: digest :: w k :: w ko :: tail)
@@ -56,7 +56,7 @@ def bytesFacts (p : Nat) (b : ByteArray) (facts : List (Nat × ByteArray)) :=
 /-- Both dynamic arguments of _verifiesKey use this helper. The zero word after
 the copy supplies exactly the padding up to the returned pointer. -/
 theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
-    (hb : p < 2 ^ 65) (ho : so < 2 ^ 64) (hn : b.size < 65536)
+    (hb : p < 2 ^ 81) (ho : so < 2 ^ 64) (hn : b.size < 65536)
     (fit : so + b.size ≤ message.data.size) (eq : slice message.data so (so + b.size) = b)
     (ht : tail.length ≤ 75) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
@@ -125,7 +125,7 @@ theorem verifierBytes (hf : .shapella ≤ fork) {b : ByteArray} {ret : U256}
 
 /-- Between the two calls of the bytes helper, _verifiesKey fills the two remaining
 head words with the digest and the relative offset of the signature. -/
-theorem verifierOffsets (hb : p < 2 ^ 64)
+theorem verifierOffsets (hb : p < 2 ^ 80)
     (hk : k < 65536) (hs : p + 132 ≤ size) (ht : tail.length ≤ 65)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p + 68 ∨ p + 132 ≤ q.1) :
     Hoare fork (KnownAny (codeWith imm) message 0x3d25
@@ -172,7 +172,7 @@ def argumentSize (size p : Nat) (key signature : ByteArray) :=
 
 /-- The two dynamic arguments are in place when _verifiesKey receives the end pointer. -/
 theorem verifierPayload (hf : .shapella ≤ fork) {key signature : ByteArray}
-    (hp : 128 ≤ p) (hb : p < 2 ^ 64) (ht : tail.length ≤ 65)
+    (hp : 128 ≤ p) (hb : p < 2 ^ 80) (ht : tail.length ≤ 65)
     (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
     (hko : ko < 2 ^ 64) (hk : key.size < 65536) (kf : ko + key.size ≤ message.data.size)
     (ke : slice message.data ko (ko + key.size) = key)

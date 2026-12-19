@@ -13,47 +13,44 @@ open EthLib.Execution.Evm.Logic
 open BytecodeLogic
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
-  {substate : Substate} {size pos sender hash len n p : Nat} {facts : List (Nat × ByteArray)}
+  {substate : Substate} {size pos offset len n p : Nat} {facts : List (Nat × ByteArray)}
   {rd sig : ByteArray} {tail : List U256} {digest : U256}
 
 /-- A slice inside the signature is the same slice at its ABI offset. -/
-theorem signatureSlice (hd : message.data = messageCalldata sender hash sig)
+theorem signatureSlice (hd : SignatureAt message.data sig offset)
     (hp : pos + n ≤ sig.size) :
-    132 + pos + n ≤ message.data.size ∧
-    slice message.data (132 + pos) (132 + pos + n) = slice sig pos (pos + n) := by
-  have fit : 132 + pos + n ≤ message.data.size := by
-    rw [hd]
-    simp only [messageCalldata, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
-    have := le_padded sig.size
-    omega
+    offset + pos + n ≤ message.data.size ∧
+    slice message.data (offset + pos) (offset + pos + n) = slice sig pos (pos + n) := by
+  have fit : offset + pos + n ≤ message.data.size := by have := hd.fit; omega
   refine ⟨fit, EthLib.Base.eq_of_byteAtOrZero (by
     rw [Recovery.size_slice fit, Recovery.size_slice hp]; omega) ?_⟩
   intro j
   rw [slice, slice, EthLib.Base.byteAtOrZero_extract, EthLib.Base.byteAtOrZero_extract]
   by_cases hj : j < n
-  · simp only [show 132 + pos + j < min (132 + pos + n) message.data.size by omega,
+  · simp only [show offset + pos + j < min (offset + pos + n) message.data.size by omega,
       show pos + j < min (pos + n) sig.size by omega, ite_true]
     apply UInt8.toNat_inj.mp
-    rw [← beAt_one, ← beAt_one, hd, Nat.add_assoc, signatureRead (by omega)]
-  · simp only [show ¬ 132 + pos + j < min (132 + pos + n) message.data.size by omega,
+    rw [← beAt_one, ← beAt_one, Nat.add_assoc, hd.read (pos + j) 1 (by omega)]
+  · simp only [show ¬ offset + pos + j < min (offset + pos + n) message.data.size by omega,
       show ¬ pos + j < min (pos + n) sig.size by omega, ite_false]
 
 /-- _approvalSigner copies the signer bytes after the array and clears the following word. -/
 theorem keyCopy (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig)
+    (hd : SignatureAt message.data sig offset)
     (hl : sig.size < 2 ^ 61) (hs : pos + 3 + n ≤ sig.size)
-    (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
+    (hp : 128 ≤ p) (hb : p < 2 ^ 80) (hm : ∀ q ∈ facts, q.1 + q.2.size ≤ p)
     (hi : p ≤ size) (ht : tail.length ≤ 65) :
     let bytes := slice sig (pos + 3) (pos + 3 + n)
-    Hoare fork (KnownAny (codeWith imm) message 0x3230 (w n :: w (135 + pos) :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x3230 (w n :: w (offset + 3 + pos) :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x323e (w (p + n) :: tail)
         (memSize (memSize size (p + n)) (p + n + 32))
         ((p, bytes) :: (64, wordBytes (w p)) :: facts) state substate rd e ∨ Failed e) := by
+  have _ho := hd.small
   intro bytes
   have hn : bytes.size = n := by unfold bytes; rw [Recovery.size_slice hs]; omega
   obtain ⟨fit, eq⟩ := signatureSlice hd hs
-  rw [show 132 + (pos + 3) = 135 + pos by omega] at fit eq
+  rw [show offset + (pos + 3) = offset + (3 + pos) by omega] at fit eq
   have below : ∀ q ∈ (64, wordBytes (w p)) :: facts, q.1 + q.2.size ≤ p := by
     intro q hq
     rcases List.mem_cons.mp hq with rfl | old
@@ -89,13 +86,13 @@ theorem keyCopy (hf : .shapella ≤ fork)
 
 /-- The hash in _approvalSigner covers exactly the signer bytes, excluding the cleared word.
 The weight guard receives the full hash and masks it to an address. -/
-theorem keyHash (hf : .shapella ≤ fork) (hb : p < 2 ^ 64) (hn : n < 65536)
+theorem keyHash (hf : .shapella ≤ fork) (hb : p < 2 ^ 80) (hn : n < 65536)
     (ht : tail.length ≤ 50) {bytes : ByteArray} (hs : bytes.size = n) :
     Hoare fork (KnownAny (codeWith imm) message 0x323e
-      (w (p + n) :: w (3 + n) :: signerStack pos len digest tail)
+      (w (p + n) :: w (3 + n) :: signerStack offset pos len digest tail)
       size ((p, bytes) :: (64, wordBytes (w p)) :: facts) state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x2faa
-        (1 :: 0 :: keccak bytes :: w len :: w (132 + pos) :: digest :: tail)
+        (1 :: 0 :: keccak bytes :: w len :: w (offset + pos) :: digest :: tail)
         size ((64, wordBytes (w p)) :: facts) state substate rd e ∨ Failed e) := by
   refine any_of (cost := 250 + keccak256Cost (w n)) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg

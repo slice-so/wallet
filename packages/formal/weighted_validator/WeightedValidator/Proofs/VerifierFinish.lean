@@ -18,7 +18,7 @@ def selectorWord : U256 := 0x024ad3180000000000000000000000000000000000000000000
 
 /-- _verifiesKey stores the payload length, advances the free pointer and replaces
 the first four bytes of the word before the argument head with the selector. -/
-theorem verifierFinish (hp : 128 ≤ p) (hb : q < 2 ^ 65) (hq : p + 68 ≤ q)
+theorem verifierFinish (hp : 128 ≤ p) (hb : q < 2 ^ 81) (hq : p + 68 ≤ q)
     (hs : q ≤ size) (ht : tail.length ≤ 65)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ (x.1 + x.2.size ≤ p ∨ p + 68 ≤ x.1)) :
     Hoare fork (KnownAny (codeWith imm) message 0x3d3e
@@ -112,7 +112,7 @@ theorem verifierLayout {mem : ByteArray} (hk : key.size < 65536) (hn : signature
 
 /-- The complete encoding in _verifiesKey preserves the ranges below the free pointer. -/
 theorem verifierEncode (hf : .shapella ≤ fork) {ko so : Nat}
-    (hp : 128 ≤ p) (hb : p < 2 ^ 64) (ht : tail.length ≤ 65)
+    (hp : 128 ≤ p) (hb : p < 2 ^ 80) (ht : tail.length ≤ 65)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
     (hko : ko < 2 ^ 64) (hk : key.size < 65536) (kf : ko + key.size ≤ message.data.size)
     (ke : slice message.data ko (ko + key.size) = key)

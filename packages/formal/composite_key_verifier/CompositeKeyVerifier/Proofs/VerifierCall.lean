@@ -34,6 +34,6 @@ theorem staticcall_safe (hfork : .shapella ≤ fork) (meets : Meets Runs runChil
       size facts G state substate rd evm) :
     Safe bound runChild Q evm := by
   exact verifierStaticcall (by evm_code [CODE, CODE_NAT, CODE_SIZE])
-    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hfork meets hsize hp h32 hfact hD hfar hreads hpost hk
+    (by evm_code [CODE, CODE_NAT, CODE_SIZE]) hfork meets (by omega) hp h32 hfact hD hfar hreads hpost hk
 
 end CompositeKeyVerifier

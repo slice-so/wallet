@@ -13,27 +13,28 @@ open EthLib.Execution.State.TransactionState (ReadsAs)
 open BytecodeLogic
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
-  {substate : Substate} {size p pos next sender hash : Nat} {facts : List (Nat × ByteArray)}
+  {substate : Substate} {size p pos next offset : Nat} {facts : List (Nat × ByteArray)}
   {rd sig signer signature : ByteArray} {tail : List U256} {digest ret : U256}
 
 /-- From _verifiesKey to ERC7913.verifies, both slices come from the parsed key approval. -/
 theorem keyPayload (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig) (hl : sig.size < 2 ^ 61)
+    (hd : SignatureAt message.data sig offset) (hl : sig.size < 2 ^ 61)
     (ha : nextApproval sig pos = some (.key signer signature, next))
-    (hp : 128 ≤ p) (hb : p < 2 ^ 64) (ht : tail.length ≤ 50)
+    (hp : 128 ≤ p) (hb : p < 2 ^ 80) (ht : tail.length ≤ 50)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p) :
     let key := slice signer 20 signer.size
     let data := verifyCalldata key digest.toNat signature
     let len := next - pos
     Hoare fork (KnownAny (codeWith imm) message 0x3256
-      (w len :: w (132 + pos) :: digest :: 0x2ff3#256 :: tail)
+      (w len :: w (offset + pos) :: digest :: 0x2ff3#256 :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x33f8
-        (w p :: w (beAt signer 0 20) :: 0x2287#256 :: verifierLocals pos len signer.size digest tail)
+        (w p :: w (beAt signer 0 20) :: 0x2287#256 :: verifierLocals offset pos len signer.size digest tail)
         (argumentSize size p key signature)
         ((p, wordBytes (w data.size)) :: (p + 32, data) ::
           (64, wordBytes (w (payloadEnd p key signature))) :: facts) state substate rd e ∨
         Failed e) := by
+  have _ho := hd.small
   dsimp only
   unfold nextApproval at ha
   split at ha
@@ -75,19 +76,19 @@ theorem keyPayload (hf : .shapella ≤ fork)
     refine Hoare.any_seq (verifierSlice (n := n) hf hd hl hpos rfl (by omega) ht) ?_
     refine Hoare.any_seq (verifierArguments hf hd hl hpos hfit.1 (by omega) ht) ?_
     change Hoare fork (KnownAny (codeWith imm) message 0x32d5
-      (w (len - (5 + n)) :: w (137 + pos + n) :: digest :: w (n - 20) :: w (155 + pos) ::
-        w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals pos len n digest tail) _ _ _ _ _) _
+      (w (len - (5 + n)) :: w (offset + 5 + pos + n) :: digest :: w (n - 20) :: w (offset + 23 + pos) ::
+        w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals offset pos len n digest tail) _ _ _ _ _) _
     rw [show len - (5 + n) = proof.size by omega, ← hk,
-      show 137 + pos + n = 132 + (stop + 2) by unfold stop; omega,
-      show 155 + pos = 132 + (pos + 23) by omega]
+      show offset + 5 + pos + n = offset + (stop + 2) by unfold stop; omega,
+      show offset + 23 + pos = offset + (pos + 23) by omega]
     have hm16 : m < 65536 := beAt_lt sig stop 2
-    have enc := verifierEncode (imm := imm) (so := 132 + (stop + 2)) (ko := 132 + (pos + 23)) (digest := digest) (state := state) (substate := substate)
+    have enc := verifierEncode (imm := imm) (so := offset + (stop + 2)) (ko := offset + (pos + 23)) (digest := digest) (state := state) (substate := substate)
       (size := size) (rd := rd) (signature := proof)
-      (tail := w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals pos len n digest tail)
+      (tail := w (beAt owner 0 20) :: 0x2287#256 :: verifierLocals offset pos len n digest tail)
       hf hp hb (by simp [verifierLocals]; omega) hm (by omega) (by omega) kf ke
       (by omega) (by omega) (by rw [hm']; exact sf) (by rw [hm']; exact se)
-    have locals : verifierLocals pos len n digest tail =
-        verifierLocals pos len owner.size digest tail := by rw [hs]
+    have locals : verifierLocals offset pos len n digest tail =
+        verifierLocals offset pos len owner.size digest tail := by rw [hs]
     rw [locals] at enc ⊢
     exact enc
   · cases ha
@@ -146,9 +147,9 @@ verifier accepted the parsed key, digest and signature. A failed call gives zero
 theorem keySigner (hf : .shapella ≤ fork) {bound : Nat}
     {runner : MessageRunner fork Nat bound} (meets : Meets Runs runner)
     {start : State.TransactionState} (reads : ReadsAs state start)
-    (hd : message.data = messageCalldata sender hash sig) (hl : sig.size < 2 ^ 61)
+    (hd : SignatureAt message.data sig offset) (hl : sig.size < 2 ^ 61)
     (ha : nextApproval sig pos = some (.key signer signature, next))
-    (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 64) (hi : p ≤ size) (hs : size < 2 ^ 64)
+    (hp : 128 ≤ p) (hb : p + 2 ^ 18 < 2 ^ 80) (hi : p ≤ size) (hs : size < 2 ^ 80)
     (hm : ∀ x ∈ facts, 128 ≤ x.1 ∧ x.1 + x.2.size ≤ p)
     (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true)
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
@@ -161,7 +162,7 @@ theorem keySigner (hf : .shapella ≤ fork) {bound : Nat}
       KnownAny (codeWith imm) message ret.toNat (value :: tail) t ((64, wordBytes (w q)) :: facts)
         st ss output frame → Safe bound runner Q frame)
     (entry : KnownAny (codeWith imm) message 0x2f8f
-      (w (next - pos) :: w (132 + pos) :: digest :: message.caller.toU256 :: 0 :: ret :: tail)
+      (w (next - pos) :: w (offset + pos) :: digest :: message.caller.toU256 :: 0 :: ret :: tail)
       size ((64, wordBytes (w p)) :: facts) state substate rd e) : Safe bound runner Q e := by
   obtain ⟨small, grows, inside, large, fit⟩ := keyMemory (digest := digest) ha size p
   refine Safe.of_any (keyGuard hf hd hl ha hp (by omega) hi hm ht hj) ?_ entry

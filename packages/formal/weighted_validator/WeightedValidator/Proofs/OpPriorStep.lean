@@ -20,7 +20,7 @@ theorem opPriorStep {imm : Immutables} {fork : Fork} {message : Message fork}
     (hf : .shapella ≤ fork) (ht : tail.length ≤ 19)
     (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hn : n < 2 ^ 61) (hi : i < n)
     (hs : p + 32 + 32 * n ≤ size) (sum : total ≤ i * 2 ^ 24)
-    (low : 128 ≤ free) (high : free < 2 ^ 64)
+    (low : 128 ≤ free) (high : free < 2 ^ 80)
     (ptr : (64, wordBytes (w free)) ∈ facts) (hc : (p, wordBytes (w n)) ∈ facts)
     (hm : ∀ q ∈ facts, 64 ≤ q.1 ∧
       (q.1 + q.2.size ≤ p + 32 + 32 * i ∨ p + 32 + 32 * n ≤ q.1)) :

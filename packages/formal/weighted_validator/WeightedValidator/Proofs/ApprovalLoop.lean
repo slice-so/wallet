@@ -65,7 +65,7 @@ theorem approvalLoop (hf : .shapella ≤ fork)
     by_cases more : i < ends.length - 1
     all_goals simp only [more, ite_true, ite_false] at stack
     all_goals
-      refine approvalRecovered hf reads hr hd hl parsed hi hc he hp (by omega) fit (by omega)
+      refine approvalRecovered hf reads hr (messageSignatureAt hd) hl parsed hi (by decide) hc he hp (by omega) fit (by omega)
         hm (by simp [verifyLocals]; omega) (by validator_dest) ?_ stack
       intro st ss output frame value q t same answer grows inside large returned
       have low : 128 ≤ q := by omega

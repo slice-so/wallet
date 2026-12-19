@@ -12,7 +12,7 @@ open EthLib.Execution.State.TransactionState (ReadsAs)
 open BytecodeLogic BytecodeLogic.Recovery
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
-  {substate : Substate} {size pos : Nat} {facts : List (Nat × ByteArray)} {rd : ByteArray}
+  {substate : Substate} {size pos offset : Nat} {facts : List (Nat × ByteArray)} {rd : ByteArray}
   {tail : List U256} {ptr digest account ret : U256}
 
 /-- tryRecoverCalldata reads the returned word or the cleared word at 96 and restores
@@ -21,7 +21,7 @@ theorem walletRead (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 50)
     (flag value : U256) (hr : rd.size = 32 ∨ rd.size = 0 ∧ value = 0) :
     Hoare fork (KnownAny (codeWith imm) message 0x33e0
-      (flag :: ptr :: 0 :: w 65 :: w (133 + pos) :: digest :: 0x31f0#256 :: tail)
+      (flag :: ptr :: 0 :: w 65 :: w (offset + 1 + pos) :: digest :: 0x31f0#256 :: tail)
       size (if rd.size = 32 then (64, wordBytes value) :: facts else facts) state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x31f0 (value :: tail)
         size ((64, wordBytes ptr) :: facts) state substate rd e ∨ Failed e) := by
@@ -65,7 +65,7 @@ theorem walletRead (hf : .shapella ≤ fork) (hs : 128 ≤ size)
 theorem walletExit (ht : tail.length ≤ 35)
     (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) (value : U256) :
     Hoare fork (KnownAny (codeWith imm) message 0x31f0
-      (value :: signerStack pos 66 digest (account :: 0 :: ret :: tail))
+      (value :: signerStack offset pos 66 digest (account :: 0 :: ret :: tail))
       size facts state substate rd)
       (fun e => KnownAny (codeWith imm) message ret.toNat (value :: tail)
         size facts state substate rd e ∨ Failed e) := by

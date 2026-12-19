@@ -12,24 +12,39 @@ open BytecodeLogic
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
   {substate : Substate} {size : Nat} {facts : List (Nat × ByteArray)} {rd sig : ByteArray}
-  {sender hash pos len : Nat} {tail : List U256}
+  {offset pos len : Nat} {tail : List U256}
 
-def signerStack (pos len : Nat) (bound : U256) (tail : List U256) :=
-  0 :: 0 :: w len :: w (132 + pos) :: bound :: 0x2f9c#256 :: 0 :: 0 ::
-    w len :: w (132 + pos) :: bound :: tail
+/-- The approval bytes occupy an in-bounds region of calldata. -/
+structure SignatureAt (data sig : ByteArray) (offset : Nat) : Prop where
+  small : offset < 2 ^ 61
+  fit : offset + sig.size ≤ data.size
+  read : ∀ j k, j + k ≤ sig.size → beAt data (offset + j) k = beAt sig j k
+
+theorem messageSignatureAt {sender hash : Nat} (hd : message.data = messageCalldata sender hash sig) :
+    SignatureAt message.data sig 132 := by
+  rw [hd]
+  refine ⟨by decide, ?_, fun _ _ h => signatureRead h⟩
+  simp only [messageCalldata, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
+  have := le_padded sig.size
+  omega
+
+def signerStack (offset pos len : Nat) (bound : U256) (tail : List U256) :=
+  0 :: 0 :: w len :: w (offset + pos) :: bound :: 0x2f9c#256 :: 0 :: 0 ::
+    w len :: w (offset + pos) :: bound :: tail
 
 /-- _recoverSigner calls _approvalSigner, which reads the first byte of this approval. -/
 theorem signerTag (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig)
+    (hd : SignatureAt message.data sig offset)
     (hl : sig.size < 2 ^ 61) (hp : pos + len ≤ sig.size) (hn : 0 < len)
     (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w len :: w (132 + pos) :: bound :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w len :: w (offset + pos) :: bound :: tail)
       size facts state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x31d3
-        (w (byteAtOrZero sig pos).toNat :: w len :: signerStack pos len bound tail)
+        (w (byteAtOrZero sig pos).toNat :: w len :: signerStack offset pos len bound tail)
         size facts state substate rd e ∨ Failed e) := by
-  have hread : beAt message.data (132 + pos) 32 / 2 ^ 248 = (byteAtOrZero sig pos).toNat := by
-    rw [hd, ← beAt_one, ← signatureRead (sig := sig) (k := 1) (sender := sender) (hash := hash) (by omega)]
+  have _ho := hd.small
+  have hread : beAt message.data (offset + pos) 32 / 2 ^ 248 = (byteAtOrZero sig pos).toNat := by
+    rw [← beAt_one, ← hd.read pos 1 (by omega)]
     exact beAt_div _ _ 1 31
   refine any_of (cost := 200) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -44,22 +59,22 @@ set_option maxHeartbeats 320000 in
 theorem walletSignerEntry (hf : .shapella ≤ fork)
     (bound : U256) (ht : tail.length ≤ 50) :
     Hoare fork (KnownAny (codeWith imm) message 0x31d3
-      (0 :: w 66 :: signerStack pos 66 bound tail) size facts state substate rd)
+      (0 :: w 66 :: signerStack offset pos 66 bound tail) size facts state substate rd)
       (fun e => KnownAny (codeWith imm) message 0x3364
-        (w 65 :: w (133 + pos) :: bound :: 0x31f0#256 :: signerStack pos 66 bound tail)
+        (w 65 :: w (offset + 1 + pos) :: bound :: 0x31f0#256 :: signerStack offset pos 66 bound tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 250) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
   unfold signerStack
   parse_until 13156
-  cnorm [show 132 + pos + 1 = 133 + pos by omega, show 1 + (132 + pos) = 133 + pos by omega]
+  cnorm [show offset + pos + 1 = offset + (1 + pos) by omega, show 1 + (offset + pos) = offset + (1 + pos) by omega]
   exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- A key approval enters the signer slice with the original approval still on the stack. -/
 theorem keySignerEntry (hf : .shapella ≤ fork) (bound : U256) (ht : tail.length ≤ 50) :
     Hoare fork (KnownAny (codeWith imm) message 0x31d3
-      (w 1 :: w len :: signerStack pos len bound tail) size facts state substate rd)
-      (fun e => KnownAny (codeWith imm) message 0x31fb (signerStack pos len bound tail)
+      (w 1 :: w len :: signerStack offset pos len bound tail) size facts state substate rd)
+      (fun e => KnownAny (codeWith imm) message 0x31fb (signerStack offset pos len bound tail)
         size facts state substate rd e ∨ Failed e) := by
   refine any_of (cost := 50) (fun _ _ h => KnownAny.of_addGas h) ?_
   intro g hg
@@ -69,16 +84,16 @@ theorem keySignerEntry (hf : .shapella ≤ fork) (bound : U256) (ht : tail.lengt
 
 /-- The tag used by _recoverSigner agrees with the approval parsed at this position. -/
 theorem signerEntry (hf : .shapella ≤ fork)
-    (hd : message.data = messageCalldata sender hash sig)
+    (hd : SignatureAt message.data sig offset)
     (hl : sig.size < 2 ^ 61) {a : Approval} {next : Nat}
     (ha : nextApproval sig pos = some (a, next)) (bound : U256) (ht : tail.length ≤ 50) :
-    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w (next - pos) :: w (132 + pos) :: bound :: tail)
+    Hoare fork (KnownAny (codeWith imm) message 0x2f8f (w (next - pos) :: w (offset + pos) :: bound :: tail)
       size facts state substate rd)
       (fun e => (match a with
         | .wallet _ => KnownAny (codeWith imm) message 0x3364
-            (w 65 :: w (133 + pos) :: bound :: 0x31f0#256 :: signerStack pos 66 bound tail)
+            (w 65 :: w (offset + 1 + pos) :: bound :: 0x31f0#256 :: signerStack offset pos 66 bound tail)
             size facts state substate rd
-        | .key _ _ => KnownAny (codeWith imm) message 0x31fb (signerStack pos (next - pos) bound tail)
+        | .key _ _ => KnownAny (codeWith imm) message 0x31fb (signerStack offset pos (next - pos) bound tail)
             size facts state substate rd) e ∨ Failed e) := by
   unfold nextApproval at ha
   split at ha

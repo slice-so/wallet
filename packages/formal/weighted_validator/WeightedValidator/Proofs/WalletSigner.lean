@@ -12,28 +12,29 @@ open EthLib.Execution.State.TransactionState (ReadsAs)
 open BytecodeLogic BytecodeLogic.Recovery
 
 variable {fork : Fork} {message : Message fork} {state : State.TransactionState}
-  {substate : Substate} {size pos sender hash : Nat} {facts : List (Nat × ByteArray)}
+  {substate : Substate} {size pos offset : Nat} {facts : List (Nat × ByteArray)}
   {rd sig : ByteArray} {tail : List U256} {ptr digest account ret : U256}
 
 /-- The 65 bytes after the wallet tag give the same ECRECOVER input in the
 signature and in the ABI call data. -/
-theorem walletRecovery (hd : message.data = messageCalldata sender hash sig)
+theorem walletRecovery (hd : SignatureAt message.data sig offset)
     (hp : pos + 66 ≤ sig.size) (dg : Nat) :
     recovered dg (slice sig (pos + 1) (pos + 66)) =
-      recoverOut (input65 message.data (133 + pos) dg) := by
-  rw [show pos + 66 = pos + 1 + 65 by omega, recovered_65 (by omega), hd]
+      recoverOut (input65 message.data (offset + 1 + pos) dg) := by
+  rw [show pos + 66 = pos + 1 + 65 by omega, recovered_65 (by omega)]
   unfold input65
-  rw [show 133 + pos + 64 = 132 + (pos + 1 + 64) by omega,
-    show 133 + pos + 32 = 132 + (pos + 1 + 32) by omega,
-    show 133 + pos = 132 + (pos + 1) by omega,
-    signatureRead (by omega), signatureRead (by omega), signatureRead (by omega)]
+  rw [show offset + 1 + pos + 64 = offset + (pos + 1 + 64) by omega,
+    show offset + 1 + pos + 32 = offset + (pos + 1 + 32) by omega,
+    show offset + 1 + pos = offset + (pos + 1) by omega,
+    hd.read (pos + 1 + 64) 1 (by omega), hd.read (pos + 1) 32 (by omega),
+    hd.read (pos + 1 + 32) 32 (by omega)]
 
 /-- On a successful STATICCALL, tryRecoverCalldata selects exactly recoverOut. -/
 theorem walletOutput (hf : .shapella ≤ fork) (hs : 128 ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 50) (input : ByteArray) :
     let out := Precompiles.Ecrecover.compute input
     Hoare fork (KnownAny (codeWith imm) message 0x33e0
-      (1 :: ptr :: 0 :: w 65 :: w (133 + pos) :: digest :: 0x31f0#256 :: tail)
+      (1 :: ptr :: 0 :: w 65 :: w (offset + 1 + pos) :: digest :: 0x31f0#256 :: tail)
       size (callFacts 64#256 32#256 out facts) state substate out)
       (fun e => KnownAny (codeWith imm) message 0x31f0 (w (recoverOut input) :: tail)
         size ((64, wordBytes ptr) :: facts) state substate out e ∨ Failed e) := by
@@ -49,7 +50,7 @@ theorem walletOutput (hf : .shapella ≤ fork) (hs : 128 ≤ size)
       have := hm q hq
       simp [Apart, show 96 ≤ q.1 by omega]
     rw [apart]
-    have h := walletRead (imm := imm) (message := message) (ptr := ptr) (pos := pos) (digest := digest)
+    have h := walletRead (imm := imm) (message := message) (ptr := ptr) (pos := pos) (offset := offset) (digest := digest)
       (state := state) (substate := substate) hf hs hm ht 1
       (w (beAt (Precompiles.Ecrecover.compute input) 0 32)) (.inl full)
     rw [ite_eq_left full, wordBytes_beAt full] at h
@@ -60,7 +61,7 @@ recovered on a successful call and zero on call failure. -/
 theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
     {runner : MessageRunner fork Nat bound} (meets : Meets RunsPrecompile runner)
     (hp : PrecompileReady message state (toAddressMasked 1))
-    (hd : message.data = messageCalldata sender hash sig) (hl : sig.size < 2 ^ 61)
+    (hd : SignatureAt message.data sig offset) (hl : sig.size < 2 ^ 61)
     {signature : ByteArray} {next : Nat}
     (ha : nextApproval sig pos = some (.wallet signature, next))
     (hs : 128 ≤ size) (hm : ∀ q ∈ facts, 128 ≤ q.1) (ht : tail.length ≤ 35)
@@ -71,8 +72,9 @@ theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
       KnownAny (codeWith imm) message ret.toNat (value :: tail) size ((64, wordBytes ptr) :: facts)
         st ss data frame → Safe bound runner Q frame)
     (h : KnownAny (codeWith imm) message 0x2f8f
-      (w (next - pos) :: w (132 + pos) :: digest :: account :: 0 :: ret :: tail)
+      (w (next - pos) :: w (offset + pos) :: digest :: account :: 0 :: ret :: tail)
       size ((64, wordBytes ptr) :: facts) state substate rd e) : Safe bound runner Q e := by
+  have _ho := hd.small
   refine Safe.of_any (signerEntry hf hd hl ha digest (by simp; omega)) ?_ h
   intro start entry
   unfold nextApproval at ha
@@ -82,15 +84,15 @@ theorem walletSigner (hf : .shapella ≤ fork) {bound : Nat}
     rename_i fit
     cases ha
     rw [walletRecovery hd fit] at finish
-    let rest := signerStack pos 66 digest (account :: 0 :: ret :: tail)
+    let rest := signerStack offset pos 66 digest (account :: 0 :: ret :: tail)
     have room : rest.length ≤ 50 := by simp [rest, signerStack]; omega
-    refine Safe.of_any (walletInput (off := 133 + pos) (tail := 0x31f0#256 :: rest)
+    refine Safe.of_any (walletInput (off := offset + 1 + pos) (tail := 0x31f0#256 :: rest)
       hf (by omega) hs hm ptr digest (by simp; omega)) ?_ entry
     rintro before ⟨g, ready⟩
     refine walletCall hf meets hp hs (by simp; omega) digest ?_ ?_ ready
     · intro input out stGas st ss after reads result
       refine Safe.of_any (walletOutput hf hs hm room
-        (input65 message.data (133 + pos) digest.toNat)) ?_ ⟨stGas, result⟩
+        (input65 message.data (offset + 1 + pos) digest.toNat)) ?_ ⟨stGas, result⟩
       intro returned hr
       exact Safe.of_any (walletExit ht hj _) (fun frame =>
         finish st ss _ frame _ reads (.inl rfl)) hr

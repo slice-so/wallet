@@ -27,7 +27,7 @@ private theorem selectOpWord (hf : .shapella ≤ fork) {gas : Nat} (hg : 150 ≤
     validator_until 264 <;> exact Triple.of_imp fun _ h => ⟨_, h⟩
 
 /-- Both verifier returns produce the validation data word of validateUserOp. -/
-theorem operationReturn (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hu : p < 2 ^ 64) (batch ok : Bool)
+theorem operationReturn (hf : .shapella ≤ fork) (hp : 128 ≤ p) (hu : p < 2 ^ 80) (batch ok : Bool)
     (a b c d e f g h i : U256) :
     Hoare fork (KnownAny (codeWith imm) message (if batch then 0x1bf9 else 0x1c2e)
       [w (if ok then 1 else 0), a, b, c, d, e, f, g, h, i, w 0x108, w 0x97003203]

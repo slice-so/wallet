@@ -14,15 +14,15 @@ open BytecodeLogic
 /-- For a parsed key, _recoverSigner tests the installed weight of signerId before
 calling _verifiesKey. A zero weight returns zero to _verifySorted. -/
 theorem keyGuard {fork : Fork} {message : Message fork} {state : State.TransactionState}
-    {substate : Substate} {size pos sender hash next p : Nat} {facts : List (Nat × ByteArray)}
+    {substate : Substate} {size pos offset next p : Nat} {facts : List (Nat × ByteArray)}
     {rd sig signer signature : ByteArray} {tail : List U256} {digest ret : U256}
-    (hf : .shapella ≤ fork) (hd : message.data = messageCalldata sender hash sig)
+    (hf : .shapella ≤ fork) (hd : SignatureAt message.data sig offset)
     (hl : sig.size < 2 ^ 61) (ha : nextApproval sig pos = some (.key signer signature, next))
-    (hp : 128 ≤ p) (hb : p < 2 ^ 64) (hi : p ≤ size)
+    (hp : 128 ≤ p) (hb : p < 2 ^ 80) (hi : p ≤ size)
     (hm : ∀ q ∈ facts, 128 ≤ q.1 ∧ q.1 + q.2.size ≤ p)
     (ht : tail.length ≤ 35) (hj : isValidJumpDest (validJumpDestinations (codeWith imm)) ret.toNat = true) :
     let len := w (next - pos)
-    let off := w (132 + pos)
+    let off := w (offset + pos)
     let stack := guardStack (keccak signer) len off digest message.caller.toU256 (ret :: tail)
     let weight := (installed state message.currentTarget message.caller).weight
       (signerId digest.toNat (.key signer signature))

@@ -1,25 +1,10 @@
-import WeightedValidator.Proofs.OpPriorStep
-import WeightedValidator.Proofs.OpLastStep
-import WeightedValidator.Proofs.OpParse
-import WeightedValidator.Proofs.OpLoopEntry
+import WeightedValidator.Proofs.OpMerkle
+import WeightedValidator.Proofs.OpUser
 import WeightedValidator.Proofs.OpDispatch
-import WeightedValidator.Proofs.OpApprovals
-import WeightedValidator.Proofs.OpScan
-import WeightedValidator.Proofs.OpThreshold
-import WeightedValidator.Proofs.OpCalldata
 import WeightedValidator.Proofs.OpEntry
 import WeightedValidator.Proofs.VerifyApprovals
-import WeightedValidator.Proofs.KeyArguments
-import WeightedValidator.Proofs.KeyReturn
-import WeightedValidator.Proofs.ApprovalEnds
-import WeightedValidator.Proofs.ApprovalSlice
-import WeightedValidator.Proofs.WalletSigner
 import WeightedValidator.Proofs.Message
-import WeightedValidator.Proofs.Approvals
 import WeightedValidator.CodeHash
-import WeightedValidator.Proofs.Calldata
-import WeightedValidator.Proofs.Entry
-import WeightedValidator.Proofs.Return
 
 namespace WeightedValidator
 
@@ -59,9 +44,7 @@ theorem message_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Mess
     (decode hfork hvalue sel a b c d size hsender (le_padded _) (by omega) hg)
     (fun _ h => h) (fun _ h => ⟨_, h⟩)
 
-/--
-info: 'WeightedValidator.message_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
+/-- info: 'WeightedValidator.message_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms message_entry
 
@@ -119,15 +102,11 @@ theorem op_entry {fork : Fork} (hfork : .shapella ≤ fork) {message : Message f
     (decodeOp (tail := message.data.size - 356) hfork sel offset arg (by omega) (by omega) hg)
     (fun _ h => h) (fun _ h => ⟨_, h⟩)
 
-/--
-info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
+/-- info: 'WeightedValidator.op_entry' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms op_entry
 
-/--
-info: 'WeightedValidator.operationFinal' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
+/-- info: 'WeightedValidator.operationFinal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms operationFinal
 
@@ -143,9 +122,7 @@ theorem op_entry_hypotheses :
   simp only [opCalldata, opTuple, ByteArray.size_append, size_beBytes, size_word, size_encodeBytes]
   decide
 
-/--
-info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.sound]
--/
+/-- info: 'WeightedValidator.op_entry_hypotheses' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
 #print axioms op_entry_hypotheses
 
@@ -166,6 +143,18 @@ info: 'WeightedValidator.opLastStep' depends on axioms: [propext, Classical.choi
 -/
 #guard_msgs in
 #print axioms opLastStep
+
+/-- info: 'WeightedValidator.opLoop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms opLoop
+
+/-- info: 'WeightedValidator.opVerifyUserOp' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms opVerifyUserOp
+
+/-- info: 'WeightedValidator.opMerkleHeader' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms opMerkleHeader
 
 /-- The entry hypotheses hold for a call with an empty signature. -/
 theorem message_entry_hypotheses :

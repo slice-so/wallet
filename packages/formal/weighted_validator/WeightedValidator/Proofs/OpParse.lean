@@ -1,3 +1,4 @@
+import WeightedValidator.Proofs.SignerEntry
 import WeightedValidator.Proofs.OpEndsArray
 import WeightedValidator.Proofs.OpReject
 import WeightedValidator.Proofs.ApprovalEnds
@@ -16,6 +17,17 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
   {state : State.TransactionState} {substate : Substate} {size p off : Nat}
   {tail : List U256} {sig : ByteArray}
 
+/-- The same in-bounds calldata slice supplies the parser and the recovery calls. -/
+theorem signatureAtSlice (hd : message.data.size < 2 ^ 61)
+    (fit : off + sig.size ≤ message.data.size)
+    (sliceEq : slice message.data off (off + sig.size) = sig) :
+    SignatureAt message.data sig off := by
+  have read : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k := by
+    intro j k h
+    exact (beAt_slice (d := message.data) (p := off) (q := off + sig.size)
+      (j := j) (k := k) (by omega)).symm.trans (congrArg (fun bytes => beAt bytes j k) sliceEq)
+  exact ⟨by omega, fit, read⟩
+
 /-- For a signature slice, _approvalEnds either returns an empty array or stores
 each end offset of a complete parse. Both cases return to _verifyUserOp. -/
 theorem opApprovalEnds (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
@@ -28,10 +40,7 @@ theorem opApprovalEnds (hf : .shapella ≤ fork) (ht : tail.length ≤ 25)
         KnownAny (codeWith imm) message 0x2588 (w p :: tail)
           (memSize (memSize size (p + 32)) (p + 32 + 32 * ends.length))
           (writeEndsAt (p + 32) 0 ends (opEndsFacts p ends.length)) state substate .empty e) ∨ Failed e) := by
-  have read : ∀ j k, j + k ≤ sig.size → beAt message.data (off + j) k = beAt sig j k := by
-    intro j k h
-    exact (beAt_slice (d := message.data) (p := off) (q := off + sig.size)
-      (j := j) (k := k) (by omega)).symm.trans (congrArg (fun bytes => beAt bytes j k) sliceEq)
+  have read := (signatureAtSlice hd fit sliceEq).read
   have ho : off < 2 ^ 61 := by omega
   have hl : sig.size < 2 ^ 61 := by omega
   refine Hoare.any_seq (countStart hf _ tail (by omega))

@@ -371,10 +371,11 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For `validateUserOp`, entry, both typed hashes, signature dispatch and the Boolean return are proved.
-The operation approval loops are only partly proved. Creation, installation and owner
-mutation are unproved. The entry and message theorems take `codeWith imm` for arbitrary words. The constructor fills five zero
-operands of `CODE`. Check the deployed bytes and constructor values as described in `README.md`.
+For `validateUserOp`, entry, both typed hashes, signature dispatch, direct approval verification
+and the Boolean return are proved. Batch verification and the end theorem remain open. Creation,
+installation and owner mutation are unproved. The entry and message theorems take `codeWith imm`
+for arbitrary words. The constructor fills five zero operands of `CODE`. Check the deployed bytes
+and constructor values as described in `README.md`.
 
 - `op_entry` takes `hfork` (Shapella or later), `hcode` (runtime), `hdata` (canonical ABI),
   `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
@@ -401,12 +402,11 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
 - `opSignature` takes canonical operation calldata shorter than `2 ^ 61` bytes.
   `operationDispatch` takes the same bound, Shapella or later and the frame at `0x1b54`.
   `operationReturn` takes Shapella or later, either verifier’s Boolean return stack and
-  a free pointer at byte 64 in `[128, 2 ^ 64)`.
+  a free pointer at byte 64 in `[128, 2 ^ 80)`.
 - `opZeroThreshold` and `opParseEntry` take Shapella or later, at most 30 trailing words and
   respectively a zero or nonzero threshold. The zero case requires a valid return destination.
   `opApprovals_of_checked` assumes a positive threshold, a complete parse and `OpChecked`
-  from no prior signers, zero previous signer and zero total. The bytecode proof does not yet
-  establish those local checks.
+  from no prior signers, zero previous signer and zero total.
 - `opParseToLoop` starts at `0x2e33` on Shapella or later with canonical operation calldata
   below `2 ^ 61` bytes, a free pointer in `[128, 736]`, a valid return destination and at most
   15 trailing words. `opApprovalEnds` takes an in-bounds matching signature slice, the same
@@ -428,7 +428,8 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   `2 ^ 61`, index at most the prior count and at most 30 trailing words. `opPriorCall` and
   `opLastCall` take at most 20 trailing words. The latter also needs the header and both bounds.
 - `opPriorStep` starts after recovery at `0x2623` on Shapella or later with at most 19 trailing
-  words. It takes signer and free pointers in `[128, 2 ^ 64)`, an allocated array with count
+  words. It takes a signer pointer in `[128, 2 ^ 64)`, a free pointer in `[128, 2 ^ 80)`,
+  an allocated array with count
   below `2 ^ 61`, a valid index, total at most the index times `2 ^ 24` and retained memory
   above scratch space and outside the unfilled slots. `opPriorOrder`, `opPriorStore` and
   `opPriorAdvance` allow 30 trailing words. The addition alone assumes a word-sized sum.
@@ -439,8 +440,22 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   approval. `opCheckedLast` takes a matching positive signer and weight, confirmation and a
   valid destination. Both use a complete parse with one more item than the filled array,
   signature length below `2 ^ 61`, base at most 736, 160-bit entries and their installed
-  weight sum on the stack. `opWeightSum` bounds that sum for any list. Connecting those
-  entries and the final approval to their positions in the parse remains unproved.
+  weight sum on the stack. `opWeightSum` bounds that sum for any list.
+- `opLoop` takes the frame at `0x25f7` on Shapella or later, ECRECOVER ready at address 1,
+  a state reading as the initial state, at most 15 trailing words and a `SignatureAt` slice
+  shorter than `2 ^ 61` bytes. It needs a complete nonempty parse, its ends at a base in
+  `[128, 736]`, the allocated signer array, its filled 160-bit prefix and the matching index,
+  remaining count and installed weight sum. Retained ranges lie between byte 128 and the
+  end of the prefix. The free pointer covers the array and lies within memory, at most
+  `2 ^ 64 + index * 2 ^ 18` bytes. Its continuation may assume `OpChecked` on success.
+- `opVerifyUserOp` takes the direct frame at `0x256e` with the installed threshold, caller,
+  both digests, empty return data and at most 15 trailing words. It assumes Shapella or later,
+  ECRECOVER ready, state reading as the initial state, canonical operation calldata below
+  `2 ^ 61` bytes, a free pointer in `[128, 736]` and memory at most `2 ^ 62` bytes. The
+  continuation at `0x1c2e` may assume preserved reads, a pointer in `[128, 2 ^ 80)` and
+  `opApprovals` on success.
+- `opMerkleHeader` takes the frame at `0x2ccb` on Shapella or later, signature length and
+  proof offset below `2 ^ 61`, a valid return destination and at most 30 trailing words.
 - `opLastId`, `opLastWeight` and `opPriorWeight` use the direct operation return at `0x1c2e`,
   Shapella or later and at most 19 trailing words. Both weight reads and their slot calculations
   (`opLastSlot`, `opPriorSlot`) need at least 128 memory bytes and retained facts starting at
@@ -469,7 +484,13 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   `runtimeDigest_eq` holds for all inputs. `enterParseAny` requires a nonzero threshold.
 - `approvalEnds` takes the frame from `enterParseAny`, `hf` (Shapella or later), `hd`
   (canonical calldata), `hl` (signature size below `2 ^ 61`) and `hne` (nonempty signature).
-- `signerEntry` assumes `hf`, `hd`, `hl`, one successful `nextApproval` and at most
+- `SignatureAt` requires an offset below `2 ^ 61`, a slice fitting in calldata and matching
+  reads throughout it. `messageSignatureAt` derives it from canonical message calldata.
+  `signatureAtSlice` takes an in-bounds matching slice and calldata below `2 ^ 61` bytes.
+  `approvalStart` and `approvalEnd` require Shapella or later, an array base below `2 ^ 64`,
+  a valid index, count below `2 ^ 61`, the corresponding array words and at most 50 trailing
+  words. The end check takes ordered offsets within the signature of length below `2 ^ 61`.
+- `signerEntry` assumes `hf`, `SignatureAt`, `hl`, one successful `nextApproval` and at most
   50 words below the approval and digest at `_recoverSigner`.
 - `approvalCall` takes loop locals at `0x29e4`, index below count, count below `2 ^ 61` and
   at most 30 words below the locals. `approvalSignerEntry` takes `hf`, `hd`, `hl`, an `Ends`
@@ -479,16 +500,16 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   words below the digest. `walletCall` takes the resulting input layout, at most 80 words
   below the call arguments, `PrecompileReady` at address 1 and a runner meeting
   `RunsPrecompile`. Both require Shapella or later.
-- `walletSigner` takes the same fork, runner and precompile conditions, canonical calldata,
+- `walletSigner` takes the same fork, runner and precompile conditions, `SignatureAt`,
   a signature shorter than `2 ^ 61` bytes and a parsed wallet approval. It assumes at least
   128 bytes of memory, the free pointer at 64, retained ranges starting at 128 or later,
   a valid jump destination and at most 35 words below the return address. At arbitrary
   gas or depth the call can fail even for a valid signature, giving zero.
-- `keySignerSlice` takes Shapella or later, canonical calldata, the same signature bound,
+- `keySignerSlice` takes Shapella or later, `SignatureAt`, the same signature bound,
   an in-bounds approval containing its two-byte length and signer, and at most 50 words
   below the digest.
 - `keyGuard` takes the same fork, calldata and size bound, a parsed key approval, a free
-  pointer from 128 through the current memory size and below `2 ^ 64`, retained ranges
+  pointer from 128 through the current memory size and below `2 ^ 80`, retained ranges
   between 128 and that pointer, a valid return destination and at most 35 words below it.
   `keyExit` assumes that destination, stack bound and fork, and the Boolean verifier result.
 - `verifierSlice` takes the same bounds as `keySignerSlice`. `verifierArguments` also
@@ -498,8 +519,9 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   and lengths below 65536. `keyPayload` takes the parsed key and at most 50 words below
   the return address. It derives both slices.
 - `keySigner` combines `keyGuard` with the runner, reads and memory limit of `keyVerifier`,
-  requiring `p + 2 ^ 18 < 2 ^ 64`. `approvalRecovered` uses the interpreter runner and
-  requires ECRECOVER ready at address 1 and an indexed approval as in `approvalSignerEntry`.
+  requiring `p + 2 ^ 18 < 2 ^ 80`. `approvalRecovered` uses the interpreter runner and
+  requires ECRECOVER ready at address 1, `SignatureAt`, a complete parse, a valid index and
+  its ends array in memory at a base below `2 ^ 64`.
 - `approvalOrder` takes Shapella or later, either signer return stack and at most 30 words
   below the return address of `_verifySorted`.
 - `priorSlot` and `lastSlot` take Shapella or later, the corresponding order-check stack,
@@ -515,7 +537,7 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   a nonempty parse, its initial frame and a positive threshold. Both take a continuation
   for the Boolean return that may assume `Checked` on success.
 - `keyVerifier` assumes Shapella or later, a runner meeting `Runs`, a state reading as
-  the starting state, memory below `2 ^ 64` bytes, retained facts from byte 32 on and at
+  the starting state, memory below `2 ^ 80` bytes, retained facts from byte 32 on and at
   most 50 words below the return to `_recoverSigner`. It assumes the verifier address,
   call operands and complete `verifyCalldata` in memory. A failed call can give false
   even if a different call would satisfy `Accepting`. `keyReturnFromVerifier` starts with

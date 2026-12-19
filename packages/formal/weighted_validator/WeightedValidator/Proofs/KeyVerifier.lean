@@ -48,7 +48,7 @@ theorem keyVerifier (hf : .shapella ≤ fork) {bound : Nat}
     {start : State.TransactionState} (reads : ReadsAs state start)
     {signer signature : ByteArray} {dg : Nat} {gas : Nat}
     {Q : Evm fork Nat → Prop} {e : Evm fork Nat}
-    (hs : size < 2 ^ 64) (ht : tail.length ≤ 50) (hm : ∀ q ∈ facts, 32 ≤ q.1) :
+    (hs : size < 2 ^ 80) (ht : tail.length ≤ 50) (hm : ∀ q ∈ facts, 32 ≤ q.1) :
     let data := verifyCalldata (slice signer 20 signer.size) dg signature
     let to := beAt signer 0 20
     (p + 32, data) ∈ facts → p + 32 + data.size ≤ size →

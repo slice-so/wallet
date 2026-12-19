@@ -407,9 +407,19 @@ success establishes `OpChecked.last`. `opCheckedLast` derives the count, pointer
 bounds from the parse and the sum of the installed weights. `opApprovals_of_checked` proves
 that a complete parse and the local checks in `OpChecked` imply `opApprovals`.
 
-The operation proof still needs to connect approval slicing, recovery and verifier calls to
-these steps and prove `OpChecked` across the loop. `_verifyOperations` at `0x247f` and
-`_merkleRoot` at `0x2ccb` remain unproved. `op_sound` in `Wip/Operation.lean` states the
+`approvalRecovered` takes the signature at its calldata offset and the array at its allocated
+base. At both operation call sites a nonzero result identifies the indexed signer and proves
+`confirmed` for the supplied digest. `opLoop` carries the filled prefix, its weight sum and
+the previous signer through every prior iteration. It bounds memory growth by the number
+of approvals processed, including those checked after the threshold has been reached.
+
+From the direct call at `0x256e`, `opVerifyUserOp` proves that an error-free return at
+`0x1c2e` preserves reads and is false or implies `opApprovals` for the installed configuration.
+It derives the parse, memory bounds and `OpChecked` from the entry frame.
+
+At `0x2ccb`, `opMerkleHeader` proves that `_merkleRoot` returns false with zero root and
+next offset for a truncated header, or reaches `0x2ced` with room for the root and count.
+The rest of `_merkleRoot` and `_verifyOperations` at `0x247f` remain unproved. `op_sound` in `Wip/Operation.lean` states the
 implication from an error-free return to refusal or success with `acceptsOp`.
 
 The bytecode proofs also cover these segments:

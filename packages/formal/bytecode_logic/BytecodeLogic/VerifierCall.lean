@@ -61,7 +61,7 @@ theorem verifierStaticcall {runtime : ByteArray} {pc : Nat} (hlt : pc < runtime.
     {v p len size G : Nat} {D : ByteArray} {ask : U256} {rest : List U256}
     {facts : List (Nat × ByteArray)} {state : TransactionState} {substate : Substate}
     {rd : ByteArray} {evm : Evm fork Nat}
-    (hsize : size < 2 ^ 64) (hp : p + 32 + len ≤ size) (h32 : 32 ≤ size)
+    (hsize : size < 2 ^ 80) (hp : p + 32 + len ≤ size) (h32 : 32 ≤ size)
     (hfact : (p + 32, D) ∈ facts) (hD : D.size = len) (hfar : ∀ f ∈ facts, 32 ≤ f.1)
     (hreads : ReadsAs state start)
     (hpost : ∀ evm, VerifierAfter runtime (pc + 1) message start v D rest size facts evm → Safe bound runChild Q evm)
