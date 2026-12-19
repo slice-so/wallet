@@ -371,7 +371,7 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-For `validateUserOp`, entry and the first typed hash are proved. Creation, installation and owner
+For `validateUserOp`, entry and both typed hashes are proved. Creation, installation and owner
 mutation are unproved. The entry and message theorems take `codeWith imm` for arbitrary words. The constructor fills five zero
 operands of `CODE`. Check the deployed bytes and constructor values as described in `README.md`.
 
@@ -379,14 +379,28 @@ operands of `CODE`. Check the deployed bytes and constructor values as described
   `hhash` (word) and `hsize` (calldata below `2 ^ 61` bytes). `op_entry_hypotheses` uses Shapella.
 - `operationFinal` starts in the decoded frame at `0x19df`. It takes `hf` (Shapella or later),
   `hc` (constructor values at the current target), `hd` (canonical calldata), `hh` (word-sized
-  userOpHash), `hdomain` and `htag` (the runtime literals equal the hashes of the chain-bound
-  EIP712Domain and WeightedUserOperation type strings). The last two are build-time tests in
-  `CodeHash.lean`. The theorem ends at `0x1a8c`, before the proposal and signature checks.
+  userOpHash). The theorem ends at `0x1a8c`, before the proposal and signature checks.
+- `opSender` has no hypotheses. `opCalls` requires canonical calldata shorter than `2 ^ 61`
+  bytes. From the corresponding stacks, `proposalSender` and `proposalCalls` take Shapella
+  or later and canonical calldata. `proposalCalls` also takes the calldata size bound.
+  `proposalCallHash` takes these conditions, at most 40 trailing stack words and a free
+  pointer at least 128, within memory and below `2 ^ 64`. `operationCalls` combines the three
+  segments with the same pointer and calldata bounds and the stack at `0x1a8c`.
+- `proposalLayout` takes the stack at `0x1ae3`, canonical calldata, a pointer from 128 to
+  384 and memory at most `2 ^ 62` bytes. `proposalStruct` takes the resulting six words,
+  Shapella or later, the same pointer range and memory through the end of those words.
+  `proposalReplay` assumes Shapella or later, at most 40 trailing words, pointer 608 and
+  memory from 608 to `2 ^ 62` bytes. `proposalChain` takes the same fork, stack and upper
+  bound, pointer 480, at least 480 bytes and constructor values. Both chain-bound proofs
+  use `cacheChain` at either CHAINID instruction with stack room and at least two gas.
+- `operationProposal` starts at `0x1a8c` with the first hash on the stack. It assumes
+  Shapella or later, constructor values, canonical calldata shorter than `2 ^ 61` bytes
+  and memory from the free pointer (384 replayable, 256 chain-bound) to 416 bytes.
+  It ends at `0x1b54` before signature dispatch.
 - `operationStorage` assumes Shapella or later and at least 7000 gas. `operationFinal` removes
   the gas bound. `opNonce`, `opMode` and `cacheWords` need no hypotheses. `operationDomain` takes
   constructor values. `replayHash` and `chainHash` take the first hash frame, Shapella or later
-  and at most 40 trailing stack words. `chainHash` also takes constructor values and the domain
-  type-hash equality.
+  and at most 40 trailing stack words. `chainHash` also takes constructor values.
 - Unproved `op_sound` takes the entry conditions from Dencun, `constructorValues message.currentTarget imm`,
   `hvalue`, `hprecompile`, `hrecover`, `hrun` and `herr`. It takes userOpHash as given. Validation reverts,
   including for invalid non-final approvals, are EntryPoint refusals outside `herr`.

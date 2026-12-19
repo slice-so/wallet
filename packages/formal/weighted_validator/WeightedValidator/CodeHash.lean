@@ -5,8 +5,8 @@ import WeightedValidator.Spec
 # Hashes, checked when this file builds
 
 Build-time tests, run by Lean's interpreter (not theorems): EthLib's Keccak-256 of `CODE` is
-`CODE_HASH`, and the number holds exactly `CODE_SIZE` bytes, its first byte nonzero; and the domain and
-message type hashes match their strings, and the name and version hashes match their documented values.
+`CODE_HASH`, and the number holds exactly `CODE_SIZE` bytes, its first byte nonzero; and the
+type hashes match their strings, and the name and version hashes match their documented values.
 -/
 
 namespace WeightedValidator
@@ -30,9 +30,18 @@ def keccakString (s : String) : Nat := (EthLib.Base.U256.fromBeBytes (keccak256 
 #guard keccakString "WeightedMessage(bytes32 hash,bytes32 installHash)" == MESSAGE_TYPEHASH
 
 #guard keccakString "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)" ==
-  0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f
+  CHAIN_DOMAIN_TYPEHASH
 
 #guard keccakString "WeightedUserOperation(bytes32 userOpHash,bytes32 installHash)" ==
-  0x1945e9a5838b773217a68a6c564be1067189076c7dafa505dd5ba0fe2baf3968
+  USER_OPERATION_TYPEHASH
+
+#guard keccakString "Proposal(address account,bytes32 id,bytes callData,uint256 nonce,bytes32 installHash)" ==
+  PROPOSAL_TYPEHASH
+
+#guard keccakString "WeightedUserOperations(bytes32 root)" ==
+  USER_OPERATIONS_TYPEHASH
+
+#guard keccakString "WeightedProposals(bytes32 root)" ==
+  PROPOSALS_TYPEHASH
 
 end WeightedValidator

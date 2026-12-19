@@ -11,7 +11,7 @@ variable {imm : Immutables} {fork : Fork} {message : Message fork}
   {state : State.TransactionState} {substate : Substate} {tail : List U256}
   {x : U256}
 
-private theorem cacheChain {pc gas size : Nat} {facts : List (Nat × ByteArray)}
+theorem cacheChain {pc gas size : Nat} {facts : List (Nat × ByteArray)}
     (hf : .shapella ≤ fork) (hp : pc = 11291 ∨ pc = 11416)
     (hg : 2 ≤ gas) (ht : tail.length < 1024) :
     HoareGA fork (Known (codeWith imm) message pc tail size facts gas state substate .empty)
@@ -35,9 +35,7 @@ macro "cache_return" : tactic => `(tactic| repeat (fail_if_at_pc 6796; cache_ste
 -- The two paths through _hashTypedData write different memory ranges.
 set_option maxHeartbeats 1500000 in
 theorem chainHash (hf : .shapella ≤ fork) (ht : tail.length ≤ 40)
-    (hc : constructorValues message.currentTarget imm)
-    (htag : (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat =
-      0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f) :
+    (hc : constructorValues message.currentTarget imm) :
     Hoare fork (KnownAny (codeWith imm) message 0x245b (0 :: x :: 0x1a8c#256 :: tail)
       256 [(64, wordBytes 256#256)] state substate .empty)
       (fun e => (∃ size, (size = 256 ∨ size = 416) ∧ KnownAny (codeWith imm) message 0x1a8c
@@ -80,7 +78,7 @@ theorem chainHash (hf : .shapella ≤ fork) (ht : tail.length ≤ 40)
       (by evm_read; decide)
     rw [hpref, name, ver] at ptr
     simp only [wordBytes_toNat, hc.2.1, hc.2.2.1, hw] at ptr
-    simp only [domainBytes, htag, ByteArray.append_assoc, hashForMode, Bool.false_eq_true, ite_false,
+    simp only [domainBytes, CHAIN_DOMAIN_TYPEHASH, ByteArray.append_assoc, hashForMode, Bool.false_eq_true, ite_false,
       w, BitVec.ofNat_toNat]
     refine ⟨416, .inr rfl, _, ptr.mono ?_⟩
     exact fun _ h => List.mem_cons.mpr (.inl (List.mem_singleton.mp h))

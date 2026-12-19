@@ -15,11 +15,7 @@ open BytecodeLogic
 theorem operationFinal {imm : Immutables} {fork : Fork} {message : Message fork}
     {state : State.TransactionState} {substate : Substate} {op : PackedUserOperation} {hash : Nat}
     (hf : .shapella ≤ fork) (hc : constructorValues message.currentTarget imm)
-    (hd : message.data = opCalldata op hash) (hh : hash < 2 ^ 256)
-    (hdomain : (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat =
-      0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f)
-    (htag : (keccak "WeightedUserOperation(bytes32 userOpHash,bytes32 installHash)".toUTF8).toNat =
-      0x1945e9a5838b773217a68a6c564be1067189076c7dafa505dd5ba0fe2baf3968) :
+    (hd : message.data = opCalldata op hash) (hh : hash < 2 ^ 256) :
     Hoare fork (KnownAny (codeWith imm) message 0x19df [w hash, w 68, w 0x108, w 0x97003203]
       96 [(64, wordBytes 128#256)] state substate .empty)
       (fun e =>
@@ -41,10 +37,10 @@ theorem operationFinal {imm : Immutables} {fork : Fork} {message : Message fork}
   have hi : (installed state message.currentTarget message.caller).installHash < 2 ^ 256 :=
     BitVec.isLt _
   simp only [wordBytes_toNat, w_toNat hh, w_toNat hi] at hk
-  simp only [finalHash, htag, ByteArray.append_assoc]
+  simp only [finalHash, USER_OPERATION_TYPEHASH, ByteArray.append_assoc]
   cases hm : replayableMode op <;> rw [hm] at hk
   · obtain ⟨z, hz, ⟨size, hsize, out⟩ | fail⟩ :=
-      chainHash hf (by simp) hc hdomain mid ⟨_, hk⟩
+      chainHash hf (by simp) hc mid ⟨_, hk⟩
     case inr => exact ⟨z, hr.trans hz, .inr fail⟩
     exact ⟨z, hr.trans hz, .inl ⟨s, t, size, hs, hsize.imp_right (fun h => ⟨rfl, h⟩), out⟩⟩
   · obtain ⟨z, hz, out | fail⟩ := replayHash hf (by simp) mid ⟨_, hk⟩

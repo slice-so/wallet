@@ -22,7 +22,7 @@ theorem operationStorage {imm : Immutables} {fork : Fork} {message : Message for
       (fun e =>
         let cfg := installed state message.currentTarget message.caller
         let config := w cfg.installHash
-        let tag := 0x1945e9a5838b773217a68a6c564be1067189076c7dafa505dd5ba0fe2baf3968#256
+        let tag := w USER_OPERATION_TYPEHASH
         let digest := keccak (wordBytes tag ++ (wordBytes (w hash) ++ wordBytes config))
         let mode := isZero (isZero (bitwiseAnd (loadWord message.data 100 32) (w (2 ^ 254))))
         ∃ s t g, ReadsAs s state ∧ 1800 ≤ g ∧
@@ -110,8 +110,7 @@ The second branch uses the two hashes read from the immutable operands. -/
 theorem operationDomain {self : Address} {imm : Immutables}
     (hc : constructorValues self imm) (chain : U256) :
     (if chain = imm.cachedChainId ∧ self.toU256 = imm.cachedThis then imm.cachedDomainSeparator
-     else keccak (word (keccak
-       "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat ++
+     else keccak (word CHAIN_DOMAIN_TYPEHASH ++
        word imm.cachedNameHash.toNat ++ word imm.cachedVersionHash.toNat ++ word chain.toNat ++
        word self.toU256.toNat)) = keccak (domainBytes self.toU256.toNat chain.toNat) := by
   split

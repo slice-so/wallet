@@ -373,11 +373,19 @@ reads the caller's threshold and install hash. `opNonce` and `opMode` identify t
 and its replayable bit. At the first call to `_hashForMode`, `replayHash` hashes the
 domain without a chain id. `chainHash` uses the cached separator on the deployment chain
 and rebuilds it on a different chain. The free-memory pointer is 384 after the replayable
-path and 256 after either chain-bound path. The two type-hash equalities in `operationFinal` are hypotheses
-checked separately by the interpreter in `CodeHash.lean`.
+path and 256 after either chain-bound path. The five operation type hashes are constants in
+`Spec.lean`. The interpreter checks them against their strings in `CodeHash.lean`.
 
-The proposal computation from `0x1a8c` through the second return at `0x1b54`, the signature
-dispatch, `_verifyUserOp` at `0x256e`, `_verifyOperations` at `0x247f` and `_merkleRoot` at
+`operationCalls` continues from `0x1a8c` to `0x1ae3` at any gas. It decodes the sender and
+the dynamic call data, copies the bytes and hashes them without the trailing zero word.
+
+`proposalLayout` writes the six proposal words. `proposalStruct` hashes them and enters
+`_hashForMode` at `0x245b`. `proposalReplay` returns at `0x1b54` with the free pointer at 736.
+
+`proposalChain` returns there with the pointer at 480 on both cache paths. `operationProposal`
+joins these steps from `0x1a8c` and proves that an error-free return carries `proposalHash`.
+
+Signature dispatch from `0x1b54`, `_verifyUserOp` at `0x256e`, `_verifyOperations` at `0x247f` and `_merkleRoot` at
 `0x2ccb` remain unproved. `op_sound` in `Wip/Operation.lean` states the implication from
 an error-free return to refusal or success with `acceptsOp`.
 

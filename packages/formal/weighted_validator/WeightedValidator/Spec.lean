@@ -116,9 +116,19 @@ def opCalldata (op : PackedUserOperation) (hash : Nat) : ByteArray :=
 /-- The validation data returned by validateUserOp. -/
 def opWord (accepted : Bool) : ByteArray := word (if accepted then 0 else 1)
 
+def CHAIN_DOMAIN_TYPEHASH : Nat := 0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f
+
+def PROPOSAL_TYPEHASH : Nat := 0x52d00d2f3f5b58e0009af2b7e642e036abfa00e702f9776654a3180225047d4c
+
+def USER_OPERATION_TYPEHASH : Nat := 0x1945e9a5838b773217a68a6c564be1067189076c7dafa505dd5ba0fe2baf3968
+
+def USER_OPERATIONS_TYPEHASH : Nat := 0xc64fa2ed812f896c52cb5622358c94f0e3fc49f93181df319e4a5f19e521b8f8
+
+def PROPOSALS_TYPEHASH : Nat := 0x96c57e93b1325c7eee84caa0c054c0f79f511ffc1f57dbed5557c37ffe2971ac
+
 /-- The five words hashed by EIP712._buildDomainSeparator. -/
 def domainBytes (self chainId : Nat) : ByteArray :=
-  word (keccak "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)".toUTF8).toNat ++
+  word CHAIN_DOMAIN_TYPEHASH ++
     word NAME_HASH ++ word VERSION_HASH ++ word chainId ++ word self
 
 /-- The constructor caches the deployment chain, which may differ from the current chain. -/
@@ -140,16 +150,14 @@ def replayableMode (op : PackedUserOperation) : Bool := op.nonce.toNat.testBit 2
 
 /-- Proposal binds the operation sender, root id zero, calls, nonce and caller's install hash. -/
 def proposalHash (self chainId installHash : Nat) (op : PackedUserOperation) : Nat :=
-  let tag := keccak "Proposal(address account,bytes32 id,bytes callData,uint256 nonce,bytes32 installHash)".toUTF8
   hashForMode self chainId (replayableMode op)
-    (keccak (word tag.toNat ++ word op.sender.toU256.toNat ++ word 0 ++
+    (keccak (word PROPOSAL_TYPEHASH ++ word op.sender.toU256.toNat ++ word 0 ++
       word (keccak op.callData).toNat ++ word op.nonce.toNat ++ word installHash)).toNat
 
 /-- WeightedUserOperation binds the supplied hash and the same install hash. -/
 def finalHash (self chainId installHash : Nat) (op : PackedUserOperation) (hash : Nat) : Nat :=
-  let tag := keccak "WeightedUserOperation(bytes32 userOpHash,bytes32 installHash)".toUTF8
   hashForMode self chainId (replayableMode op)
-    (keccak (word tag.toNat ++ word hash ++ word installHash)).toNat
+    (keccak (word USER_OPERATION_TYPEHASH ++ word hash ++ word installHash)).toNat
 
 /-- _verifyUserOp always checks the last approval. Its signer may have signed the proposal. -/
 def opApprovals (answers : Nat → ByteArray → Bool) (cfg : Configuration)
@@ -181,9 +189,9 @@ def batchApprovals (answers : Nat → ByteArray → Bool) (cfg : Configuration)
     merkleProof sig 1 final root mid ∧ merkleProof sig mid proposal proposalRoot next ∧
     opApprovals answers cfg
       (hashForMode self 0 true
-        (keccak (word (keccak "WeightedProposals(bytes32 root)".toUTF8).toNat ++ word proposalRoot)).toNat)
+        (keccak (word PROPOSALS_TYPEHASH ++ word proposalRoot)).toNat)
       (hashForMode self 0 true
-        (keccak (word (keccak "WeightedUserOperations(bytes32 root)".toUTF8).toNat ++ word root)).toNat)
+        (keccak (word USER_OPERATIONS_TYPEHASH ++ word root)).toNat)
       (slice sig next sig.size)
 
 /-- validateUserOp uses the caller's installation for both signature formats. -/
