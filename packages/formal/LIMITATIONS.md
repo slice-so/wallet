@@ -372,10 +372,72 @@ carries the code that it runs.
 
 ## `weighted_validator`
 
-`op_sound` covers both signature formats of `validateUserOp`. Creation,
-installation and owner mutation are unproved. The entry and message theorems take `codeWith imm`
+`op_sound` covers both signature formats of `validateUserOp`. Creation is unproved. The entry and message theorems take `codeWith imm`
 for arbitrary words. The constructor fills five zero operands of `CODE`. Check the deployed bytes
 and constructor values as described in `README.md`.
+
+### Configuration calls
+
+`setThreshold_sound`, `addOwner_sound`, `setWeight_sound`, `removeOwner_sound`,
+`onUninstall_sound`, `onInstall_sound` and `onInstall_initialized` assume Shapella or later (`hf`),
+`codeWith imm` for any five words (`hc`), canonical outer ABI (`hd`), zero value
+(`hv`) and no precompile dispatch (`hp`). The caller and current target can differ.
+There is no assumption about the proxy test, substate, deployment or constructor.
+Except for `onInstall_initialized`, `can` requires a nonstatic call and a target
+account present in the starting state. Each input id fits 160 bits (`hi`), and each
+weight or threshold fits 24 bits (`hw`, `hq`). The arbitrary bytes arguments of
+`onUninstall_sound` and `onInstall_initialized` are shorter than `2 ^ 61` bytes (`hb`).
+Malformed outer encodings and trailing bytes are outside these results.
+
+At any gas an error-free run meets the guard and returns empty bytes with the stated
+storage effects. With the following sufficient gas budgets, `Decides` also gives a
+run that succeeds if the guard holds and reverts otherwise. These budgets include
+cold reads and worst-case writes. They are upper bounds. The theorems say nothing
+about precise gas, revert data, logs, refunds or read tracking.
+
+- `setThreshold_sound` uses 380000. `canSetThreshold` requires a nonzero total and
+  a threshold in the interval from one through that total.
+- `addOwner_sound` uses 400000. `canAdd` checks a live root, a nonzero id distinct
+  from the caller, a positive weight, zero existing weight, no removal mark, count
+  below 256 and no 24-bit overflow.
+- `setWeight_sound` uses 525000. `canSetWeight` checks a live root, positive weights,
+  no underflow or overflow and a total still covering the threshold.
+- `removeOwner_sound` uses `520000 + 4000 * n`. `canRemove` checks a live owner,
+  a nonzero count and a positive remaining total covering the threshold. When it
+  holds for a non-head owner, `loc` gives the first predecessor, `n` links from
+  the head. A corrupt list with no such predecessor is outside that result.
+- `onUninstall_sound` uses `380000 + 130000 * ids.length`. With a nonzero total,
+  `path` supplies the finite list from the head to the caller sentinel, with
+  pairwise distinct physical owner slots. No list is required for a zero total.
+- `onInstall_initialized` requires a nonzero total (`live`). It proves that no
+  error-free run exists, and a REVERT from 5000 gas, even for an invalid inner
+  payload.
+- `onInstall_sound` uses `58610000 + 880000 * xs.length`. The two arrays in `payload`
+  have equal lengths of at most 256 (`hn`). For nonempty arrays `sep` separates the
+  header from both hash slots and each supplied owner slot from those three slots.
+  It permits duplicate owner keys. `Ready` checks the zero starting total, nonempty
+  array, nonzero threshold, nonzero ids other than the caller, positive weights,
+  zero existing weights, no removal marks, pairwise distinct owner slots, no total
+  overflow and a threshold covered by the sum. `fills` gives both payload hash writes,
+  the caller sentinel, the ordered list pushes and the final packed header. For an
+  empty root, malformed or noncanonical payloads, unequal array lengths and arrays
+  longer than 256 are outside the theorem.
+
+The `_hypotheses` witnesses give an assignment on a live header, refusals of the
+other three edits on a zero total, a no-op uninstall, installation refused over a
+live root and empty arrays refused on an empty root. The successful two-owner
+example in `Installation.lean` is an interpreter test. It checks both records, the
+header and both hashes without evaluating Keccak-256 in a proof.
+The state predicates specify ordered writes to physical keys. `SlotUpdate` preserves
+all other storage, account, transient storage and code reads. Neither Keccak
+injectivity nor a distinct new hash is assumed. To infer unchanged logical records,
+their keys must differ from the written keys. This includes other accounts' records
+and previously removed owners off the live list. The header formulas preserve a
+positive bounded threshold on well-formed roots with separated slots. The theorems
+do not assert that every starting state is reachable or prove a history invariant
+through arbitrary calls.
+
+### Signature calls
 
 `message_sound` takes `hash` as given. The EIP-712 domain of
 `WeightedMessage(bytes32 hash,bytes32 installHash)` names the validator contract shared by all
@@ -677,7 +739,11 @@ give no guarantee of acceptance or of the gas a call needs.
   `Gas.lean`, as the statement of the gas that the `_runs` theorems ask, with
   `BytecodeLogic/StorageGas.lean`.
 - `weighted_validator` trusts `Code.lean` for `codeWith` and `Spec.lean` for `constructorValues`,
-  ABI, storage, hashes, Merkle proofs, approvals and acceptance. It shares `Bytes.lean`,
+  ABI, storage, hashes, Merkle proofs, approvals and acceptance. It trusts `Config.lean`,
+  `ConfigLists.lean`, `Lifecycle.lean`, `Install.lean` and `InstallPayload.lean` for the
+  configuration ABI, storage layout, guards, list paths and effects, including
+  `Decides`, with `SlotUpdate` and `CanStore` from
+  `BytecodeLogic/StorageWrite.lean`. It shares `Bytes.lean`,
   `Erc7913.lean` and `Signatures.lean` with `composite_key_verifier`.
 - `weighted_signatures` uses the three contracts' definitions, `WeightedSignatures/Spec.lean`
   for the joint signature conditions, and `BytecodeLogic/VerifierRoute.lean` for

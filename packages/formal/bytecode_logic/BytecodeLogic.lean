@@ -26,6 +26,7 @@ import BytecodeLogic.PrecompileCall
 import BytecodeLogic.Sha256Precompile
 import BytecodeLogic.P256Verify
 import BytecodeLogic.CodeSize
+import BytecodeLogic.CodeHash
 import BytecodeLogic.Modular
 import BytecodeLogic.Copies
 import BytecodeLogic.Mstore8

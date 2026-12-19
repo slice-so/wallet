@@ -1,3 +1,4 @@
+import WeightedValidator.Installation
 import WeightedValidator.Proofs.OpExample
 import WeightedValidator.Proofs.OpSound
 import WeightedValidator.Proofs.VerifyApprovals
@@ -477,5 +478,47 @@ info: 'WeightedValidator.message_sound' depends on axioms: [propext, Classical.c
 info: 'WeightedValidator.message_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in #print axioms message_sound_hypotheses
+
+/-- info: 'WeightedValidator.setThreshold_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms setThreshold_sound
+
+/-- info: 'WeightedValidator.setThreshold_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms setThreshold_sound_hypotheses
+
+/-- info: 'WeightedValidator.setWeight_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms setWeight_sound
+
+/-- info: 'WeightedValidator.setWeight_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms setWeight_sound_hypotheses
+
+/-- info: 'WeightedValidator.addOwner_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms addOwner_sound
+
+/-- info: 'WeightedValidator.addOwner_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms addOwner_sound_hypotheses
+
+/-- info: 'WeightedValidator.removeOwner_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms removeOwner_sound
+
+/-- info: 'WeightedValidator.removeOwner_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms removeOwner_sound_hypotheses
+
+/-- info: 'WeightedValidator.onUninstall_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onUninstall_sound
+
+/-- info: 'WeightedValidator.onUninstall_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onUninstall_sound_hypotheses
+
+/-- info: 'WeightedValidator.onInstall_initialized' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onInstall_initialized
+
+/-- info: 'WeightedValidator.onInstall_initialized_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onInstall_initialized_hypotheses
+
+/-- info: 'WeightedValidator.onInstall_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onInstall_sound
+
+/-- info: 'WeightedValidator.onInstall_sound_hypotheses' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms onInstall_sound_hypotheses
 
 end WeightedValidator

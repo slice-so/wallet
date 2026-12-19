@@ -25,7 +25,8 @@ end with no error (`Safe.lean`) up to `processMessage` (`Top.lean`), static mess
 no code (`StaticCodes.lean`), calls (`Call.lean`, `VerifierCall.lean`) and calls to precompiles
 (`Precompile.lean`, `PrecompileCall.lean`), with ECRECOVER (`RecoverBytes.lean`, `RecoverCall.lean`),
 SHA-256 (`Sha256Precompile.lean`, `Sha256Call.lean`) and P256VERIFY
-(`P256Verify.lean`), the size of an account's code (`CodeSize.lean`), a copy of no return data
+(`P256Verify.lean`), the size of an account's code (`CodeSize.lean`), the EXTCODEHASH step
+(`CodeHash.lean`), a copy of no return data
 (`EmptyCopy.lean`), modular arithmetic on words (`Modular.lean`), copies of code and of memory
 (`Copies.lean`), single-byte stores (`Mstore8.lean`), memory that no fact names (`Unnamed.lean`,
 `Peek.lean`), data laid out at offsets that are not numerals (`Layout.lean`), reads and writes of
@@ -359,6 +360,55 @@ uses `constructorValues` to relate those words to the current address and deploy
 
 Local `check-all.sh` checks the bytecode of all four contracts. CI runs `check-contract.sh`
 for the first three projects only.
+
+The configuration theorems in `Edits.lean`, `LifecycleResults.lean` and `Installation.lean` start at
+`processMessage` on Shapella or later with zero value, canonical calldata, no precompile
+dispatch and arbitrary immutable words. Writes require a nonstatic message to an existing
+account. Their trusted specifications are `Config.lean` (packed storage, calls, guards,
+hash transitions and `Decides`), `ConfigLists.lean` (predecessor and removal),
+`Lifecycle.lean` (bytes arguments, list path and deletion), `Install.lean` (installation
+guards and ordered writes) and `InstallPayload.lean` (canonical ABI for the two arrays,
+threshold and salt), with `SlotUpdate` and `CanStore` from `BytecodeLogic/StorageWrite.lean`.
+
+Each `Decides` result states what every error-free call does at any gas. It also proves an
+actual run given enough gas, with REVERT exactly when the guard fails and empty output on
+success. Each `SlotUpdate` fixes the new word and preserves every other storage key at
+every address. Keys use the caller and, for an owner, its id. The order of writes specifies
+even coinciding keys. Logical isolation of distinct mapping entries requires distinct keys.
+
+- `setThreshold_sound` accepts a positive threshold at most the live total, even the old
+  threshold. It replaces the threshold and advances both hashes.
+- `addOwner_sound` requires a live root, a fresh unmarked id other than zero and the caller,
+  positive weight, space below 256 owners and a total fitting 24 bits. It prepends the
+  record, adds the weight and increments the count.
+- `setWeight_sound` requires a live root, a positive old and new weight and a checked
+  replacement total covering the threshold. It replaces the weight and total and advances
+  the install hash only on an increase.
+- `removeOwner_sound` requires a live owner, a positive count and positive remaining total
+  covering the threshold. It follows `Located` to splice out a non-head owner, or moves
+  the head. It subtracts the weight, decrements the count, clears the record and marks it
+  removed. The predecessor search has no fixed length limit.
+- `onUninstall_sound` takes any bytes argument shorter than `2 ^ 61` bytes. A zero total
+  leaves reads unchanged. Otherwise `Linked` gives the finite path of distinct owner slots
+  to the caller. The loop clears those records, then the header and both hashes. Off-list
+  removal marks at separate keys survive.
+- `onInstall_initialized` rules out an error-free install over a nonzero total for any
+  bytes argument shorter than `2 ^ 61` bytes. It proves REVERT from 5000 gas.
+- `onInstall_sound` covers canonical arrays of equal length from zero through 256,
+  with the storage separation in `Separated`. A successful install needs a zero starting
+  total, at least one owner, positive weights, a 24-bit sum and a positive threshold at
+  most that sum. Each id must be nonzero, different from the caller, unused and unmarked.
+  Two owners at the same storage key fail the second lookup. Both hashes become the
+  Keccak-256 of the inner payload. The loop prepends each owner in input order, so the
+  last supplied id becomes the head and the first points to the caller. The header
+  records the sum, threshold and array length. The proof follows both array decoders,
+  both re-encoding loops, the payload comparison and the storage loop by induction.
+
+All four edits advance the configuration hash. Each hash update is Keccak-256 of that
+hash's previous word followed by Keccak-256 of the entire call. Neither a different digest
+nor collision freedom is asserted. The corresponding `_hypotheses` theorems exhibit
+Shapella runs. A separate `#guard` in `Installation.lean` checks a successful two-owner
+install with Lean's interpreter. See `LIMITATIONS.md` for the gas bounds and state assumptions.
 
 For `isValidSignatureWithSender`, `message_sound` proves that every error-free call under
 the hypotheses in `LIMITATIONS.md` preserves the starting state's reads and returns the
