@@ -152,7 +152,7 @@ A key's ID commits to its verifier's address, so multi-chain keys require the ve
 
 - **Member IDs:** 20-byte EOA address, or low 20 bytes of `keccak256(verifier ‖ key)` for ERC-7913 keys (contract accounts must use a verifier). Composite keys represent multi-key devices or nested user groups.
 - **Bounds:** Threshold ≤ total weight (≤ 256 root owners). Removals or weight reductions that would drop total weight below threshold—or remove the last root owner—revert. Read state via `WeightedValidator.owners(owner, account)` and `WeightedSigner.signers(signer, id, account)`.
-- **Packed approval format** (strictly ascending signer ID):
+- **Packed approval format** (strictly ascending signer ID, except a UserOp's final approver, which may be any member and counts once):
   - `0x00 ‖ r(32) ‖ s(32) ‖ v(1)` — raw secp256k1 signature (no prefix); ID is recovered address.
   - `0x01 ‖ signerLen(2) ‖ signer ‖ sigLen(2) ‖ sig` — big-endian lengths; `signer` is `verifier(20) ‖ key` (> 20 bytes).
 - **Failure handling:** A verifier is called only if the key ID holds weight; missing code, reverts, non-`0x024ad318` returns, or OOG fail verification. Malformed/unknown message approvals return invalid (allowing Kernel's replayable ERC-7739 fallback); invalid non-final UserOp approvals revert validation.

@@ -296,7 +296,7 @@ contract TimelockPolicy is PolicyBase, IStatelessValidator, IStatelessValidatorW
      * @param userOp The user operation to validate
      * @return validationData Packed validation data (ERC-4337 format)
      *         Format: <validAfter (6 bytes)><validUntil (6 bytes)><authorizer/result (20 bytes)>
-     *         Returns 1 if validation fails or proposal created
+     *         Returns 1 if validation fails
      */
     function checkUserOpPolicy(bytes32 id, PackedUserOperation calldata userOp)
         external
