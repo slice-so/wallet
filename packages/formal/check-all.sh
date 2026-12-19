@@ -10,16 +10,7 @@ contracts=(composite_key_verifier p256_key_verifier authorization_revocation_reg
 for project in "$shared" "${contracts[@]}" "$joined"; do
   (
     cd "$project"
-    # `Wip/` holds unfinished proofs that no built module imports.
-    if grep -rn --include='*.lean' -E '\b(sorry|admit|native_decide|bv_decide|implemented_by|unsafe)\b|^axiom ' \
-      --exclude-dir=.lake --exclude-dir=Wip .; then
-      echo "$project: forbidden term" >&2
-      exit 1
-    fi
-    if grep -rn --include='*.lean' -E '^import .*Wip' --exclude-dir=.lake .; then
-      echo "$project: a module imports Wip" >&2
-      exit 1
-    fi
+    bash ../check-source.sh
   )
 done
 # Every module of the shared logic, through its root `BytecodeLogic.lean`.
