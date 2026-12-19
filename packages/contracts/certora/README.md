@@ -305,3 +305,28 @@ bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic --function 
 ```
 
 The patches in `test/symbolic/mutants/<Contract>/` use paths relative to the wallet directory. In a temporary copy of `packages/contracts`, apply one from its wallet directory with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash ../scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.
+
+## ZeroDev Kernel
+
+ZeroDev's eight Certora configurations run unchanged on the Kernel commit pinned in `deployments/addresses.json`, with the compiler settings from `deployments/kernel-v0.4.0.json`. The table uses the release run for seven configurations and `--prover-inlining` for `CheckValidation`.
+
+```sh
+bun run test:wallet:certora:kernel
+bun run test:wallet:certora:kernel --prover-inlining CheckValidation
+```
+
+| Configuration | Verified |
+| --- | ---: |
+| `CheckValidation` | 11/14 |
+| `Kernel` | 3/4 |
+| `ModuleWriters` | 4/4 |
+| `Permission` | 3/3 |
+| `PermissionEquivalence` | 2/2 |
+| `PhaseCWriterLocal` | 8/8 |
+| `SetRootLifo` | 2/2 |
+| `SystemComposition` | 2/2 |
+| Total | 35/39 |
+
+ZeroDev covers the global `executeUserOp` invariant with four writer-local rules. All four and their reachability checks verify.
+
+The verified count excludes the three fallback routing checks, which observe `_validateUserOpFallback` through a summary. Certora requires named parameters to apply that summary in an optimized via-IR build, and `_validateUserOpFallback` leaves two unnamed.
