@@ -3,7 +3,11 @@
 Low-level TypeScript runtime for Slice Wallet: Kernel v4 smart accounts owned by weighted signers (passkey + leanSPHINCS composite keys, EOAs, or any ERC-7913 key), origin-isolated signing ceremonies, policy-scoped execution, a portable EIP-1193/EIP-5792 provider, multi-chain account syncing, and guardian recovery.
 
 > [!WARNING]
-> `@slicekit/wallet` is in beta and has not been audited. Do not use it in production or to secure funds you cannot afford to lose. Expect breaking changes before a stable release.
+> **Not yet suitable for production use.** The [leanSPHINCS signature scheme](https://github.com/ethereum/lean-sphincs#leansphincs) is still under audit and has not been finalized. Slice Wallet has not been externally audited.
+>
+> `@slicekit/wallet` is in beta. Do not use it to hold real funds. Expect breaking changes before a stable release.
+
+We've conducted extensive [internal audits](https://github.com/slice-so/wallet/blob/main/packages/contracts/README.md#audits--open-review) of the wallet. See what our [formal proofs](https://github.com/slice-so/wallet#formal-verification) establish about owner approvals, app permissions and recovery.
 
 ## Scope
 
