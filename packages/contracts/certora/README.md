@@ -306,6 +306,24 @@ bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic --function 
 
 The patches in `test/symbolic/mutants/<Contract>/` use paths relative to the wallet directory. In a temporary copy of `packages/contracts`, apply one from its wallet directory with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash ../scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.
 
+## Mutation testing
+
+The checks detected **128 of 137 sampled source mutations**. A mutation counts as detected when Halmos reports a counterexample for a `check_` or a non-sanity Certora rule fails. Certora detected three of the 128 after Halmos reached its time limit.
+
+Gambit 1.0.6 sampled at most ten mutations per contract with seed 42. Halmos 0.3.3 and Certora Prover 8.22.0 each had a two-hour bound per run.
+
+| Undetected mutations | Effect |
+| --- | --- |
+| `AuthorizationRevocationRegistry` 7, `SlicerRegistryHook` 7 | Both preserve behaviour. The salt defaults to zero and a later check enforces the same calldata offset bound. |
+| `ParentExecutor` 4, 5, 8 and `DomainSignaturePolicy` 5, 9 | These five change only event emission, which is outside the specified properties. |
+| `SpendingLimitHook` 2, `DelegationVerifier` 9 | Both remove a loop increment. Installing limits for two distinct tokens or hashing a nonempty list of required components runs out of gas and reverts, granting no new authorization. |
+
+Every `check_` without a mutation counterexample has a `reach_` witness that runs the check and then fails. Halmos must report a counterexample for each witness.
+
+```sh
+bun run test:wallet:symbolic --match-contract DenySignaturePolicySymbolic --function reach_
+```
+
 ## ZeroDev Kernel
 
 ZeroDev's eight Certora configurations run unchanged on the Kernel commit pinned in `deployments/addresses.json`, with the compiler settings from `deployments/kernel-v0.4.0.json`. The table uses the release run for seven configurations and `--prover-inlining` for `CheckValidation`.
