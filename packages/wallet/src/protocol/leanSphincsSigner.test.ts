@@ -50,7 +50,7 @@ describe("leansphincs-rs's leanSPHINCS signer", () => {
       })
     ).toBe(true)
     expect(() =>
-      signer.sign({ message, publicKey: new Uint8Array(36), seed })
+      signer.sign({ message, publicKey: new Uint8Array(40), seed })
     ).toThrow("isn't the owner's")
   })
 
@@ -78,10 +78,10 @@ describe("leansphincs-rs's leanSPHINCS signer", () => {
       new Uint8Array(32).fill(1)
     )
     expect(bytesToHex(seed)).toBe(
-      "0x6e8ebf175d5ceccdeb0d9154f6951cc22964605c2b05bd59df93c9aacdb79288"
+      "0x6720b66ec0236337f57871872daa30b6c8ff479d5e5a9c766ba6b059c3fce9ad"
     )
     expect(bytesToHex(signer.publicKey(seed))).toBe(
-      "0x935825978398c0ed5cec36602f976876a790e37663633036bd62311738d800d944672936"
+      "0xb92d5710365b8ba3c28439cc1b97a46660411f9544327b60a4efe57e8dca8d519dc3efb03b7fce36"
     )
   })
 

@@ -1,5 +1,5 @@
 //! A C interface over Symbolic Software's `leansphincs-rs`, unmodified, with its Standard profile.
-//! One shared buffer: seed (32) | message (32) | public key (36) | signature (5646).
+//! One shared buffer: seed (32) | message (32) | public key (40) | signature (6772).
 use leansphincs::{MESSAGE_LEN, PUBLIC_KEY_LEN, Profile, SIGNATURE_LEN, SigningKey, VerifyingKey};
 const SIGNATURE_AT: usize = 64 + PUBLIC_KEY_LEN;
 const BUFFER_LEN: usize = SIGNATURE_AT + SIGNATURE_LEN;
@@ -25,8 +25,8 @@ fn standard_key() -> SigningKey {
     SigningKey::from_seed(seed, Profile::Standard)
 }
 
-// The leanSPHINCS verifier takes a 36-byte message: Slice's ERC-7913 adapter
-// gives it the 32-byte message followed by four zero bytes.
+// The leanSPHINCS verifier takes a 40-byte message: Slice's ERC-7913 adapter
+// gives it the 32-byte message followed by eight zero bytes.
 fn message() -> [u8; MESSAGE_LEN] {
     let mut message = [0; MESSAGE_LEN];
     message[..32].copy_from_slice(&io()[32..64]);

@@ -542,7 +542,7 @@ const readChainOperation = (value: unknown) => {
  * - call data that is the account's batch in its one encoding, whose calls
  *   are only the account's own proposal cancels and recovery-request burns;
  * - at least one request's key burned twice;
- * - at most 4,096 bytes of call data and 2,048 of signature.
+ * - at most 4,096 bytes of call data and 32,768 of signature.
  *
  * Its fee and gas are not judged. Whether the signer signed it is
  * `verifySliceWalletRecoveryStopEvidence`'s to say, and whose account it

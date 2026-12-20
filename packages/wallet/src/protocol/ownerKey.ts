@@ -46,7 +46,7 @@ import type {
  * verifiers: a key keeps them whatever later deployments name. Every key
  * under the first released profile's (r1's) verifiers with no salt is written
  * short, as every r1 owner was recorded: its passkey's key then its
- * leanSPHINCS key (101 bytes), r1's verifiers implied. Any other is written as
+ * leanSPHINCS key (105 bytes), r1's verifiers implied. Any other is written as
  * the signer itself. Each owner has one form, so keys compare as bytes.
  */
 const passkeyBytes = 65

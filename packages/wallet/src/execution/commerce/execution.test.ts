@@ -275,7 +275,7 @@ describe("Slice checkout execution client", () => {
     await client.coSign({
       ...challenge,
       walletPermissionId: "permission-1",
-      signature: `0x${"99".repeat(5_646)}`,
+      signature: `0x${"99".repeat(6_772)}`,
       userOperation: {
         callData: "0x1234",
         callGasLimit: 1n,
@@ -296,7 +296,7 @@ describe("Slice checkout execution client", () => {
     }
     expect(body.challengeExpiresAt).toBe(now + 120)
     // The key's proposal signature is the request's only proof.
-    expect(body.signature).toBe(`0x${"99".repeat(5_646)}`)
+    expect(body.signature).toBe(`0x${"99".repeat(6_772)}`)
     expect(body.userOperation.nonce).toBe("0x3")
     expect(body.windowId).toBe("lifetime")
   })

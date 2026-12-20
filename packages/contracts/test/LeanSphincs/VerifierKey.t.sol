@@ -114,7 +114,7 @@ contract VerifierKeyTest is Test {
     /// @dev One rule for every key: the low 20 bytes of the hash of its ERC-7913 signer, the verifier and then the key.
     function test_itsIdIsTheDocumentedOne() public view {
         bytes memory erc7913Signer = abi.encodePacked(address(verifier), signer.publicKey());
-        assertEq(erc7913Signer.length, 56);
+        assertEq(erc7913Signer.length, 60);
         assertEq(_id(address(verifier), _key()), address(uint160(uint256(keccak256(erc7913Signer)))));
         assertEq(approvals.weights(address(uint160(uint256(keccak256(erc7913Signer))))), 1);
     }

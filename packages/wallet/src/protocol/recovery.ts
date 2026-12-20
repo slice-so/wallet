@@ -150,12 +150,11 @@ export const createRecoveryCallPolicy = ({
 export const sliceWalletRecoveryGuardianLimit = 16
 
 /**
- * The most signatures one recovery operation carries, the last guardian's
- * included. Each composite key's is about 6 KB and 170,000 gas: ten pass
- * the operation's fixed verification gas (`sliceWalletRecoveryOperationGas`),
- * and eleven passkey guardians' the 128 KiB JSON-RPC body Slice ID's RPC
- * route takes, the operation hex-encoded. A set may name more guardians, as
- * long as no more of them than this need to sign.
+ * A recovery set may name up to 16 guardians if nine or fewer can meet the
+ * threshold. One operation carries at most nine approvals, including the last
+ * guardian's. Nine passkey approvals use 1,374,251 of the operation's 1,700,000
+ * verification gas (`sliceWalletRecoveryOperationGas`). Their recovery request
+ * takes 134,468 bytes of Slice ID's 192 KiB RPC body.
  */
 export const sliceWalletRecoveryApprovalLimit = 9
 

@@ -30,7 +30,7 @@ interface IServiceAccountKernel {
 contract ServiceAccountTest is GrantSigningFixture {
     address private constant LEAN = LeanSphincs.VERIFIER;
     /// @dev `sliceWalletRetiredServiceAccountKey`: a leanSPHINCS key nobody holds a secret for, this hash followed
-    ///      by four zero bytes to a key's 36.
+    ///      by eight zero bytes to a key's 40.
     bytes32 private constant RETIRED_KEY = keccak256("Slice service account root: no secret");
     /// @dev `maximumSliceIdRootSignatureBytes`: what Slice ID reserves for a grant's account signature.
     uint256 private constant ROOT_SIGNATURE_RESERVE = 16_384;
@@ -162,7 +162,7 @@ contract ServiceAccountTest is GrantSigningFixture {
         bytes memory old = _rootSignature(_permissionId(server), server, grant);
         KernelInstall[] memory retired = new KernelInstall[](1);
         address[] memory owners = new address[](1);
-        owners[0] = _keyId(LEAN, abi.encodePacked(RETIRED_KEY, bytes4(0)));
+        owners[0] = _keyId(LEAN, abi.encodePacked(RETIRED_KEY, bytes8(0)));
         uint24[] memory weights = new uint24[](1);
         weights[0] = 1;
         retired[0] = _rootInstall(address(validator), abi.encode(owners, weights, uint24(1), bytes32(0)));

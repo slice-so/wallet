@@ -92,7 +92,7 @@ const genericRequest = (limited: boolean) => ({
   ]
 })
 const appOrigin = "https://shop.example"
-const publicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(36)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(40)}`)
 const signerId = getSliceWalletSessionSignerId(publicKey)
 const key = { account, chainId, expiresAt, publicKey, signerId } as const
 const { contracts } = getSliceWalletChainPolicy(chainId)
@@ -461,7 +461,7 @@ describe("recovery permission installs", () => {
   const recoveryGuardians = createSliceWalletRecoveryGuardians({
     keys: [
       { kind: "wallet", address: recipient },
-      { kind: "recovery-code", leanSphincs: `0x${"55".repeat(36)}` },
+      { kind: "recovery-code", leanSphincs: `0x${"55".repeat(40)}` },
       { kind: "passkey", publicKey: testOwnerKey(`0x04${"66".repeat(64)}`) }
     ],
     threshold: 2

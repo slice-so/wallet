@@ -501,7 +501,7 @@ contract CosignedSessionSignerLeanSphincsTest is Test {
             )
         );
         vm.resumeGasMetering();
-        assertEq(sessionSignature.length, 5_646);
+        assertEq(sessionSignature.length, 6_772);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(COSIGNER_PRIVATE_KEY, signer.hashCoSign(USER_OP_HASH, VALID_UNTIL));
         bytes memory tail = abi.encodePacked(r, s, v, bytes6(VALID_UNTIL), bytes16(MAX_ACCOUNT_FEE));
         bytes memory prefix = abi.encodePacked(uint16(sessionSigner.length), sessionSigner);

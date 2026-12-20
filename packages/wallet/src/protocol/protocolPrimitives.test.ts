@@ -31,7 +31,7 @@ const recipient = "0x1111111111111111111111111111111111111111"
 const signerId = "0x4444444444444444444444444444444444444444"
 const recoverySigner = "0x7777777777777777777777777777777777777777"
 // Every session key is a leanSPHINCS signer.
-const sessionPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(36)}`)
+const sessionPublicKey = encodeSliceWalletSessionSigner(`0x${"33".repeat(40)}`)
 const grantKinds = ["generic", "management", "checkout"] as const
 
 // Kernel v4 install packages are pinned through the digest of each encoded
@@ -49,10 +49,10 @@ const expectedPermissionVectors = {
       "0x77b0a59c1db5b3e51309552817380414cc56c0a7c6c54e56d64545104a55a690",
       // CosignedSessionSigner at 0x33aDD4…9F9c40, with the key's ERC-7913
       // signer and its co-signer.
-      "0x199c39d6941f8318a59e7d91e5d8d308c49696d1468a9d12cf37ce4f29987904"
+      "0x54ba733db17decc67aab4a315ac32e0e9e9450a3ce831d7aba691bb0acb6b012"
     ],
     typedDataHash:
-      "0x31bb55d6e78685c830354f2cbd7b9dd4be5d2d3c3d3c2d27953b9ddd17611e30"
+      "0x411dd4c347402e387bc68b60bad1b8ceb7f277aefe256c6c250a5ed8e44baa7d"
   },
   generic: {
     permissionId: "0x8ab806e2",
@@ -66,11 +66,11 @@ const expectedPermissionVectors = {
       "0xfed86e3dd4ffa57655f69dbf0b3d1fe753283112603e808cf8109d9d2931c7ec",
       "0xd7a7343d7ee4c49d7b163540777cb5553b872e30b883034c2e241086163741a1",
       "0x1e59a83cf9a2eb572c8a36d8e628a4068db4065c46a7f66b16ca22a8a0d583e4",
-      "0x50368660085d75d4a7712520146d6815614caf507c421ce7a6029fee867340d0",
+      "0xae3daf23b19580229a206f976ec0c4b84e2d580c5049ec86b261dc0b66e0e354",
       "0xd6bca3a3ee1eea1e5c1a102438674a616d37a24cad558f4c978ae111b8c11afb"
     ],
     typedDataHash:
-      "0x4c239faaf126a69bffd0a52f7154f7e226f1ebd126133ac8b67d30e59b31356e"
+      "0x2c584815a03753edb1e0996db8139780cdaed43deff0bbeb75afae41dd513134"
   },
   management: {
     permissionId: "0x42979a97",
@@ -81,11 +81,11 @@ const expectedPermissionVectors = {
       // CosignedSessionSigner with the key and its co-signer, then
       // SlicerRegistryHook v2. No DenySignaturePolicy, as the signer refuses
       // account messages itself.
-      "0xf42cfba2f4ec79470805c4d27c8c3d5b28125400026d34d17d53cee3cd509c69",
+      "0x87871f40f8aaf3c5319fe2da168fb07f14f2145742564f1e98474f6b44e2ae92",
       "0xd3f52c4add09de0014a93c45eedab7c718056548c16c41f140d3ea5c83b1bf65"
     ],
     typedDataHash:
-      "0x0790326c8df53fbe04bd68777828ec7eefca07cf8ccce62e543dd48d7b3afa74"
+      "0x1f8a7ab9300d0685c22eace741f5ac52f25d89289356f97624ca4a38c45bbe69"
   }
 } as const satisfies Record<
   WalletGrantKind,
@@ -199,7 +199,7 @@ describe("Kernel v4 protocol primitive vectors", () => {
     const credential = {
       credentialIdHash: `0x${"66".repeat(32)}`,
       // The owner's key: its passkey's, then its pinned leanSPHINCS key.
-      publicKey: `0x04${"55".repeat(64)}d6f4d1dc37be89704002ae78c58c6cb0a65f078c12827cbb7ff50141393401fa27e99805`
+      publicKey: `0x04${"55".repeat(64)}818d8a17dd8c8db18da7b74533aa248f7e0d9d2ee441d4ba5b52e6c9d4495b951a395343f8817fda`
     } satisfies SliceWalletRegisteredRootCredential
     const recovery = await buildRecoveryPermissionInitConfig({
       recoveryGuardians: createSliceWalletRecoveryGuardians({
@@ -213,21 +213,21 @@ describe("Kernel v4 protocol primitive vectors", () => {
         chainId: base.id,
         credential
       })
-    ).toBe("0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8")
+    ).toBe("0x595D1b97919A00322090035851E18498120F839A")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         index: 3n
       })
-    ).toBe("0x932014802AA6AE31B6bA1659F7E97D6b849e3935")
+    ).toBe("0x42127e796372d87b5A4f750a76Cf7819530E009e")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
         credential,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x5AD0a9ec3e0443F8D4E90Dd46208b97ceaD87736")
+    ).toBe("0xc626b756437D42D8F6A87466eDcC25E93599C8cc")
     expect(
       predictSliceWalletKernelAccountAddressFromInitConfig({
         chainId: base.id,
@@ -235,13 +235,13 @@ describe("Kernel v4 protocol primitive vectors", () => {
         index: 3n,
         initConfig: recovery.initConfig
       })
-    ).toBe("0x4fE5811005Be269fCC74F8cdd45F945E780b528C")
+    ).toBe("0x7a969a8B3110ab3A1CDd499eB233dA36d9137297")
     // Each one worked out from the contracts' rules too.
     for (const [index, packages, address] of [
-      [0n, [], "0x3B1edCac3904aF00bcd93Cb343BaC9Fc01088CC8"],
-      [3n, [], "0x932014802AA6AE31B6bA1659F7E97D6b849e3935"],
-      [0n, recovery.initConfig, "0x5AD0a9ec3e0443F8D4E90Dd46208b97ceaD87736"],
-      [3n, recovery.initConfig, "0x4fE5811005Be269fCC74F8cdd45F945E780b528C"]
+      [0n, [], "0x595D1b97919A00322090035851E18498120F839A"],
+      [3n, [], "0x42127e796372d87b5A4f750a76Cf7819530E009e"],
+      [0n, recovery.initConfig, "0xc626b756437D42D8F6A87466eDcC25E93599C8cc"],
+      [3n, recovery.initConfig, "0x7a969a8B3110ab3A1CDd499eB233dA36d9137297"]
     ] as const)
       expect(
         deriveTestAccountAddress({

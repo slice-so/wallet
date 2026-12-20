@@ -27,7 +27,7 @@ contract LeanSphincsLibraryTest is Test {
         assertEq(_deployAdapter(), LeanSphincs.VERIFIER);
         assertTrue(LeanSphincs.verify(key, message, signature));
         assertFalse(LeanSphincs.verify(key, message ^ bytes32(uint256(1)), signature));
-        assertFalse(LeanSphincs.verify(key, message, new bytes(5645)));
+        assertFalse(LeanSphincs.verify(key, message, new bytes(6771)));
         // The signature with a byte more, or without its last.
         assertFalse(LeanSphincs.verify(key, message, bytes.concat(signature, hex"00")));
         bytes memory cut = bytes.concat(signature);

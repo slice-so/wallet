@@ -281,11 +281,11 @@ describe("recovery guardians", () => {
     })
     expect(() =>
       createSliceWalletRecoveryKeyGuardians({ leanSphincs: "0x1234" })
-    ).toThrow("36 bytes")
+    ).toThrow("40 bytes")
   })
 
   it("names a passkey guardian as an owner, and a wallet by its address", () => {
-    const passkey = `0x04${"11".repeat(64)}${"22".repeat(36)}` as const
+    const passkey = `0x04${"11".repeat(64)}${"22".repeat(40)}` as const
     expect(
       getSliceWalletRecoveryGuardianId({ kind: "passkey", publicKey: passkey })
     ).toBe(getSliceWalletOwnerId(passkey))
@@ -304,7 +304,7 @@ describe("recovery guardians", () => {
   })
 
   it("salts a passkey guardian with its set's recovery key: another id in every set", () => {
-    const passkey = `0x04${"11".repeat(64)}${"22".repeat(36)}` as const
+    const passkey = `0x04${"11".repeat(64)}${"22".repeat(40)}` as const
     const [first, second] = [
       `0x${"aa".repeat(20)}`,
       `0x${"bb".repeat(20)}`
@@ -316,7 +316,7 @@ describe("recovery guardians", () => {
       })
     // The same passkey and leanSPHINCS key, salted with the recovery key's id.
     expect(readSliceWalletOwnerKey(keyIn(first))).toMatchObject({
-      leanSphincs: `0x${"22".repeat(36)}`,
+      leanSphincs: `0x${"22".repeat(40)}`,
       passkey: `0x04${"11".repeat(64)}`,
       salt: pad(first)
     })
@@ -343,11 +343,11 @@ describe("recovery guardians", () => {
   })
 
   it("weighs each guardian as set up: a code at k or required, the others at 1", () => {
-    const passkey = `0x04${"11".repeat(64)}${"22".repeat(36)}` as const
+    const passkey = `0x04${"11".repeat(64)}${"22".repeat(40)}` as const
     const code = {
       address: alice.address,
       kind: "recovery-code" as const,
-      leanSphincs: `0x${"5b".repeat(36)}` as const
+      leanSphincs: `0x${"5b".repeat(40)}` as const
     }
     const others = [
       { kind: "passkey" as const, publicKey: passkey },

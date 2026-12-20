@@ -420,7 +420,7 @@ describe("a root's typed-data signature, checked with no chain", () => {
         ),
         idOrigin,
         // An owner's key: a passkey's, then a leanSPHINCS key.
-        publicKey: `0x04${"11".repeat(64)}${"22".repeat(36)}`,
+        publicKey: `0x04${"11".repeat(64)}${"22".repeat(40)}`,
         signature: pinned,
         validator: sliceWalletKernelAddresses.weightedValidator
       })

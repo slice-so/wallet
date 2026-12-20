@@ -106,9 +106,9 @@ export const sliceWalletRelayLimits = {
      */
     preVerificationGas: 5_000_000n,
     /**
-     * Bytes of `signature`: three owners' approvals, each by both of its
-     * keys (about 6.2 KiB, 7.5 KiB at the widest measured), with the roots
-     * and proofs of one approval of several operations.
+     * Three owners' approvals (7,296 bytes each at the longest stub
+     * assertion in `simulation.test.ts`), with the roots and proofs of
+     * one approval of several operations.
      */
     signature: 32_768,
     /**
@@ -135,7 +135,7 @@ export const sliceWalletRelayLimits = {
    * own handling of the operation, as if it were sent alone.
    * `AccountChangeGas.t.sol` measures 102,092 for an operation of 1,152
    * bytes, 161,750 for 4,576 and 243,235 for 8,288, all under this; an
-   * owner's leanSPHINCS change of 13,568 bytes repays the relayer its full
+   * owner's leanSPHINCS change of 14,720 bytes repays the relayer its full
    * margin.
    */
   preVerificationGas: { fixedGas: 85_000n, perByteGas: 21n },

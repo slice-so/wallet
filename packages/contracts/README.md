@@ -133,7 +133,7 @@ Non-EOA keys are verified via `IERC7913SignatureVerifier.verify(key, hash, signa
 | Verifier | Key format | Signature format | Notes |
 | --- | --- | --- | --- |
 | **`P256KeyVerifier`** | `x(32) ‖ y(32)` | 64 B (`r ‖ s` over `SHA-256(hash)` for browser keys) or `r(32) ‖ s(32) ‖ authDataLen(2) ‖ authData ‖ clientDataSuffix` (passkeys with UV) | Rebuilds `{"type":"webauthn.get","challenge":"<base64url(hash)>"...}` to keep counterfactual proofs compact. Requires low-`s` (`s ≤ n/2`). |
-| **`LeanSphincsAdapter`** | `P(18) ‖ root(18)` (36 B) | 5,646 B over the 32 B hash followed by four zero bytes (~110k gas) | ERC-7913 adapter over the leanSPHINCS verifier (`ethereum/lean-sphincs`). See [`src/verifiers/README.md`](./src/verifiers/README.md). |
+| **`LeanSphincsAdapter`** | `P(20) ‖ root(20)` (40 B) | 6,772 B over the 32 B hash followed by eight zero bytes (110k gas budget) | ERC-7913 adapter over the leanSPHINCS verifier (`ethereum/lean-sphincs`). See [`src/verifiers/README.md`](./src/verifiers/README.md). |
 | **`CompositeKeyVerifier`** | `threshold(1) ‖ count(1) ‖ count × (len(2) ‖ member) ‖ salt` | `threshold` entries of `index(1) ‖ len(2) ‖ sig` in ascending index order | Each member is a 20 B EOA or `verifier(20) ‖ key` (nestable). Members sign EIP-712 `CompositeKeyApproval(bytes32 hash)` under domain `CompositeKeyVerifier` v1 (no chain ID), checked in order, failing fast. |
 
 A key's ID commits to its verifier's address, so multi-chain keys require the verifier at the same CREATE2 address on every chain (missing code refuses approvals). Adding a new key type requires only a new verifier and `addOwner`—no account or module upgrade (`test/LeanSphincs/LeanSphincsKernel.t.sol`, `test_aNewVerifierReplacesTheOldOneWithoutANewAccount`).

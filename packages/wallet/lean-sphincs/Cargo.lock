@@ -4,8 +4,8 @@ version = 4
 
 [[package]]
 name = "leansphincs"
-version = "0.1.0"
-source = "git+https://github.com/symbolicsoft/leansphincs-rs?rev=466894536bf9032231f72fb170184fa564bf1796#466894536bf9032231f72fb170184fa564bf1796"
+version = "0.2.0"
+source = "git+https://github.com/symbolicsoft/leansphincs-rs?rev=98c81b8170e346dd08a2eb4867b7de5df86ac4a0#98c81b8170e346dd08a2eb4867b7de5df86ac4a0"
 dependencies = [
  "zeroize",
 ]

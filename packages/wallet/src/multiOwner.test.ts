@@ -154,7 +154,7 @@ describe("a local owner", () => {
     for (const key of [
       concat([zeroAddress, slice(credential.publicKey, 20)]),
       slice(credential.publicKey, 0, size(credential.publicKey) - 1),
-      concat([slice(credential.publicKey, 0, 20), `0x${"00".repeat(36)}`])
+      concat([slice(credential.publicKey, 0, 20), `0x${"00".repeat(40)}`])
     ])
       expect(() => data(key)).toThrow()
     expect(() =>

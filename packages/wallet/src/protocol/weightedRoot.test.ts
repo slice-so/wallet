@@ -160,7 +160,7 @@ const compositeKeyOf = (publicKey: Hex) =>
     "0x0054",
     sliceWalletOwnerVerifiers.passkey,
     slice(publicKey, 1, 65),
-    "0x0038",
+    "0x003c",
     sliceWalletOwnerVerifiers.leanSphincs,
     slice(publicKey, 65)
   ]).toLowerCase() as Hex
@@ -341,7 +341,7 @@ describe("the weighted root", () => {
         "0x04",
         pad(toHex(x), { size: 32 }),
         pad(toHex(y), { size: 32 }),
-        pad(toHex(x * y), { size: 36 })
+        pad(toHex(x * y), { size: 40 })
       ])
     const first = key(3, 4)
     const second = key(5, 6)
@@ -588,7 +588,7 @@ describe("the weighted root", () => {
   // leanSPHINCS pending
   test("an owner's key with a zero leanSPHINCS half is its passkey alone, which approves without a leanSPHINCS signature", async () => {
     const { keyPair, passkey, publicKey: full } = await generatePasskey()
-    const publicKey = concat([passkey, pad("0x00", { size: 36 })])
+    const publicKey = concat([passkey, pad("0x00", { size: 40 })])
     expect(getSliceWalletOwnerCompositeKey(publicKey)).toBe(
       encodeSliceWalletCompositeKey({
         members: [

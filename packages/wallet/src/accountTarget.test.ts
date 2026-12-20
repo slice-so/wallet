@@ -375,7 +375,7 @@ describe("what one read of a chain covers", () => {
         "0x04",
         toHex(index + 1, { size: 32 }),
         toHex(index + 1, { size: 32 }),
-        toHex(index + 1, { size: 36 })
+        toHex(index + 1, { size: 40 })
       ])
     }))
     const removed = owners.map((_, index) => ({
@@ -384,7 +384,7 @@ describe("what one read of a chain covers", () => {
         "0x04",
         toHex(index + 0x40, { size: 32 }),
         toHex(index + 0x40, { size: 32 }),
-        toHex(index + 0x40, { size: 36 })
+        toHex(index + 0x40, { size: 40 })
       ]),
       version: 2
     }))
@@ -956,7 +956,7 @@ describe("the removed passkeys the next target lists", () => {
         "0x04",
         toHex(0x300 + index, { size: 32 }),
         toHex(0x300 + index, { size: 32 }),
-        toHex(0x300 + index, { size: 36 })
+        toHex(0x300 + index, { size: 40 })
       ])
     }))
     const removed = passkeys.map((passkey, index) => entry(passkey, index + 1))

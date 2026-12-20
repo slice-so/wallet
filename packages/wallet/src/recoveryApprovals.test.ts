@@ -90,7 +90,7 @@ const requestOf = (
   permissionId,
   replacement: {
     credentialIdHash: `0x${"11".repeat(32)}`,
-    publicKey: `0x04${"22".repeat(64)}${"33".repeat(36)}`,
+    publicKey: `0x04${"22".repeat(64)}${"33".repeat(40)}`,
     salt: `0x${"5a".repeat(32)}`
   }
 })

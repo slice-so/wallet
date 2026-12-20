@@ -235,7 +235,7 @@ contract LeanSphincsKernelTest is WeightedOwnersFixture {
         vm.prank(account);
         validator.addOwner(
             _deviceOwner(
-                CAROL, address(verifier), abi.encodePacked(keccak256("second device's leanSPHINCS key"), bytes4(0))
+                CAROL, address(verifier), abi.encodePacked(keccak256("second device's leanSPHINCS key"), bytes8(0))
             ),
             1
         );

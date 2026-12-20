@@ -1713,7 +1713,7 @@ describe("recovery runtime", () => {
 
   it("recovers with a replacement key using original creation after root rotation", async () => {
     const originalGuardians = createSliceWalletRecoveryKeyGuardians({
-      leanSphincs: `0x${"44".repeat(36)}`
+      leanSphincs: `0x${"44".repeat(40)}`
     })
     const original = await buildRecoveryPermissionInitConfig({
       chainId: base.id,

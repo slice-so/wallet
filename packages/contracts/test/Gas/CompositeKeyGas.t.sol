@@ -35,7 +35,7 @@ import {IWeightedMessageAccount, WeightedOwnersFixture} from "../WeightedOwners/
 ///
 ///         Forge runs each call a test makes as a transaction of its own (`isolate`), so the transaction's gas is
 ///         what it reports for the `handleOps` call, and the call's own is that less 21,000 and the call data at the
-///         standard rate, the floor being under both in every scenario here (checked).
+///         standard rate, the floor being under both for each `handleOps` measurement (checked).
 ///
 ///         A device is a composite key of 2 of 2, its passkey's P-256 signer and its leanSPHINCS signer, at
 ///         `LeanSphincsAdapter`'s manifest address. EntryPoint's validation measure is found as the least
@@ -87,7 +87,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     ///      for nine approvals' verification, call data and EntryPoint's 64/63 of the call gas.
     uint128 private constant SDK_RECOVERY_CALL_GAS = 300_000;
     uint128 private constant SDK_RECOVERY_VERIFICATION_GAS = 1_700_000;
-    uint256 private constant SDK_RECOVERY_FINISH_GAS = 2_965_106;
+    uint256 private constant SDK_RECOVERY_FINISH_GAS = 3_128_690;
     /// @dev EIP-7825's cap on a transaction's gas.
     uint256 private constant TRANSACTION_GAS_CAP = 1 << 24;
     /// @dev A checkout key: its permission, Slice's ECDSA co-signer, the deadline both sign, and the most the account
@@ -184,8 +184,8 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyA = _deviceKey(BOB, LEAN, leanA.publicKey());
         address[] memory owners = new address[](3);
         owners[0] = _compositeId(keyA);
-        owners[1] = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("device B's key"), bytes4(0)));
-        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes4(0)));
+        owners[1] = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("device B's key"), bytes8(0)));
+        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes8(0)));
         account = kernelFactory.deploy(_root(owners, 1), 0);
         _report("2. three devices as three owners, one signs", _op(account, 0, "", _call()), _signByDeviceA, 1);
     }
@@ -214,7 +214,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyB = _deviceKey(CAROL, LEAN, leanB.publicKey());
         address[] memory owners = new address[](3);
         (owners[0], owners[1]) = (_compositeId(keyA), _compositeId(keyB));
-        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes4(0)));
+        owners[2] = _deviceOwner(ALICE, LEAN, abi.encodePacked(keccak256("device C's key"), bytes8(0)));
         account = kernelFactory.deploy(_root(owners, 2), 0);
         _report("4. 2 of 3 people, one device each", _op(account, 0, "", _call()), _signByTwoDevices, 2);
     }
@@ -226,7 +226,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     function test_twoOfThreePeopleThreeDevicesEach() public {
         keyA = _person(_deviceKey(BOB, LEAN, leanA.publicKey()), 0xA1);
         keyB = _person(_deviceKey(CAROL, LEAN, leanB.publicKey()), 0xB1);
-        keyC = _person(_deviceKey(ALICE, LEAN, abi.encodePacked(keccak256("person C's device"), bytes4(0))), 0xC1);
+        keyC = _person(_deviceKey(ALICE, LEAN, abi.encodePacked(keccak256("person C's device"), bytes8(0))), 0xC1);
         address[] memory owners = new address[](3);
         (owners[0], owners[1], owners[2]) = (_compositeId(keyA), _compositeId(keyB), _compositeId(keyC));
         account = kernelFactory.deploy(_root(owners, 2), 0);
@@ -246,7 +246,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         keyB = _keyPair(0x6a02, leanB.publicKey());
         address[] memory guardians = new address[](3);
         (guardians[0], guardians[1]) = (_compositeId(keyA), _compositeId(keyB));
-        guardians[2] = _compositeId(_keyPair(0x6a03, abi.encodePacked(keccak256("guardian C's key"), bytes4(0))));
+        guardians[2] = _compositeId(_keyPair(0x6a03, abi.encodePacked(keccak256("guardian C's key"), bytes8(0))));
         _recoverable(guardians, 2);
         _report("6. guardians: 2 of 3 key pairs (recovery proposal)", _recoveryProposal(), _twoGuardiansSign, 2);
     }
@@ -356,7 +356,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             0,
             abi.encodeCall(
                 WeightedValidator.addOwner,
-                (_deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("new device"), bytes4(0))), 1)
+                (_deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("new device"), bytes8(0))), 1)
             )
         );
         _report("7. add a device", _op(account, _rootNonce(0, true), "", change), _signByDeviceA, 1);
@@ -364,7 +364,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
 
     function test_removeADevice() public {
         _deviceAccount();
-        address other = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("old device"), bytes4(0)));
+        address other = _deviceOwner(CAROL, LEAN, abi.encodePacked(keccak256("old device"), bytes8(0)));
         vm.prank(account);
         validator.addOwner(other, 1);
         bytes memory change = _single(address(validator), 0, abi.encodeCall(WeightedValidator.removeOwner, (other)));
@@ -380,7 +380,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         (targets[0], targets[1]) = (address(validator), address(validator));
         data[0] = abi.encodeCall(
             WeightedValidator.addOwner,
-            (_deviceOwner(BOB, next, abi.encodePacked(keccak256("final key"), bytes4(0))), 1)
+            (_deviceOwner(BOB, next, abi.encodePacked(keccak256("final key"), bytes8(0))), 1)
         );
         data[1] = abi.encodeCall(WeightedValidator.removeOwner, (_compositeId(keyA)));
         _report(
@@ -455,7 +455,23 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         uint256 transaction = vm.lastCallGas().gasTotalUsed;
         assertTrue(ok);
         assertEq(abi.decode(answer, (bytes4)), MAGIC);
+        // The larger signature puts this transaction at the calldata floor. Measure the cold call
+        // inside a separate transaction, where the floor cannot mask the account's execution cost.
+        (, uint256 standard, uint256 floor) = _callDataCost(data);
+        if (transaction == 21_000 + floor) {
+            uint256 spent = this.measureSignature(data);
+            assertLe(standard + spent, floor);
+            return spent;
+        }
         return _callGas(data, transaction);
+    }
+
+    function measureSignature(bytes calldata data) external returns (uint256) {
+        (bool ok, bytes memory answer) = account.call(data);
+        uint256 spent = vm.lastCallGas().gasTotalUsed;
+        assertTrue(ok);
+        assertEq(abi.decode(answer, (bytes4)), MAGIC);
+        return spent;
     }
 
     // ==================== 9. The SDK's budget ====================
@@ -485,7 +501,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         uint24[] memory weights = new uint24[](MAX_GUARDIANS);
         for (uint256 i; i < MAX_GUARDIANS; i++) {
             guardians[i] =
-                _compositeId(_keyPair(0x6b00 + i, abi.encodePacked(keccak256(abi.encode("guardian", i)), bytes4(0))));
+                _compositeId(_keyPair(0x6b00 + i, abi.encodePacked(keccak256(abi.encode("guardian", i)), bytes8(0))));
             weights[i] = 1;
         }
         KernelInstall[] memory root = _root(_one(_compositeId(keyA)), 1);
@@ -673,7 +689,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
             }
         }
         return _checkoutSignature(
-            abi.encodePacked(LEAN, bytes4(0), bytes32(uint256(1))), session, KERNEL_DUMMY_ECDSA, 1, type(uint128).max
+            abi.encodePacked(LEAN, bytes8(0), bytes32(uint256(1))), session, KERNEL_DUMMY_ECDSA, 1, type(uint128).max
         );
     }
 
@@ -821,7 +837,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         for (uint256 i = 1; i < 3; i++) {
             devices[i] = abi.encodePacked(
                 COMPOSITE_KEY_VERIFIER,
-                _deviceKey(seed << 8 | i, LEAN, abi.encodePacked(keccak256(abi.encode(seed, i)), bytes4(0)))
+                _deviceKey(seed << 8 | i, LEAN, abi.encodePacked(keccak256(abi.encode(seed, i)), bytes8(0)))
             );
         }
         return _compositeKey(1, devices, "");
@@ -923,7 +939,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
     {
         address[] memory owners = new address[](rootOwners);
         for (uint256 i; i < rootOwners; i++) {
-            owners[i] = _deviceOwner(0x7d00 + i, LEAN, abi.encodePacked(keccak256(abi.encode("device", i)), bytes4(0)));
+            owners[i] = _deviceOwner(0x7d00 + i, LEAN, abi.encodePacked(keccak256(abi.encode("device", i)), bytes8(0)));
         }
         _recoverable(owners, _passkeyGuardians(approvals), approvals);
 
@@ -961,7 +977,7 @@ contract CompositeKeyGasTest is WeightedOwnersFixture {
         LeanSphincsTestSigner[] memory leans = new LeanSphincsTestSigner[](approvals);
         for (uint256 i; i < MAX_GUARDIANS; i++) {
             bytes32 seed = keccak256(abi.encode("guardian", i));
-            bytes memory leanKey = abi.encodePacked(seed, bytes4(0));
+            bytes memory leanKey = abi.encodePacked(seed, bytes8(0));
             if (i < approvals) {
                 leans[i] = _leanSphincsKey(seed);
                 leanKey = leans[i].publicKey();

@@ -42,7 +42,7 @@ const finish: SliceWalletRecoveryFinish = {
   replacement: {
     credentialIdHash: `0x${"11".repeat(32)}`,
     // An owner's key: a passkey's, then a leanSPHINCS key.
-    publicKey: `0x04${"22".repeat(64)}${"33".repeat(36)}`,
+    publicKey: `0x04${"22".repeat(64)}${"33".repeat(40)}`,
     salt: `0x${"5a".repeat(32)}`
   },
   signature: encodeKernelPermissionSignature({
@@ -207,10 +207,10 @@ describe("compact recovery finishes", () => {
   it("removes ABI padding overhead without changing the exact signed operation", () => {
     const fragment = encodeSliceWalletRecoveryFinish(finish)
     expect(fragment.startsWith("SLF3-")).toBe(true)
-    // The owner's leanSPHINCS key adds 36 bytes: 316 in base64url, not 280.
+    // The owner's leanSPHINCS key adds 40 bytes: 320 before base64url, up from 280.
     // The signature's two lengths take 3 bytes each, for leanSPHINCS
     // approvals past 64 KiB: 2 characters more.
-    expect(fragment.length).toBe(429)
+    expect(fragment.length).toBe(435)
     expect(decodeSliceWalletRecoveryFinish(`#${fragment}`)).toEqual(finish)
     expect(
       getSliceWalletRecoveryFinishOperation(

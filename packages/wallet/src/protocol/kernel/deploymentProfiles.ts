@@ -33,7 +33,7 @@ const kernelV4Ep09R1Profile = Object.freeze({
     factory: "0x0b114d517D58D47085D74F78B7F47c862a06D53b",
     grantSignaturePolicy: "0x2fa575Cf8467A1077b0189a04a517906777410E9",
     implementation: "0xC73f4209424B0c9D0b0BA9e6B8cd82c48818af07",
-    leanSphincsAdapter: "0x6CD79C859532479835256B00FF84abad1Fae3919",
+    leanSphincsAdapter: "0x567C52DC64AE0bcd66AEFfE7ADCa6c7224c08999",
     p256KeyVerifier: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb",
     parentExecutor: "0x8EcdfA0A6381469372E7fCA40257fc337C4FfAD6",
     rootValidator: "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866",

@@ -8,12 +8,12 @@ import type { SliceWalletLeanSphincsSigner } from "../types/leanSphincs"
 
 /*
  * Fast test-only leanSPHINCS stand-in backed by secp256k1. Produces exact
- * 36-byte public keys (3-byte `"SLT"` tag + 33-byte compressed pubkey) and
- * 5,646-byte signatures (65-byte secp256k1 signature + keccak-seeded padding),
+ * 40-byte public keys (7-byte `"SLT160!"` tag + 33-byte compressed pubkey) and
+ * 6,772-byte signatures (65-byte secp256k1 signature + keccak-seeded padding),
  * so non-crypto off-chain tests keep full key/message/byte-tamper checking at
  * <1ms instead of ~1s per WASM keygen/sign. Never used for onchain EVM proofs.
  */
-const keyTag = Uint8Array.of(0x53, 0x4c, 0x54)
+const keyTag = new TextEncoder().encode("SLT160!")
 const signatureCoreBytes = 65
 
 const bytesEqual = (a: Uint8Array, b: Uint8Array) => {
@@ -32,9 +32,7 @@ const privateKeyOf = (seed: Uint8Array) => {
 /** Whether `publicKey` was made by `createFastTestLeanSphincsSigner`. */
 export const isFastTestLeanSphincsKey = (publicKey: Uint8Array) =>
   publicKey.length === sliceWalletLeanSphincsKeyBytes &&
-  publicKey[0] === keyTag[0] &&
-  publicKey[1] === keyTag[1] &&
-  publicKey[2] === keyTag[2]
+  bytesEqual(publicKey.subarray(0, keyTag.length), keyTag)
 
 /** A fast deterministic stand-in for `SliceWalletLeanSphincsSigner` in tests. */
 export const createFastTestLeanSphincsSigner =

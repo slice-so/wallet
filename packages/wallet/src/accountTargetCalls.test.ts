@@ -501,7 +501,7 @@ describe("the target a change leads to", () => {
     const moved = {
       credentialIdHash: first.credentialIdHash,
       publicKey: encodeSliceWalletOwnerKey({
-        leanSphincs: `0x${"5a".repeat(36)}`,
+        leanSphincs: `0x${"5a".repeat(40)}`,
         passkey: readSliceWalletOwnerKey(first.publicKey).passkey
       })
     }

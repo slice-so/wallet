@@ -314,7 +314,7 @@ describe("isolated signer-frame controller", () => {
         permissionId: "0x1234567" as Hex,
         policyHash: `0x${"11".repeat(32)}`,
         signerAddress: recipient,
-        signerPublicKey: encodeSliceWalletSessionSigner(`0x${"22".repeat(36)}`)
+        signerPublicKey: encodeSliceWalletSessionSigner(`0x${"22".repeat(40)}`)
       })
     ).toThrow("Permission id must be canonical 4-byte hex.")
   })

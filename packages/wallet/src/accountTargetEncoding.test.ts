@@ -72,10 +72,10 @@ const idOrigin = "https://id.slice.so"
 const account = "0x2222222222222222222222222222222222222222" as const
 /**
  * An owner's key: a passkey's `0x04 ‖ x ‖ y`, then a leanSPHINCS key, x and
- * y 32-byte words and the key 36 bytes, each ending in the byte given.
+ * y 32-byte words and the key 40 bytes, each ending in the byte given.
  */
 const ownerKeyOf = (x: string, y: string, leanSphincs: string) =>
-  `0x04${"00".repeat(31)}${x}${"00".repeat(31)}${y}${"00".repeat(35)}${leanSphincs}` as const
+  `0x04${"00".repeat(31)}${x}${"00".repeat(31)}${y}${"00".repeat(39)}${leanSphincs}` as const
 const root = {
   credentialIdHash: `0x${"aa".repeat(32)}`,
   publicKey: ownerKeyOf("03", "04", "05")
@@ -106,7 +106,7 @@ const bare: SliceWalletAccountTarget = {
 /** As a writer may list it: no list in its canonical order. */
 const full: SliceWalletAccountTarget = {
   account,
-  owners: [root, second],
+  owners: [second, root],
   recovery,
   removed: [
     {
@@ -128,9 +128,9 @@ const full: SliceWalletAccountTarget = {
   version: 7
 }
 const bareHash =
-  "0x0bd6a2c59420da68231296db645033c24204c2ce27d32227cc54711b6bf46b1e"
+  "0x6e2550a0102b4fe07430d626f56d450123726c93376235b71aa61f6a69fbd32a"
 const fullHash =
-  "0x4e20069ae99d2ca2d5e874ebfa950517cf0a86b854d798841ba5f07cc6c7bc7f"
+  "0xa64bdf391a46df48aac8179f67d5563113f1beacb255c265b03afb4f5085c9b7"
 
 describe("an account's target", () => {
   test("hashes its encoding as written out here", () => {
@@ -213,7 +213,7 @@ describe("an account's target", () => {
             "slice-id-account-target-v1",
             account,
             7n,
-            keccak256(encodeAbiParameters(passkeys, [[second, root]])),
+            keccak256(encodeAbiParameters(passkeys, [[root, second]])),
             keccak256(
               encodeAbiParameters(
                 [
@@ -274,7 +274,7 @@ describe("an account's target", () => {
             "0x02020054",
             sliceWalletOwnerVerifiers.passkey,
             slice(publicKey, 1, 65),
-            "0x0038",
+            "0x003c",
             sliceWalletOwnerVerifiers.leanSphincs,
             slice(publicKey, 65)
           ])
@@ -282,20 +282,20 @@ describe("an account's target", () => {
         12
       )
     expect(ownerIdOf(root.publicKey)).toBe(
-      "0xcff2e21a8805885afc32117dfce668f2659d8ddc"
+      "0xb08a218f75db755747ea81c00618434e3e2e0472"
     )
     expect(getSliceWalletOwnerId(root.publicKey).toLowerCase()).toBe(
-      "0xcff2e21a8805885afc32117dfce668f2659d8ddc"
+      "0xb08a218f75db755747ea81c00618434e3e2e0472"
     )
     expect(ownerIdOf(second.publicKey)).toBe(
-      "0xbf59c8003425163ab98b18557a2907e1efff0d44"
+      "0xd8cb5690a2b3e80ae1482f3a864ae1cc6c7d98c9"
     )
     expect(getSliceWalletOwnerId(second.publicKey).toLowerCase()).toBe(
-      "0xbf59c8003425163ab98b18557a2907e1efff0d44"
+      "0xd8cb5690a2b3e80ae1482f3a864ae1cc6c7d98c9"
     )
     expect(canonical).toEqual({
       account,
-      owners: [second, root],
+      owners: [root, second],
       recovery: {
         permissionId: "0xaa19f252",
         recoveryGuardians: {
@@ -425,7 +425,7 @@ describe("an account's target", () => {
     )
     refuses(
       { ...bare, owners: [{ ...root, publicKey: `0x04${"00".repeat(63)}` }] },
-      "not 101 bytes"
+      "not 105 bytes"
     )
     refuses({ ...bare, owners: [root, root] }, "same passkey twice")
     // The same key under another credential, and the same credential
@@ -510,10 +510,10 @@ describe("a target's markers", () => {
       "0x020000000000000000000000000000000000000000000000"
     )
     expect(toHex(getSliceWalletAccountTargetKey(bareHash), { size: 24 })).toBe(
-      "0x030bd6a2c59420da68231296db645033c24204c2ce27d322"
+      "0x036e2550a0102b4fe07430d626f56d450123726c93376235"
     )
     expect(toHex(getSliceWalletAccountTargetKey(fullHash), { size: 24 })).toBe(
-      "0x034e20069ae99d2ca2d5e874ebfa950517cf0a86b854d798"
+      "0x03a64bdf391a46df48aac8179f67d5563113f1beacb255c2"
     )
     expect(
       buildSliceWalletAccountTargetMarkerCalls({
@@ -528,7 +528,7 @@ describe("a target's markers", () => {
         value: 0n
       },
       {
-        data: "0x7adc576e0000000000000000030bd6a2c59420da68231296db645033c24204c2ce27d3220000000000000000000000000000000000000000000000000000000000000001",
+        data: "0x7adc576e0000000000000000036e2550a0102b4fe07430d626f56d450123726c933762350000000000000000000000000000000000000000000000000000000000000001",
         to: account,
         value: 0n
       }
@@ -541,7 +541,7 @@ describe("a target's markers", () => {
       }).map(({ data }) => data)
     ).toEqual([
       "0x7adc576e00000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007",
-      "0x7adc576e0000000000000000034e20069ae99d2ca2d5e874ebfa950517cf0a86b854d7980000000000000000000000000000000000000000000000000000000000000001"
+      "0x7adc576e000000000000000003a64bdf391a46df48aac8179f67d5563113f1beacb255c20000000000000000000000000000000000000000000000000000000000000001"
     ])
     expect(() => getSliceWalletAccountTargetKey("0x1234")).toThrow("32 bytes")
     expect(() =>
@@ -1185,7 +1185,7 @@ describe("a target's proof", async () => {
     }, "not 32 bytes")
     refuses((proof) => {
       proof.signer.publicKey = "0x04"
-    }, "not 101 bytes")
+    }, "not 105 bytes")
     refuses((proof) => {
       proof.userOperation = []
     }, "not an object")

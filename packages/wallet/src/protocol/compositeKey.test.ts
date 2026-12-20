@@ -170,7 +170,7 @@ describe("composite keys", () => {
         "0x02",
         "0x0014",
         alice.member,
-        "0x0038",
+        "0x003c",
         lean.member,
         salt
       ]).toLowerCase() as Hex

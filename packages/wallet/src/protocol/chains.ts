@@ -155,13 +155,13 @@ const canonicalContracts = {
     address: "0x9081FB14d46a9502Dc06705524dA1881080eD6fb"
   },
   leanSphincsAdapter: {
-    address: "0x6CD79C859532479835256B00FF84abad1Fae3919"
+    address: "0x567C52DC64AE0bcd66AEFfE7ADCa6c7224c08999"
   },
   compositeKeyVerifier: {
     address: "0xDFe90F3f030a9DD289DfdbE4a7431B7b56313E3E"
   },
   leanSphincsVerifier: {
-    address: "0xfB5c25BACBB63A7fB4D89c1B01EC41d04706D15C"
+    address: "0x2Fe529737fabbF54Bd0E27995B406a379DC8012F"
   }
 } as const
 const deployments = [

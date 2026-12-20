@@ -9,9 +9,9 @@ import {ERC7913} from "../utils/ERC7913.sol";
 /// @notice Verifies leanSPHINCS signatures through LeanSphincsAdapter, at its address on every chain.
 library LeanSphincs {
     /// @dev LeanSphincsAdapter's address: `script/DeploySliceWalletContracts.s.sol` deploys it there on any chain.
-    address internal constant VERIFIER = 0x6CD79C859532479835256B00FF84abad1Fae3919;
+    address internal constant VERIFIER = 0x567C52DC64AE0bcd66AEFfE7ADCa6c7224c08999;
 
-    /// @notice Whether `signature` signs `hash` under `publicKey` (`P(18) ‖ root(18)`). False where the adapter or
+    /// @notice Whether `signature` signs `hash` under `publicKey` (`P(20) ‖ root(20)`). False where the adapter or
     ///         the leanSPHINCS verifier isn't deployed.
     function verify(bytes memory publicKey, bytes32 hash, bytes memory signature) internal view returns (bool) {
         return

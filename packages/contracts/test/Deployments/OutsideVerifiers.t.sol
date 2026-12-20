@@ -16,7 +16,7 @@ contract OutsideVerifierHarness is OutsideVerifierDeployment {
 ///      at the address its init code and salt label give under the canonical deployer, which addresses.json records,
 ///      and is deployed only where the code it leaves hashes to its entry's runtime code hash. The one entry today is
 ///      the leanSPHINCS verifier (`ethereum/lean-sphincs`), which LeanSphincsAdapter calls, at an address of its own
-///      beside the adapter's, deployed on development chains alone until its audit.
+///      beside the adapter's, deployed on development chains only.
 contract OutsideVerifiersTest is Test {
     string private manifest;
     string private deployments;
@@ -44,11 +44,11 @@ contract OutsideVerifiersTest is Test {
         address deployed = new OutsideVerifierHarness().deploy(0);
         assertEq(deployed.codehash, vm.parseJsonBytes32(manifest, ".contracts[0].runtime_code_hash"));
         string memory vectors = vm.readFile("test/fixtures/leanSphincs.json");
-        (bytes32 p, bytes32 root) = this.halves(vm.parseJsonBytes(vectors, ".publicKey"));
-        // The message is the 32-byte hash followed by four zero bytes, as LeanSphincsAdapter sends it.
+        // The message is the 32-byte hash followed by eight zero bytes, as LeanSphincsAdapter sends it.
+        bytes memory message = abi.encodePacked(vm.parseJsonBytes32(vectors, ".message"), bytes8(0));
         assertTrue(
             ILeanSphincs(deployed)
-                .verify(p, root, vm.parseJsonBytes32(vectors, ".message"), 0, vm.parseJsonBytes(vectors, ".signature"))
+                .verify(vm.parseJsonBytes(vectors, ".publicKey"), message, vm.parseJsonBytes(vectors, ".signature"))
         );
         // A second run finds it and sends nothing.
         vm.expectCall(CREATE2_FACTORY, "", 0);
@@ -104,10 +104,5 @@ contract OutsideVerifiersTest is Test {
         SeedKernelScript seed = new SeedKernelScript();
         vm.expectRevert("Expected a development chain");
         seed.seedWalletVerifiers();
-    }
-
-    /// @dev A key's two 18-byte halves, each left-aligned in a word, as the verifier takes them.
-    function halves(bytes calldata key) external pure returns (bytes32, bytes32) {
-        return (bytes18(key[:18]), bytes18(key[18:]));
     }
 }

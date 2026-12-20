@@ -11,11 +11,11 @@ const { privateKey, publicKey } = await leanSphincs.generateKey()
 const signature = await leanSphincs.sign(privateKey, "hello quantum")
 
 describe("leanSPHINCS utils", () => {
-  test("make a 68-byte private key holding its 36-byte public key", () => {
-    expect(privateKey).toHaveLength(68)
-    expect(publicKey).toHaveLength(36)
+  test("make a 72-byte private key holding its 40-byte public key", () => {
+    expect(privateKey).toHaveLength(72)
+    expect(publicKey).toHaveLength(40)
     expect(bytesToHex(privateKey.subarray(32))).toBe(bytesToHex(publicKey))
-    expect(signature).toHaveLength(5646)
+    expect(signature).toHaveLength(6772)
   })
 
   test("verify the signature of the data, and of nothing else", async () => {
@@ -83,7 +83,7 @@ describe("leanSPHINCS utils", () => {
 
   test("refuse a private key that isn't a seed and its public key", async () => {
     await expect(leanSphincs.sign(publicKey, "hello quantum")).rejects.toThrow(
-      "68 bytes"
+      "72 bytes"
     )
     const mismatched = new Uint8Array(privateKey)
     mismatched[40] = (mismatched[40] ?? 0) ^ 1

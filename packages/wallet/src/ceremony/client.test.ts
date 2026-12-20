@@ -24,7 +24,7 @@ const coSigner = "0x2000000000000000000000000000000000000002" as Address
 const token = "0x3000000000000000000000000000000000000003" as Address
 const spender = "0x4000000000000000000000000000000000000004" as Address
 // A co-signed key's leanSPHINCS signer: its verifier, then its key.
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(40)}`)
 const signerId = getSliceWalletSignerId(publicKey)
 const policy = {
   account,
@@ -388,7 +388,7 @@ describe("authorizeSliceWalletSession", () => {
 
   it("rejects a multichain batch whose policy differs", async () => {
     const secondPublicKey = encodeSliceWalletSessionSigner(
-      `0x${"66".repeat(36)}`
+      `0x${"66".repeat(40)}`
     )
     const secondSignerId = getSliceWalletSignerId(secondPublicKey)
     // Another recipient on the second chain.

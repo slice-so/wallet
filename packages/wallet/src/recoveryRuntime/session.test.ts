@@ -145,7 +145,7 @@ describe("recovery session checkpoints", () => {
     const local = getSliceWalletLocalOwner(
       concat([
         sliceWalletLeanSphincsCurrentVerifier,
-        toHex(new Uint8Array(36).fill(85))
+        toHex(new Uint8Array(40).fill(85))
       ])
     )
     const entry = createSession().accounts[0]

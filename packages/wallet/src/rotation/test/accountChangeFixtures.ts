@@ -40,7 +40,7 @@ import {
  */
 export const passkey = (marker: number) => {
   const byte = toHex(marker, { size: 1 }).slice(2)
-  const publicKey = `0x04${byte.repeat(64)}${byte.repeat(36)}` as Hex
+  const publicKey = `0x04${byte.repeat(64)}${byte.repeat(40)}` as Hex
   return {
     credentialIdHash: pad(toHex(marker), { size: 32 }),
     publicKey,

@@ -52,7 +52,7 @@ export type SliceWalletContractDeployments = {
   readonly leanSphincsAdapter: SliceWalletContractDeployment
   /**
    * The leanSPHINCS verifier LeanSphincsAdapter calls (`ethereum/lean-sphincs`),
-   * deployed from its bytecode, on development chains alone until its audit.
+   * deployed from its bytecode on development chains only.
    */
   readonly leanSphincsVerifier: SliceWalletContractDeployment
   readonly kernelImmutableEcdsa: SliceWalletContractDeployment

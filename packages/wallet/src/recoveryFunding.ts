@@ -12,7 +12,7 @@ import type { SliceWalletPublicClient } from "./types/account"
 
 /** A rotation's calldata before its guardians sign, including their proofs. */
 export const recoveryCallBytes = (approvals: number) =>
-  1_800 + approvals * (330 + sliceWalletLeanSphincsProfile.signatureBytes)
+  1_800 + approvals * (340 + sliceWalletLeanSphincsProfile.signatureBytes)
 
 export class RecoveryBudgetExceededError extends Error {}
 

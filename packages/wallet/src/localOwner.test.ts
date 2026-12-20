@@ -25,11 +25,11 @@ import { getSliceWalletAccountCreationGas } from "./rotation/estimate"
 
 const passkey = {
   credentialIdHash: `0x${"22".repeat(32)}` as Hex,
-  publicKey: `0x04${"33".repeat(64)}${"44".repeat(36)}` as Hex
+  publicKey: `0x04${"33".repeat(64)}${"44".repeat(40)}` as Hex
 }
 const creationLocalSigner = concat([
   sliceWalletLeanSphincsCurrentVerifier,
-  `0x${"66".repeat(36)}`
+  `0x${"66".repeat(40)}`
 ])
 const credential = { ...passkey, creationLocalSigner }
 const chainId = 8453
@@ -161,10 +161,10 @@ test("the target only accepts pinned standalone signers under their full hash an
       owners: [{ ...owner, credentialIdHash: passkey.credentialIdHash }]
     })
   ).toThrow()
-  expect(() => getSliceWalletLocalOwner(`0x${"01".repeat(56)}`)).toThrow()
+  expect(() => getSliceWalletLocalOwner(`0x${"01".repeat(60)}`)).toThrow()
   expect(() =>
     getSliceWalletLocalOwner(
-      concat([sliceWalletLeanSphincsCurrentVerifier, `0x${"00".repeat(36)}`])
+      concat([sliceWalletLeanSphincsCurrentVerifier, `0x${"00".repeat(40)}`])
     )
   ).toThrow()
   expect(() => readSliceWalletOwnerKey(creationLocalSigner)).toThrow()

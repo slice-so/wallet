@@ -367,8 +367,9 @@ contract AccountChangeGasTest is KernelV4Harness {
     }
 
     /// @dev A device's change of eight calls sent alone at the price Slice ID signs, its approval
-    ///      some 6 KB: the account repays the relayer the margin on every gas unit its transaction
-    ///      spends. At these 13,568 bytes, 20 a byte of `preVerificationGas` would leave 16.1%.
+    ///      some 7 KB: the account repays the relayer the margin on every gas unit its transaction
+    ///      spends. At these 14,720 bytes, 20 a byte of `preVerificationGas` would leave 14.22%,
+    ///      and 21 leaves 15.44%.
     function testALeanSphincsOwnersChangeRepaysTheRelayer() public {
         address device = _deviceAccount();
         changing = device;

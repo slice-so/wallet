@@ -34,7 +34,7 @@ import {
 // Pinned real leanSPHINCS public key for the default test-owner seed, matching
 // the counterfactual address vectors below.
 const pinnedLeanSphincsPublicKey =
-  "d6f4d1dc37be89704002ae78c58c6cb0a65f078c12827cbb7ff50141393401fa27e99805"
+  "818d8a17dd8c8db18da7b74533aa248f7e0d9d2ee441d4ba5b52e6c9d4495b951a395343f8817fda"
 
 const parameters = {
   chainId: 8453,
@@ -54,10 +54,10 @@ const parameters = {
 }
 
 const vectors = [
-  [0n, "0x19Be3AF23950d540cbEd46e3C17976D2aE8A89E0"],
-  [1n, "0x726aE6E4Ec669E364b92f8d188c46AECa32935c4"],
-  [7n, "0xE9D7c7995e9d7075661f216Ef3803723Ca3be71f"],
-  [31n, "0x05951f3f0Fd79Ab66b2Cf5412B5Fb9298020841e"]
+  [0n, "0x64C77c4950cf099C5811e53Ac9A6e6cBaAC1B606"],
+  [1n, "0x1736D1b7FDe5E8ce841eF167033aCFC0F52C9990"],
+  [7n, "0xF88F29EFD183Db829198d8B6C087d4Eb01066C9d"],
+  [31n, "0xa28126c5bAAe6e19d8b4B2038013912a0C883584"]
 ] as const
 
 const client = createPublicClient({

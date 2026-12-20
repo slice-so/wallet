@@ -88,15 +88,15 @@ contract WebAuthnModulesKernelTest is KernelV4Harness {
             bytes32(0x49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763)
         ];
         string[2] memory origins = ["https://id.slice.so", "http://localhost"];
-        uint256[2] memory sdkLengths = [uint256(6166), 6163];
+        uint256[2] memory sdkLengths = [uint256(7296), 7293];
         bytes32[2] memory sdkHashes = [
-            bytes32(0x793fcad9d90a6a7d21889d2a0a92047842ec1f9e12dfb65f61399b661c54ec86),
-            bytes32(0x9f3fc6e9e5db306575a6c957e37968e51337d1fa8c36dfc1128972874aa6b4a9)
+            bytes32(0x70ab23e1e44edde9aee623b427aa35d3f0627053c736ebc32d63c85b5e58c05f),
+            bytes32(0x1d569911e09ab72ae27e07e5149bcc56c2674101a200565d41da340d2bab4bec)
         ];
         address noVerifier = address(type(uint160).max);
         vm.expectCall(noVerifier, "", 0);
         // A device's key: 2 of 2, the passkey's P-256 signer, then the leanSPHINCS signer.
-        bytes memory deviceKey = _deviceKey(ROOT_KEY, address(0x1eaf), new bytes(36));
+        bytes memory deviceKey = _deviceKey(ROOT_KEY, address(0x1eaf), new bytes(40));
         for (uint256 i; i < 2; i++) {
             bytes memory authenticatorData = abi.encodePacked(rpIdHashes[i], bytes1(0x1d), bytes4(0));
             bytes memory device = bytes.concat(

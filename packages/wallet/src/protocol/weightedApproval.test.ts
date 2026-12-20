@@ -52,7 +52,7 @@ describe("weighted approvals", () => {
         s: 1n
       },
       challenge,
-      leanSphincsSignature: `0x${"77".repeat(5_646)}`,
+      leanSphincsSignature: `0x${"77".repeat(6_772)}`,
       publicKey: testOwnerKey(`0x04${"55".repeat(32)}${"66".repeat(32)}`)
     })
     // A wallet's 66 bytes; a key's: kind, signer length, the verifier and

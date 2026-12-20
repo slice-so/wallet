@@ -34,7 +34,7 @@ abstract contract WeightedRootHarness is Test {
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     uint256 internal constant P256_N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551;
     /// @dev The length of a leanSPHINCS signature.
-    uint256 internal constant LEAN_SPHINCS_SIGNATURE_LENGTH = 5646;
+    uint256 internal constant LEAN_SPHINCS_SIGNATURE_LENGTH = 6772;
 
     address internal constant P256_KEY_VERIFIER = P256_KEY_VERIFIER_ADDRESS;
     address internal constant COMPOSITE_KEY_VERIFIER = COMPOSITE_KEY_VERIFIER_ADDRESS;
@@ -269,7 +269,7 @@ abstract contract WeightedRootHarness is Test {
         return abi.encodePacked(P256_KEY_VERIFIER, _p256Key(key));
     }
 
-    /// @dev A leanSPHINCS key as a composite key's member: its verifier, then the 36-byte key.
+    /// @dev A leanSPHINCS key as a composite key's member: its verifier, then the 40-byte key.
     function _leanSphincsMember(address verifier, bytes memory key) internal pure returns (bytes memory) {
         return abi.encodePacked(verifier, key);
     }

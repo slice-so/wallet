@@ -14,11 +14,11 @@ contract LeanSphincsTestSigner {
     constructor(bytes32 secret) {
         new DeployOutsideVerifiersScript().run();
         seed = secret;
-        publicKey = _answer(secret, "", 36);
+        publicKey = _answer(secret, "", 40);
     }
 
     function sign(bytes32 message) external returns (bytes memory) {
-        return _answer(seed, abi.encodePacked(message), 5646);
+        return _answer(seed, abi.encodePacked(message), 6772);
     }
 
     function _answer(bytes32 secret, bytes memory message, uint256 length) private returns (bytes memory result) {

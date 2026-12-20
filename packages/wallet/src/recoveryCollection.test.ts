@@ -46,7 +46,7 @@ const request: SliceWalletRecoveryRequest = {
   replacement: {
     credentialIdHash: `0x${"11".repeat(32)}`,
     // An owner's key: a passkey's, then a leanSPHINCS key.
-    publicKey: `0x04${"22".repeat(64)}${"33".repeat(36)}`,
+    publicKey: `0x04${"22".repeat(64)}${"33".repeat(40)}`,
     salt: `0x${"5a".repeat(32)}`
   }
 }

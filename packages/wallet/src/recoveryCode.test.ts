@@ -22,9 +22,9 @@ const fixedPayload = {
   chainId: 8453,
   credentialIdHash: `0x${"22".repeat(32)}`,
   // An owner's key: a passkey's, then a leanSPHINCS key.
-  credentialPublicKey: `0x04${"33".repeat(64)}${"44".repeat(36)}`,
+  credentialPublicKey: `0x04${"33".repeat(64)}${"44".repeat(40)}`,
   // r1's leanSPHINCS verifier.
-  leanSphincsVerifier: "0x6CD79C859532479835256B00FF84abad1Fae3919",
+  leanSphincsVerifier: "0x567C52DC64AE0bcd66AEFfE7ADCa6c7224c08999",
   recoveryGuardians: {
     guardians: [
       { address: "0x5555555555555555555555555555555555555555", weight: 1 }
@@ -39,10 +39,10 @@ const fixedPayload = {
 // credential id hash, passkey, the genesis flag 0, the version 5, the seed
 // key's verifier, the owner's three verifiers, its leanSPHINCS key, its
 // salt's length 0, the guardians: threshold 1, one guardian, its id and
-// weight 1, then one zero byte), its SHA-256 checksum under "SLW", in
+// weight 1, then two zero bytes), its SHA-256 checksum under "SLW", in
 // Crockford base32.
 const fixedCode =
-  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00NPD-F745JM-S4F61N-4NNG1Z-W4NEPH-ZBHS37-FYJ3SZ-0C59VM-M9VZDY-99T33D-XNCC9Y-7T883Y-RMTHN9-A0PW0S-R5A96T-320GG3-PPZDPD-F745JM-S4F61N-4NNG1Z-W4NEPH-ZBHS35-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H2000-00040N-ANANAN-ANANAN-ANANAN-ANANAN-ANANAN-AG0001-00GXVT-RN"
+  "SLW-000221-8H248H-248H24-8H248H-248H24-8H248H-248000-000000-000000-000000-000000-000000-000000-000000-000004-0J48H2-48H248-H248H2-48H248-H248H2-48H248-H248H2-48H248-H248G4-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-SK6CSK-6CSK6C-R00NB7-RMPWCJ-Q0QKB6-NVZYFB-EADHS2-9G49K7-FYJ3SZ-0C59VM-M9VZDY-99T33D-XNCC9Y-7T883Y-RMTHN9-A0PW0S-R5A96T-320GG3-PPZDB7-RMPWCJ-Q0QKB6-NVZYFB-EADHS2-9G49K5-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248H24-8H248H-248G00-000105-ANANAN-ANANAN-ANANAN-ANANAN-ANANAN-AM0000-8003RB-SZXB"
 // Version 4's body, the same bytes, which held r1's unsalted owner key
 // alone.
 const versionFourCode =
@@ -90,7 +90,7 @@ describe("Slice wallet recovery codes", () => {
     const recovery = await buildRecoveryPermissionInitConfig({
       chainId: fixedPayload.chainId,
       recoveryGuardians: createSliceWalletRecoveryKeyGuardians({
-        leanSphincs: `0x${"55".repeat(36)}`
+        leanSphincs: `0x${"55".repeat(40)}`
       })
     })
     for (const initConfig of [[], recovery.initConfig]) {
@@ -117,7 +117,7 @@ describe("Slice wallet recovery codes", () => {
       keys: Array.from({ length: 16 }, (_, index) => ({
         address: `0x${(index + 1).toString(16).padStart(40, "0")}` as const,
         kind: "recovery-code" as const,
-        leanSphincs: `0x${(index + 1).toString(16).padStart(72, "0")}` as const
+        leanSphincs: `0x${(index + 1).toString(16).padStart(80, "0")}` as const
       })),
       threshold: 8
     })
@@ -214,7 +214,7 @@ describe("Slice wallet recovery codes", () => {
     const verifiers = getSliceWalletOwnerVerifiers("slice-kernel-v4-ep09-r1")
     for (const salt of ["0x", `0x${"ab".repeat(32)}`] as const) {
       const credentialPublicKey = encodeSliceWalletOwnerKey({
-        leanSphincs: `0x${"44".repeat(36)}`,
+        leanSphincs: `0x${"44".repeat(40)}`,
         passkey: `0x04${"33".repeat(64)}`,
         salt,
         verifiers
@@ -229,7 +229,7 @@ describe("Slice wallet recovery codes", () => {
       )
       expect(parsed).toEqual(payload)
       expect(readSliceWalletOwnerKey(parsed.credentialPublicKey)).toEqual({
-        leanSphincs: `0x${"44".repeat(36)}`,
+        leanSphincs: `0x${"44".repeat(40)}`,
         passkey: `0x04${"33".repeat(64)}`,
         salt,
         verifiers
@@ -260,12 +260,12 @@ describe("Slice wallet recovery codes", () => {
     const codeKey = {
       address: "0x6666666666666666666666666666666666666666",
       kind: "recovery-code",
-      leanSphincs: `0x${"77".repeat(36)}`
+      leanSphincs: `0x${"77".repeat(40)}`
     } as const
     const others = [
       {
         kind: "passkey",
-        publicKey: `0x04${"88".repeat(64)}${"99".repeat(36)}`
+        publicKey: `0x04${"88".repeat(64)}${"99".repeat(40)}`
       },
       { address: "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa", kind: "wallet" },
       { address: "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB", kind: "wallet" }

@@ -1,7 +1,7 @@
 /**
  * The most bytes a recovery finish's signature takes: Kernel's and
  * WeightedSigner's framing around every guardian's approval of the largest
- * recovery, sixteen composite keys' (about 6 KB each, a leanSPHINCS
+ * recovery, sixteen composite keys' (about 7 KB each, a leanSPHINCS
  * signature and an elliptic-curve one).
  */
 export const recoveryFinishSignatureLimit = 160 * 1024

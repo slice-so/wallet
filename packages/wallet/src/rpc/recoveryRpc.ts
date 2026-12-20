@@ -14,8 +14,11 @@ import { sliceWalletKernelAddresses } from "../protocol/constants"
 import { kernelFactoryAbi } from "../protocol/kernel/abi"
 import { kernelModuleType } from "../protocol/kernel/constants"
 
-/** A recovery operation bundle is small; anything larger is not one. */
-const maximumRawTransactionBytes = 64 * 1024
+/**
+ * Limit before decoding. The 192 KiB RPC body cap binds first because
+ * each byte takes two hex digits and the JSON envelope also takes space.
+ */
+const maximumRawTransactionBytes = 96 * 1024
 /** A Slice account's creation: its root and recovery, a few installs. */
 const maximumDeployPackages = 8
 const maximumDeployCallBytes = 8 * 1024

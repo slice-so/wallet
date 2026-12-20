@@ -7,6 +7,7 @@ import {
   numberToHex,
   pad,
   serializeTransaction,
+  size,
   toEventSelector
 } from "viem"
 import { entryPoint09Abi, entryPoint09Address } from "viem/account-abstraction"
@@ -124,10 +125,6 @@ describe("recovery transactions through Slice's RPC", () => {
   })
 
   it("bounds a transaction's size and shape before decoding it", async () => {
-    // Oversized: refused on its length, before any hex or RLP parsing.
-    expect(
-      isSliceWalletRecoveryRawTransaction(`0x${"zz".repeat(64 * 1024 + 1)}`)
-    ).toBe(false)
     const operation = {
       accountGasLimits: pad("0x01"),
       callData: "0x1234" as const,
@@ -139,6 +136,30 @@ describe("recovery transactions through Slice's RPC", () => {
       sender: account,
       signature: "0xabcd" as const
     }
+    // ABI padding grows in words. A six-byte nonce adds one RLP byte
+    // to the same call signed with a five-byte nonce at the 96 KiB limit.
+    const data = encodeFunctionData({
+      abi: entryPoint09Abi,
+      args: [
+        [{ ...operation, signature: `0x${"ab".repeat(97_600)}` }],
+        signer.address
+      ],
+      functionName: "handleOps"
+    })
+    const transaction = (nonce: number) =>
+      signed({
+        data,
+        maxFeePerGas: 10n ** 12n,
+        maxPriorityFeePerGas: 10n ** 10n,
+        nonce,
+        to: entryPoint09Address
+      })
+    const atLimit = await transaction(2 ** 32)
+    const overLimit = await transaction(2 ** 40)
+    expect(size(atLimit)).toBe(96 * 1024)
+    expect(size(overLimit)).toBe(96 * 1024 + 1)
+    expect(isSliceWalletRecoveryRawTransaction(atLimit)).toBe(true)
+    expect(isSliceWalletRecoveryRawTransaction(overLimit)).toBe(false)
     // Two operations in one handleOps: a payer sends one.
     const twoOperations = encodeFunctionData({
       abi: entryPoint09Abi,

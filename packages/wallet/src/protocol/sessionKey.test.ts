@@ -53,9 +53,9 @@ const proposal = {
 
 describe("a co-signed key's signer", () => {
   test("is the leanSPHINCS verifier, then the key, lowercase; its id the contract's", () => {
-    const publicKey = `0x${"AB".repeat(36)}` as Hex
+    const publicKey = `0x${"AB".repeat(40)}` as Hex
     const signer = encodeSliceWalletSessionSigner(publicKey)
-    expect(size(signer)).toBe(56)
+    expect(size(signer)).toBe(60)
     expect(signer).toBe(signer.toLowerCase() as Hex)
     expect(slice(signer, 0, 20)).toBe(
       sliceWalletOwnerVerifiers.leanSphincs.toLowerCase() as Hex
@@ -77,11 +77,11 @@ describe("a co-signed key's signer", () => {
   test("refuses a key of another size, another verifier and a P-256 key", () => {
     expect(() =>
       encodeSliceWalletSessionSigner(`0x${"ab".repeat(33)}`)
-    ).toThrow("36 bytes")
+    ).toThrow("40 bytes")
     for (const signer of [
-      concat([`0x${"99".repeat(20)}`, `0x${"ab".repeat(36)}`]),
+      concat([`0x${"99".repeat(20)}`, `0x${"ab".repeat(40)}`]),
       `0x04${"11".repeat(64)}`,
-      `0x${"ab".repeat(56)}`
+      `0x${"ab".repeat(60)}`
     ] as Hex[]) {
       expect(() => readSliceWalletSessionSigner(signer)).toThrow(
         "leanSPHINCS key under its verifier"
@@ -90,8 +90,8 @@ describe("a co-signed key's signer", () => {
     }
   })
 
-  test("makes a 68-byte private key holding the key its signer names", () => {
-    expect(key.privateKey).toHaveLength(68)
+  test("makes a 72-byte private key holding the key its signer names", () => {
+    expect(key.privateKey).toHaveLength(72)
     expect(bytesToHex(key.privateKey.subarray(32))).toBe(
       readSliceWalletSessionSigner(key.publicKey).publicKey
     )
@@ -223,32 +223,32 @@ describe("CosignedSessionSigner's signature", () => {
       signer: key.publicKey,
       validUntil: proposal.validUntil
     })
-    expect(size(encoded)).toBe(5_791)
-    expect(slice(encoded, 0, 2)).toBe(toHex(56, { size: 2 }))
-    expect(slice(encoded, 2, 58)).toBe(key.publicKey)
-    expect(slice(encoded, 58, 5_704)).toBe(sessionSignature)
-    expect(slice(encoded, 5_704, 5_769)).toBe(coSignature)
-    expect(slice(encoded, 5_769, 5_775)).toBe(
+    expect(size(encoded)).toBe(6_921)
+    expect(slice(encoded, 0, 2)).toBe(toHex(60, { size: 2 }))
+    expect(slice(encoded, 2, 62)).toBe(key.publicKey)
+    expect(slice(encoded, 62, 6_834)).toBe(sessionSignature)
+    expect(slice(encoded, 6_834, 6_899)).toBe(coSignature)
+    expect(slice(encoded, 6_899, 6_905)).toBe(
       toHex(proposal.validUntil, { size: 6 })
     )
-    expect(slice(encoded, 5_775)).toBe(
+    expect(slice(encoded, 6_905)).toBe(
       toHex(proposal.maxAccountFee, { size: 16 })
     )
   })
 
   test("has a stub of its size, under a signer no key installs, admitting any fee", () => {
     const stub = getSliceWalletCosignedSessionStubSignature()
-    expect(size(stub)).toBe(5_791)
+    expect(size(stub)).toBe(6_921)
     // The verifier, so an estimate's top-up is its check's; then a key no one holds.
-    expect(slice(stub, 2, 58)).toBe(
+    expect(slice(stub, 2, 62)).toBe(
       concat([
         sliceWalletOwnerVerifiers.leanSphincs,
-        toHex(1n, { size: 36 })
+        toHex(1n, { size: 40 })
       ]).toLowerCase() as Hex
     )
-    expect(slice(stub, 5_775)).toBe(toHex(maxUint128, { size: 16 }))
+    expect(slice(stub, 6_905)).toBe(toHex(maxUint128, { size: 16 }))
     // Hash bytes where the signature goes, nonzero as a real one's mostly are.
-    expect(slice(stub, 58, 90)).toBe(
+    expect(slice(stub, 62, 94)).toBe(
       keccak256(stringToBytes("Slice co-signed session key stub"))
     )
   })
@@ -267,7 +267,7 @@ describe("a session key's verifier", () => {
           sliceWalletOwnerVerifiers.leanSphincs
         )
       )
-    ).toBe(1 + 2 + 56 + 2 + sliceWalletLeanSphincsSignatureBytes)
+    ).toBe(1 + 2 + 60 + 2 + sliceWalletLeanSphincsSignatureBytes)
     expect(
       getSliceWalletCosignedSessionVerificationGas(
         sliceWalletOwnerVerifiers.leanSphincs

@@ -67,7 +67,7 @@ if (input === "--generate") {
   if (bytes.length === 32) signer.ls_keygen()
   else if (signer.ls_sign() !== 1) throw new Error("Signing failed")
   const answer = Buffer.from(
-    bytes.length === 32 ? buffer().subarray(64, 100) : buffer().subarray(100)
+    bytes.length === 32 ? buffer().subarray(64, 104) : buffer().subarray(104)
   )
   signer.clear()
   // biome-ignore lint/suspicious/noUndeclaredEnvVars: The fixture generator creates this temporary directory outside Turbo.

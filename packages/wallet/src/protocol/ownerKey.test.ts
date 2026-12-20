@@ -19,7 +19,7 @@ import {
 } from "./ownerKey"
 
 const passkey = concat(["0x04", keccak256(toHex("x")), keccak256(toHex("y"))])
-const leanSphincs = `0x${"5a".repeat(36)}` as const
+const leanSphincs = `0x${"5a".repeat(40)}` as const
 const salt = keccak256(toHex("salt"))
 const r1 = getSliceWalletOwnerVerifiers(
   sliceWalletKernelV4Ep09R1DeploymentProfileId

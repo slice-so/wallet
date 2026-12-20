@@ -8,13 +8,13 @@ import type { SliceWalletLeanSphincsProfile } from "./types/leanSphincs"
 
 /**
  * Slice's LeanSphincsAdapter, over the leanSPHINCS verifier
- * (`ethereum/lean-sphincs`): 92,629 gas a check measured through the adapter
+ * (`ethereum/lean-sphincs`): 92,126 gas a check measured through the adapter
  * (`LeanSphincsLibrary.t.sol`), with a margin.
  */
 const leanSphincsProfile = Object.freeze({
-  keyBytes: 36,
-  seedLabel: "Slice ID leanSPHINCS: n18:h5.5.18:k16a10w16v36T340",
-  signatureBytes: 5_646,
+  keyBytes: 40,
+  seedLabel: "Slice ID leanSPHINCS: n20:h5.5.20:k17a10w16v40T375",
+  signatureBytes: 6_772,
   signerWasm: "signer.wasm",
   verificationGas: 110_000n
 }) satisfies SliceWalletLeanSphincsProfile

@@ -73,7 +73,7 @@ const management = toSession(
     operations: ["editProductMetadata"],
     stores: [{ address: store, slicerId: 7n }]
   }),
-  `0x${"55".repeat(36)}`
+  `0x${"55".repeat(40)}`
 )
 const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   account,
@@ -81,10 +81,10 @@ const checkoutPolicy = createSliceCheckoutPolicyDescriptor({
   expiresAt: 2_000_000_000,
   startsAt: 1_999_996_400
 })
-const checkout = toSession(checkoutPolicy, `0x${"66".repeat(36)}`, {
+const checkout = toSession(checkoutPolicy, `0x${"66".repeat(40)}`, {
   allowanceUsdMicros: "100000000"
 })
-const limitedCheckout = toSession(checkoutPolicy, `0x${"66".repeat(36)}`, {
+const limitedCheckout = toSession(checkoutPolicy, `0x${"66".repeat(40)}`, {
   limits: { currency: "USD", monthly: 100 },
   termsVersion: 1,
   termsSalt: `0x${"ab".repeat(32)}` as const
@@ -133,7 +133,7 @@ describe("canonical permission install call", () => {
 
   it("rejects another key, a changed limits commitment, value and target", () => {
     const install = encodeSliceWalletPermissionInstallCall(management)
-    const otherKey = toSession(management.policy, `0x${"77".repeat(36)}`)
+    const otherKey = toSession(management.policy, `0x${"77".repeat(40)}`)
     expect(
       isSliceWalletPermissionInstallCall({ call: install, session: otherKey })
     ).toBe(false)

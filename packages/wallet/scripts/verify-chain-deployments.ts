@@ -138,7 +138,7 @@ const predictionCredential = {
     "0x0102030400000000000000000000000000000000000000000000000000000000" as const,
   // An owner's key: a passkey's, then a leanSPHINCS key.
   publicKey:
-    `0x04${"01".repeat(32)}${"02".repeat(32)}${"03".repeat(36)}` as const
+    `0x04${"01".repeat(32)}${"02".repeat(32)}${"03".repeat(40)}` as const
 }
 const predictionRecoveryGuardians = createSliceWalletRecoveryGuardians({
   keys: [

@@ -460,7 +460,7 @@ describe("no permission signs messages for the account", () => {
   const noConfiguration = "0x" as const
   // Every session key is a leanSPHINCS signer.
   const sessionPublicKey = encodeSliceWalletSessionSigner(
-    `0x${"33".repeat(36)}`
+    `0x${"33".repeat(40)}`
   )
   const cosignedPublicKey = sessionPublicKey
   const signerId = "0x4444444444444444444444444444444444444444" as Address

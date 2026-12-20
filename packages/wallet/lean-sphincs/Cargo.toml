@@ -9,7 +9,7 @@ crate-type = ["cdylib"]
 
 # Symbolic Software's leanSPHINCS signer, unmodified.
 [dependencies]
-leansphincs = { git = "https://github.com/symbolicsoft/leansphincs-rs", rev = "466894536bf9032231f72fb170184fa564bf1796", default-features = false, features = ["signing"] }
+leansphincs = { git = "https://github.com/symbolicsoft/leansphincs-rs", rev = "98c81b8170e346dd08a2eb4867b7de5df86ac4a0", default-features = false, features = ["signing"] }
 
 [profile.release]
 opt-level = 3

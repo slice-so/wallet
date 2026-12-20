@@ -51,7 +51,7 @@ import type {
 const approvalCodePrefix = "SLA2-"
 /**
  * Both operations' approvals, 16 KiB each at most: a passkey's composite
- * key's carries a leanSPHINCS signature of about 5.6 KB and its passkey's.
+ * key's carries a leanSPHINCS signature of 6,772 bytes and its passkey's.
  */
 const approvalCodeBytesLimit = 2 * 16_384
 

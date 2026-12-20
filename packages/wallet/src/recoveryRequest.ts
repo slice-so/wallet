@@ -781,9 +781,9 @@ const finishApprovals = BigInt(sliceWalletRecoveryApprovalLimit)
  * their verification, 120,000 and 60,000 besides each leanSPHINCS check;
  * the operation's whole call gas, of which EntryPoint keeps 64/63 on hand
  * before the rotation runs; the call data at 16 gas a byte, 1,800 bytes and
- * 330 besides each leanSPHINCS signature; and the transaction's 21,000 with
+ * 340 besides each leanSPHINCS signature; and the transaction's 21,000 with
  * 100,000 for EntryPoint's own handling. `CompositeKeyGas.t.sol` measures
- * nine approvals running under 2,562,697. Whoever sends it pays at most
+ * nine approvals running under 2,750,437. Whoever sends it pays at most
  * this.
  */
 export const sliceWalletRecoveryFinishGas =

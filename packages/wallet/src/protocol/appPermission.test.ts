@@ -24,7 +24,7 @@ import type {
 const account = "0x1000000000000000000000000000000000000001" as const
 const recipient = "0x2000000000000000000000000000000000000002" as const
 // The grant's key: a leanSPHINCS signer.
-const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(36)}`)
+const publicKey = encodeSliceWalletSessionSigner(`0x${"11".repeat(40)}`)
 const signerAddress = getSliceWalletSessionSignerId(publicKey)
 const policyDescriptor = {
   account,
@@ -97,7 +97,7 @@ describe("Slice wallet app-permission contract", () => {
         ...identity,
         signerPublicKey: `0x04${"11".repeat(64)}`
       } as SliceWalletAppPermissionJsonValue)
-    ).toThrow("56-byte")
+    ).toThrow("60-byte")
     // The registry's record names every limit; one that drops them isn't a
     // permission's description.
     const { spendingLimits: _, ...withoutLimits } = identity.policy

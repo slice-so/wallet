@@ -13,7 +13,7 @@ describe("fast test leanSPHINCS signer", () => {
   const seed = new Uint8Array(32).fill(7)
   const message = new Uint8Array(32).fill(9)
 
-  test("derives deterministic 36-byte keys and 5,646-byte signatures", () => {
+  test("derives deterministic 40-byte keys and 6,772-byte signatures", () => {
     const publicKey = signer.publicKey(seed)
     expect(publicKey).toHaveLength(sliceWalletLeanSphincsKeyBytes)
     expect(isFastTestLeanSphincsKey(publicKey)).toBe(true)

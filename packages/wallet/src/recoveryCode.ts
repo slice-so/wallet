@@ -15,7 +15,8 @@ import {
 import { kernelInstallAbiParameter } from "./protocol/kernel/abi"
 import {
   requireSliceWalletLeanSphincsProfile,
-  sliceWalletLeanSphincsCurrentVerifier
+  sliceWalletLeanSphincsCurrentVerifier,
+  sliceWalletLeanSphincsKeyBytes
 } from "./protocol/leanSphincs"
 import { readSliceWalletLocalOwnerKey } from "./protocol/localOwner"
 import {
@@ -74,7 +75,7 @@ const recoveryCodeChecksumBytes = 4
 const recoveryCodeEncodedCharacters = 256
 const recoveryCodeVersion = 5
 const recoveryOwnerVersion = 6
-const localSignerBytes = 56
+const localSignerBytes = 20 + sliceWalletLeanSphincsKeyBytes
 /** The threshold and count before the guardians, and each guardian's bytes. */
 const guardiansHeaderBytes = 4
 const guardianBytes = 23
