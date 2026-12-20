@@ -366,8 +366,8 @@ bun run test:wallet:certora:kernel --prover-inlining CheckValidation
 | `PhaseCWriterLocal` | 8/8 |
 | `SetRootLifo` | 2/2 |
 | `SystemComposition` | 2/2 |
-| Total | 35/39 |
 
-ZeroDev covers the global `executeUserOp` invariant with four writer-local rules. All four and their reachability checks verify.
+Certora verifies 35 of the 39 rules on the deployed Kernel build. The other four are one global invariant and three fallback routing checks.
 
-The verified count excludes the three fallback routing checks, which observe `_validateUserOpFallback` through a summary. Certora requires named parameters to apply that summary in an optimized via-IR build, and `_validateUserOpFallback` leaves two unnamed.
+- `Kernel` — The fourth rule is the global invariant `nonRootCannotBypassFastPathWithExecuteUserOp`. ZeroDev's own Certora runs also leave it unproved in that form. ZeroDev establishes it by identifying all four writers in the source and verifying that each preserves it. All four `PhaseCWriterLocal` rules and their four reachability checks verify.
+- `CheckValidation` — Two unnamed parameters prevent Certora from applying the `_validateUserOpFallback` summary on this optimized via-IR build. `routeRootZeroRoutesFallback` remains unproved, `sanityFallbackRouteReachable` has no witness and `fallbackRoutedOnlyWhenRootZero` holds only vacuously. On Slice accounts, `KernelUUPS` keeps the fallback route closed. `_fallbackValidatorAvailable()` returns `false`, so `_setRoot` requires a nonzero root.
