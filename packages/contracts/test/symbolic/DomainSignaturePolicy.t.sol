@@ -262,4 +262,9 @@ contract DomainSignaturePolicySymbolic is DomainSignatureModel {
         assert(ok);
         refuseOperations(policy, op);
     }
+
+    function reach_moduleType(uint8 kind) public view {
+        check_moduleType(kind);
+        assert(false);
+    }
 }

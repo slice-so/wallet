@@ -1,0 +1,10 @@
+--- a/src/registries/AuthorizationRevocationRegistry.sol
++++ b/src/registries/AuthorizationRevocationRegistry.sol
+@@ -29,7 +29,6 @@
+     function revokeBySig(address issuer, bytes32 id, bytes calldata sig) external {
+         bytes32 digest = _revocationDigest(issuer, id);
+         if (!_isValidIssuerSignature(issuer, digest, sig)) revert InvalidSignature();
+-        _revoke(issuer, id);
+     }
+ 
+     function advanceEpoch() external returns (uint64 newEpoch) {

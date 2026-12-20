@@ -1,0 +1,11 @@
+--- a/src/registries/AuthorizationRevocationRegistry.sol
++++ b/src/registries/AuthorizationRevocationRegistry.sol
+@@ -87,7 +87,7 @@
+             s := calldataload(add(sig.offset, 0x20))
+             v := byte(0, calldataload(add(sig.offset, 0x40)))
+         }
+-        if ((v != 27 && v != 28) || uint256(s) > SECP256K1_HALF_ORDER) return false;
++        if ((v != 27 && v != 28) || uint256(s) < SECP256K1_HALF_ORDER) return false;
+         address recovered = ecrecover(digest, v, r, s);
+         return recovered != address(0) && recovered == issuer;
+     }

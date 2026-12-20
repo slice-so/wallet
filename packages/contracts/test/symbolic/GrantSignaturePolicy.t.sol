@@ -424,6 +424,14 @@ contract GrantSignaturePolicySymbolic is DomainSignatureModel, GrantWords {
         }
     }
 
+    // A slot with no entry words returns failure for every declared length, including full-width counts.
+    function check_entryCount(uint256 count) public {
+        assert(install(100, defaults()));
+        bytes32[11] memory fields;
+        bytes memory slot = abi.encode(grantKind(false), false, fields, uint256(448), count);
+        assert(decision(policy, ACCOUNT, ID, bytes32(0), slot) == 1);
+    }
+
     function check_malformed() public {
         assert(install(100, defaults()));
         DelegationVerifier.Delegation memory g = grant(0);
@@ -455,5 +463,10 @@ contract GrantSignaturePolicySymbolic is DomainSignatureModel, GrantWords {
     function check_noOperations(PackedUserOperation calldata op) public {
         assert(install(100, defaults()));
         refuseOperations(policy, op);
+    }
+
+    function reach_moduleType(uint8 kind) public view {
+        check_moduleType(kind);
+        assert(false);
     }
 }

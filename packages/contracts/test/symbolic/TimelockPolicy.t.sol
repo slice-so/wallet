@@ -423,4 +423,10 @@ contract TimelockPolicySymbolic is TimelockPolicyFixture {
             .staticcall(abi.encodeCall(policy.validateSignatureWithDataWithSender, (sender, digest, sig, "")));
         assert(!ok && reason.length == 4 && bytes4(reason) == TimelockPolicy.StatelessValidationNotSupported.selector);
     }
+
+    /// @custom:halmos --default-bytes-lengths 0,65
+    function reach_signatures(address sender, bytes32 digest, bytes calldata sig) public {
+        check_signatures(sender, digest, sig);
+        assert(false);
+    }
 }

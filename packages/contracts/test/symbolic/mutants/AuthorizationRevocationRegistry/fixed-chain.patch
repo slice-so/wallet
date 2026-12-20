@@ -1,0 +1,11 @@
+--- a/src/registries/AuthorizationRevocationRegistry.sol
++++ b/src/registries/AuthorizationRevocationRegistry.sol
+@@ -62,7 +62,7 @@
+         fields = 0x0f;
+         name = "ERC-8128 Delegation Registry";
+         version = "1";
+-        chainId = block.chainid;
++        chainId = 1;
+         verifyingContract = address(this);
+         salt = bytes32(0);
+         extensions = new uint256[](0);

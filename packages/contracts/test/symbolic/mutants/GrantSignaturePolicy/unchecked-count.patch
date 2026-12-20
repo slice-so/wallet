@@ -1,0 +1,11 @@
+--- a/src/policies/GrantSignaturePolicy.sol
++++ b/src/policies/GrantSignaturePolicy.sol
+@@ -157,7 +157,7 @@
+         if (sig.length < 480) return false;
+         if (uint256(bytes32(sig[32:64])) > 1 || uint256(bytes32(sig[416:448])) != 448) return false;
+         uint256 count = uint256(bytes32(sig[448:480]));
+-        return count <= (sig.length - 480) / 32 && sig.length == 480 + 32 * count;
++        return sig.length == 480 + 32 * count;
+     }
+ 
+     /// @dev fields: issuer, delegate, id, epoch, validAfter, validUntil, maxRequestValiditySeconds,

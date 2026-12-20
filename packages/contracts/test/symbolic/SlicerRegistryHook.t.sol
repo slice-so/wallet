@@ -251,6 +251,17 @@ contract SlicerRegistryHookSymbolic is Test {
         _invalid(id, empty, _pair(id, id ^ 2));
     }
 
+    /// Only the ID alone or the ID with a complete nonempty store list is a configuration.
+    function check_configurationEncoding(uint256 selected) public {
+        bytes memory invalid = abi.encodeWithSelector(SlicerRegistryHook.InvalidConfiguration.selector);
+        _reject(abi.encodeCall(hook.onInstall, (bytes.concat(ID, abi.encode(new uint256[](0))))), invalid);
+        bytes memory config = bytes.concat(ID, abi.encode(_one(selected)));
+        _reject(abi.encodeCall(hook.onInstall, (bytes.concat(config, bytes32(0)))), invalid);
+        _success(ACCOUNT, abi.encodeCall(hook.onInstall, (config)));
+        _reject(abi.encodeCall(hook.onUninstall, (bytes.concat(ID, hex"00"))), invalid);
+        _success(ACCOUNT, abi.encodeCall(hook.onUninstall, (config)));
+    }
+
     /// Uninstallation hides the old selection and permanently retires the scoped hook ID.
     function check_uninstall(uint256 selected) public {
         _register(CORE, selected, STORE);
@@ -286,5 +297,10 @@ contract SlicerRegistryHookSymbolic is Test {
         assert(!ok && reason.length == 4 && bytes4(reason) == SlicerRegistryHook.InvalidConfiguration.selector);
         assert(!_single(ACCOUNT, STORE, abi.encodeCall(ISlicer.release, (ACCOUNT, address(0), true))));
         assert(!_single(ACCOUNT, STORE, abi.encodeCall(ISlicer._addCurrencies, (new address[](1)))));
+    }
+
+    function reach_forbidden(bool scoped, bytes32 mask, address member) public {
+        check_forbidden(scoped, mask, member);
+        assert(false);
     }
 }

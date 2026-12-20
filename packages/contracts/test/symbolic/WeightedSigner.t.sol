@@ -256,6 +256,23 @@ contract WeightedSignerSymbolic is SignerModel {
         stateless(hash, bytes.concat(second, approval(duplicate ? B : A, hash, signed)), data, requester, valid);
     }
 
+    /// Strict order applies to the whole stateless prefix, including the two approvals before A.
+    function check_statelessPrefix(bytes32 hash, address requester) public {
+        address[] memory ids = new address[](3);
+        uint24[] memory weights = new uint24[](3);
+        ids[0] = member(B);
+        ids[1] = member(C);
+        ids[2] = member(A);
+        weights[0] = weights[1] = weights[2] = 1;
+        bytes memory data = abi.encode(ids, weights, uint24(3));
+        bytes memory b = approval(B, hash, true);
+        bytes memory c = approval(C, hash, true);
+        bytes memory a = approval(A, hash, true);
+        stateless(hash, bytes.concat(b, c, a), data, requester, true);
+        stateless(hash, bytes.concat(c, b, a), data, requester, false);
+        stateless(hash, bytes.concat(b, b, a), data, requester, false);
+    }
+
     function pairData(uint24 a, uint24 b, uint24 threshold) private pure returns (bytes memory) {
         (address[] memory ids, uint24[] memory weights) = pair(a, b);
         return abi.encode(ids, weights, threshold);

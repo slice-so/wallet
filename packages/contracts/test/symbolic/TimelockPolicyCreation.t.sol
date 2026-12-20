@@ -5,6 +5,12 @@ import {PackedUserOperation} from "account-abstraction/interfaces/PackedUserOper
 import {TimelockPolicy} from "src/policies/TimelockPolicy.sol";
 import {TimelockPolicyFixture} from "./TimelockPolicy.t.sol";
 
+contract TimelockActiveEntryPoint {
+    function getCurrentUserOpHash() external pure returns (bytes32) {
+        return bytes32(uint256(1));
+    }
+}
+
 /// @custom:halmos --storage-layout generic
 contract TimelockPolicyCreationSymbolic is TimelockPolicyFixture {
     function operation(bytes memory data) internal returns (PackedUserOperation memory op) {
@@ -21,6 +27,12 @@ contract TimelockPolicyCreationSymbolic is TimelockPolicyFixture {
 
     function keyOf(bytes memory data, uint256 nonce) internal pure returns (bytes32) {
         return keccak256(abi.encode(ACCOUNT, keccak256(data), nonce));
+    }
+
+    // At an unused ID the zero epoch and empty commitment coincide even during an operation.
+    function check_unusedPermission(bytes32 payload) public {
+        vm.etch(policy.DEFAULT_ENTRYPOINT_V09(), type(TimelockActiveEntryPoint).runtimeCode);
+        authorization(abi.encodeCall(policy.createProposal, (ID, abi.encode(payload), NONCE)), false);
     }
 
     function check_sponsoredCreation(bytes32 payload, uint64 gasLimit, bool sponsored) public {

@@ -1,0 +1,11 @@
+--- a/src/signers/WeightedSigner.sol
++++ b/src/signers/WeightedSigner.sol
+@@ -300,7 +300,7 @@
+         for (uint256 i = 0; i < sigCount - 1; i++) {
+             signer = _recoverMemorySigner(hash, _approval(sig, ends, i), signerList, weights);
+ 
+-            if (signer <= lastSigner) {
++            if (signer == address(0)) {
+                 return false;
+             }
+             lastSigner = signer;

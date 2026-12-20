@@ -280,4 +280,9 @@ contract WeightedValidatorStateSymbolic is WeightedValidatorFixture {
         assert(total == (added ? uint256(amount) + 2 : 2) && threshold == 2);
         assert(first == id(added ? C : B) && count == (added ? 2 : 1));
     }
+
+    function reach_cap() public view {
+        check_cap();
+        assert(false);
+    }
 }

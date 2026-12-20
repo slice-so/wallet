@@ -1,0 +1,11 @@
+--- a/src/hooks/SlicerRegistryHook.sol
++++ b/src/hooks/SlicerRegistryHook.sol
+@@ -121,7 +121,7 @@
+     function _id(bytes calldata data) private pure returns (bytes32) {
+         if (data.length != 32) {
+             if (
+-                data.length < 128 || data.length % 32 != 0 || uint256(bytes32(data[32:64])) != 32
++                data.length < 96 || data.length % 32 != 0 || uint256(bytes32(data[32:64])) != 32
+                     || uint256(bytes32(data[64:96])) != (data.length - 96) / 32
+             ) revert InvalidConfiguration();
+         }

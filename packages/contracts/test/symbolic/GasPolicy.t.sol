@@ -271,6 +271,20 @@ contract GasPolicySymbolic {
         );
     }
 
+    // Unused and retired permissions signal PolicyNotLive on a signature request.
+    function check_inactiveSignatures(bool retired, address sender, bytes32 digest) public {
+        if (retired) {
+            install(1, false, address(0), 0);
+            vm.prank(ACCOUNT);
+            (bool removed,) = address(policy).call(abi.encodeCall(policy.onUninstall, (abi.encode(ID))));
+            assert(removed);
+        }
+        vm.prank(ACCOUNT);
+        (bool ok, bytes memory reason) =
+            address(policy).staticcall(abi.encodeCall(policy.checkSignaturePolicy, (ID, sender, digest, "")));
+        assert(!ok && reason.length == 4 && bytes4(reason) == GasPolicy.PolicyNotLive.selector);
+    }
+
     // A live gas policy refuses ERC-1271 signatures.
     /// @custom:halmos --default-bytes-lengths 0,65
     function check_signatures(address sender, bytes32 digest, bytes calldata signature) public {

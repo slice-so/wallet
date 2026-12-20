@@ -1,0 +1,10 @@
+--- a/src/policies/GasPolicy.sol
++++ b/src/policies/GasPolicy.sol
+@@ -137,7 +137,6 @@
+         override
+         returns (uint256)
+     {
+-        require(status[id][msg.sender] == Status.Live, PolicyNotLive());
+         return SIG_VALIDATION_FAILED_UINT;
+     }
+ 

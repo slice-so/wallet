@@ -409,4 +409,15 @@ contract DelegationVerifierSymbolic is GrantWords, DomainSignatureCalls {
         g.issuer = FIRST;
         assert(!p256(g, x, y, r, s, backend, true));
     }
+
+    function reach_domain(uint64 chain) public {
+        check_domain(chain);
+        assert(false);
+    }
+
+    /// @custom:halmos --array-lengths sig={0,63,65}
+    function reach_p256Length(bytes memory sig) public view {
+        check_p256Length(sig);
+        assert(false);
+    }
 }

@@ -22,4 +22,9 @@ contract WeightedValidatorMessagesSymbolic is WeightedValidatorFixture {
         bytes memory result = read(abi.encodeCall(v.isModuleType, (moduleType)), 32);
         assert(uint256(bytes32(result)) == (moduleType == MODULE_TYPE_VALIDATOR ? 1 : 0));
     }
+
+    function reach_moduleType(uint8 moduleType) public view {
+        check_moduleType(moduleType);
+        assert(false);
+    }
 }

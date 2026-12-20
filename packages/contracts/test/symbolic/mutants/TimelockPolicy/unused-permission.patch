@@ -1,0 +1,10 @@
+--- a/src/policies/TimelockPolicy.sol
++++ b/src/policies/TimelockPolicy.sol
+@@ -358,7 +358,6 @@
+             _decodeCreateProposalCall(createProposalCalldata);
+         if (!valid) return bytes4(0);
+         TimelockConfig memory config = _configs[id][account];
+-        if (config.delay == 0) return bytes4(0);
+ 
+         if (!_hasLiveProposalCommitment(account, id, proposalCallDataHash, proposalNonce, config.epoch)) {
+             return bytes4(0);

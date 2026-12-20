@@ -91,4 +91,52 @@ contract DenySignaturePolicySymbolic is Test {
         assertTrue(ok);
         assert(result.length == 32 && uint256(bytes32(result)) == 1);
     }
+
+    /// @custom:halmos --default-bytes-lengths 0,32
+    function reach_operation(address account, bytes32 id, PackedUserOperation calldata op) public {
+        check_operation(account, id, op);
+        assert(false);
+    }
+
+    function reach_kernelExecution(address account, bytes32 id, address target, uint256 value, bytes4 selector) public {
+        check_kernelExecution(account, id, target, value, selector);
+        assert(false);
+    }
+
+    /// @custom:halmos --default-bytes-lengths 0,1,32,64,65
+    function reach_signature(address account, bytes32 id, address requester, bytes32 digest, bytes calldata sig)
+        public
+    {
+        check_signature(account, id, requester, digest, sig);
+        assert(false);
+    }
+
+    /// @custom:halmos --default-bytes-lengths 96
+    function reach_signature96(address account, bytes32 id, address requester, bytes32 digest, bytes calldata sig)
+        public
+    {
+        check_signature96(account, id, requester, digest, sig);
+        assert(false);
+    }
+
+    /// @custom:halmos --default-bytes-lengths 128,256
+    function reach_longSignature(address account, bytes32 id, address requester, bytes32 digest, bytes calldata sig)
+        public
+    {
+        check_longSignature(account, id, requester, digest, sig);
+        assert(false);
+    }
+
+    /// @custom:halmos --default-bytes-lengths 0,1,32,65
+    function reach_lifecycle(
+        address account,
+        bytes32 id,
+        address requester,
+        bytes32 digest,
+        bytes32 signature,
+        bytes calldata configuration
+    ) public {
+        check_lifecycle(account, id, requester, digest, signature, configuration);
+        assert(false);
+    }
 }
