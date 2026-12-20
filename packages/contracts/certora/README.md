@@ -306,6 +306,29 @@ bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic --function 
 
 The patches in `test/symbolic/mutants/<Contract>/` use paths relative to the wallet directory. In a temporary copy of `packages/contracts`, apply one from its wallet directory with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash ../scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.
 
+## App permissions
+
+`test/symbolic/AppPermissionKernel.t.sol` checks app permissions on the released Kernel implementation (`deployments/kernel-v0.4.0.json`) behind an ERC-1967 proxy, installed with the exact bytes `@slicekit/wallet` encodes. `test/fixtures/appPermissions.json` holds the SDK's install calls for four permissions: an ERC-20 transfer, a native transfer, a Permit2 allowance and a co-signed checkout session. An SDK test regenerates the file and fails when the encoding changes. Each check installs one permission through a call from the account, with every module at its address in `deployments/addresses.json`. Every operation runs through Kernel's `validateUserOp` and execution. A stand-in EntryPoint applies EntryPoint v0.9's timestamp window and reverts an operation whose signature or policy check fails. An operation whose execution fails keeps validation's charges, as in `handleOps`. The stand-in skips nonce sequencing, prefunding and fee settlement. Every operation leaves the account's storage, including its modules, root and implementation slot, and the root validator's storage unchanged. The Forge test `testSdkPermissionsMatchApproval` reads back each installed configuration, and `testSdkOperationsAtEntryPoint` runs each permission's operation through the canonical EntryPoint with a real ECDSA co-signature.
+
+The account starts on chain 8453 with one root owner. Each permission's session key is an ERC-7913 key whose verifier accepts a proof the test computes, so its approvals stand for any signed operation. The checkout co-signer is the ECDSA address the SDK installs. Halmos leaves ECRECOVER uninterpreted, so each key's co-signature is derived from the key and digest and recovers to that key's address on every path. The permissions are valid for an hour from time 1,800,000,000. The transfer permission allows 100 tokens a day and the native permission 0.01 ETH a day. Both pay their own fees from a weekly budget of 410,000,000,000,000 wei, and their operations ask for 2^22 gas in all, a power of two that keeps the overflow-checked fee multiplication within Halmos's reach. A paymaster sponsors the Permit2 permission, which allows 200 tokens a week and 10 operations a minute. Eight iterations bound each loop. Halmos takes keccak as collision-free. Halmos 0.3.3 can't decode a storage key whose preimage includes the hash of empty bytes, and Kernel derives its transient keys from the UserOp hash, so the hash enters as a fresh word constrained equal to it.
+
+| Check | Guarantee | Mutation |
+| --- | --- | --- |
+| `check_integrity` | Under each of the four permissions, an operation is refused when it calls the account with any selector, alone or after an allowed call, delegates in either execution mode, or rotates the root validator's owners. Installing or removing a module, replacing the root validator or upgrading to any implementation is refused both through `execute` and as the operation's own call data, as is any other selector, alone or after `executeUserOp`. Under the three permissions with a hook, the allowed call with any amount is refused without `executeUserOp`, which runs the hook. The permission's allowed call still executes afterwards. | `allow-self-approval`, `allow-delegate` |
+| `check_cosigning` | A checkout operation with any amount executes only with both the session key's approval of its proposal and the installed co-signer's signature of the operation hash. An invalid session proof or another key's co-signature is refused and leaves the allowance unchanged. | `omit-session`, `omit-cosigner` |
+| `check_limits` | Under the three permissions with spending limits, after a first operation moves one unit, a second operation with any 64-bit amount and any maximum fee per gas below 2^120 executes exactly when the total fits the allowance and, for the two that pay their own fees, both operations' maximum gas cost fits the weekly budget. Over the budget it is refused. Over the allowance it reverts in the hook and keeps its gas charge. Recorded spending equals the amounts charged and stays within the allowance. The recorded gas equals the charged maximum costs and stays within the budget. | `ignore-spent`, `ignore-gas-spent` |
+
+Each `check_` has a `reach_` counterpart that runs it and then fails. Halmos must report a counterexample for every one: `reach_integrity` for each permission and each shape that applies to it, `reach_cosigning` for each combination of approvals, and `reach_limits` for each permission with a second operation of 99 units, at the largest fee per gas the weekly budget allows where the account pays.
+
+The mutations patch Slice's modules. Kernel's own refusals come from its released bytecode.
+
+```sh
+bun run test:wallet:symbolic --match-contract AppPermissionKernelSymbolic
+bun run test:wallet:symbolic --match-contract AppPermissionKernelSymbolic --function reach_
+```
+
+Apply each patch in `test/symbolic/mutants/AppPermissionKernel/` as for Recovery and run `bash ../scripts/halmos.sh --match-contract AppPermissionKernelSymbolic --function <check>`. It must report a counterexample.
+
 ## Mutation testing
 
 The checks detected **128 of 137 sampled source mutations**. A mutation counts as detected when Halmos reports a counterexample for a `check_` or a non-sanity Certora rule fails. Certora detected three of the 128 after Halmos reached its time limit.

@@ -1,0 +1,11 @@
+--- a/src/hooks/SpendingLimitHook.sol
++++ b/src/hooks/SpendingLimitHook.sol
+@@ -152,7 +152,7 @@
+                 state.window = window;
+                 state.spent = 0;
+             }
+-            if (used > state.limit.allowance - state.spent) revert ExceedsAllowance();
++            if (used > state.limit.allowance) revert ExceedsAllowance();
+             if (used != 0) {
+                 state.spent += used;
+                 if (logged) emit Spent(id, msg.sender, state.limit.token, window, used, state.spent);

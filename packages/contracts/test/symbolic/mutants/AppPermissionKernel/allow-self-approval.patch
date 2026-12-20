@@ -1,0 +1,11 @@
+--- a/src/policies/ScopedCallPolicy.sol
++++ b/src/policies/ScopedCallPolicy.sol
+@@ -195,7 +195,7 @@
+         uint256 value
+     ) internal returns (bool) {
+         // Install refuses rules naming the account; this also keeps wildcard rules off it.
+-        if (target == wallet) revert AccountTargetNotAllowed();
++        if (target == wallet && bytes4(data) != 0x095ea7b3) revert AccountTargetNotAllowed();
+         if (data.length != 0 && (data.length < 4 || bytes4(data[0:4]) == bytes4(0))) {
+             revert InvalidCallData();
+         }

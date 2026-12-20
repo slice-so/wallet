@@ -1,0 +1,11 @@
+--- a/src/policies/ScopedCallPolicy.sol
++++ b/src/policies/ScopedCallPolicy.sol
+@@ -180,7 +180,7 @@
+                 }
+             }
+         } else if (callType == CALLTYPE_DELEGATECALL) {
+-            revert DelegateCallNotAllowed();
++            return;
+         } else {
+             revert InvalidCallType();
+         }
