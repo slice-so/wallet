@@ -257,9 +257,7 @@ const createSoftwarePasskey = async () => {
 }
 
 type WalletLineage =
-  | "deployed"
-  | "counterfactual"
-  | "counterfactual-no-recovery"
+  "deployed" | "counterfactual" | "counterfactual-no-recovery"
 
 const createWallet = async ({
   chainId,

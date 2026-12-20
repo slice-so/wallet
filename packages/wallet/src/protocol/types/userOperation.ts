@@ -5,12 +5,7 @@ export type JsonValue = JsonPrimitive | JsonObject | JsonValue[]
 export type JsonObject = { [key: string]: JsonValue | undefined }
 export type SliceJsonRpcId = string | number | null
 export type SliceJsonRpcErrorCode =
-  | -32700
-  | -32600
-  | -32603
-  | -32031
-  | -32030
-  | -32000
+  -32700 | -32600 | -32603 | -32031 | -32030 | -32000
 export type SliceUpstreamJsonRpcError = {
   code: number
   data?: JsonValue

@@ -82,8 +82,7 @@ export type SliceWalletCredentialRowClassification = {
  * not WeightedValidator).
  */
 export type SliceWalletCredentialAccountRead =
-  | { deployed: false }
-  | { deployed: true; owner: boolean }
+  { deployed: false } | { deployed: true; owner: boolean }
 
 export type SliceWalletCredentialListAuthorization = {
   accountAddress: Address

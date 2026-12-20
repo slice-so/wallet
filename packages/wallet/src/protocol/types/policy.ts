@@ -3,10 +3,7 @@ import type { Address, Hex } from "viem"
 export type WalletGrantKind = "checkout" | "generic" | "management"
 
 export type WalletPolicyParameterCondition =
-  | "equal"
-  | "greater_than"
-  | "less_than_or_equal"
-  | "not_equal"
+  "equal" | "greater_than" | "less_than_or_equal" | "not_equal"
 
 export type WalletPolicyParameterRule = {
   condition: WalletPolicyParameterCondition

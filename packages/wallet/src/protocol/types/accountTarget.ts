@@ -113,6 +113,4 @@ export type SliceWalletAccountTargetMarkerCalls = {
  * the target's version or a target's marker.
  */
 export type SliceWalletInstallNonceKeyKind =
-  | { kind: "grants" }
-  | { kind: "targetVersion" }
-  | { kind: "target" }
+  { kind: "grants" } | { kind: "targetVersion" } | { kind: "target" }

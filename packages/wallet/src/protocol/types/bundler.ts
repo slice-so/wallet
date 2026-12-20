@@ -7,20 +7,16 @@ import type {
 } from "./userOperation"
 
 export type SliceBundlerSendMethod =
-  | "eth_sendUserOperation"
-  | "eth_estimateUserOperationGas"
+  "eth_sendUserOperation" | "eth_estimateUserOperationGas"
 export type SliceBundlerHashMethod =
-  | "eth_getUserOperationReceipt"
-  | "eth_getUserOperationByHash"
+  "eth_getUserOperationReceipt" | "eth_getUserOperationByHash"
 /** A read with no parameters: the entry points it serves, or the fees it suggests. */
 export type SliceBundlerReadMethod =
   | "eth_supportedEntryPoints"
   | "rundler_getUserOperationGasPrice"
   | "pimlico_getUserOperationGasPrice"
 export type SliceBundlerMethod =
-  | SliceBundlerSendMethod
-  | SliceBundlerHashMethod
-  | SliceBundlerReadMethod
+  SliceBundlerSendMethod | SliceBundlerHashMethod | SliceBundlerReadMethod
 
 export type SliceBundlerUserOperationRequest = {
   jsonrpc: "2.0"

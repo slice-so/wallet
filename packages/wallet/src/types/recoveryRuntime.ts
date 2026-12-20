@@ -43,10 +43,7 @@ import type {
  * chain, its rotation executed on every chain, then verified.
  */
 export type SliceWalletRecoverySiblingPhase =
-  | "requested"
-  | "rotation_proposed"
-  | "rotation_executed"
-  | "verified"
+  "requested" | "rotation_proposed" | "rotation_executed" | "verified"
 
 /**
  * What a recovery's execution is keyed by (TimelockPolicy's proposal): its
@@ -314,12 +311,7 @@ export type SliceWalletRecoveryLeftOutChain = {
  * - `expired`: recorded, but its window to execute closed.
  */
 export type SliceWalletRecoveryRequestState =
-  | "cancelled"
-  | "executable"
-  | "executed"
-  | "expired"
-  | "proposed"
-  | "requested"
+  "cancelled" | "executable" | "executed" | "expired" | "proposed" | "requested"
 
 /**
  * Where recovery stands on one of the chains it rotates the root on: the
@@ -761,11 +753,7 @@ export type SliceWalletRecoveryUnlock = {
 )
 
 export type SliceWalletRecoveryFlowStage =
-  | "unlock"
-  | "start"
-  | "wait"
-  | "finish"
-  | "done"
+  "unlock" | "start" | "wait" | "finish" | "done"
 
 export type SliceWalletRecoveryFlowError = {
   detail: string

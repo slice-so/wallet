@@ -7,12 +7,10 @@ import type {
 } from "./userOperation"
 
 export type SlicePaymasterSponsorshipMethod =
-  | "pm_getPaymasterStubData"
-  | "pm_getPaymasterData"
+  "pm_getPaymasterStubData" | "pm_getPaymasterData"
 export type SlicePaymasterAcceptedTokensMethod = "pm_getAcceptedPaymentTokens"
 export type SlicePaymasterMethod =
-  | SlicePaymasterSponsorshipMethod
-  | SlicePaymasterAcceptedTokensMethod
+  SlicePaymasterSponsorshipMethod | SlicePaymasterAcceptedTokensMethod
 
 export type SlicePaymasterSponsorshipRequest = {
   jsonrpc: "2.0"
@@ -29,8 +27,7 @@ export type SliceAcceptedPaymentTokensRequest = {
   raw: JsonObject
 }
 export type SlicePaymasterRequest =
-  | SlicePaymasterSponsorshipRequest
-  | SliceAcceptedPaymentTokensRequest
+  SlicePaymasterSponsorshipRequest | SliceAcceptedPaymentTokensRequest
 
 /**
  * Why Slice ID's paymaster leaves a network fee to the account: it can't pay

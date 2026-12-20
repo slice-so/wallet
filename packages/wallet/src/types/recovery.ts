@@ -10,10 +10,7 @@ import type { SliceWalletPublicClient } from "./account"
 import type { SliceWalletRegistryCredential } from "./registry"
 
 export type SliceRecoveryProposalStatus =
-  | "none"
-  | "pending"
-  | "executed"
-  | "cancelled"
+  "none" | "pending" | "executed" | "cancelled"
 
 export type CreateRecoveryPermissionAccountParameters = {
   accountIndex: bigint

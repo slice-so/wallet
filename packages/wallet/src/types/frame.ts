@@ -446,8 +446,7 @@ export type SliceWalletBridgeError = {
 }
 
 export type SliceWalletBridgeEndResponse =
-  | SliceWalletBridgeRecord
-  | SliceWalletBridgeError
+  SliceWalletBridgeRecord | SliceWalletBridgeError
 
 export type SliceWalletBridgeGrantProofRequest = {
   expiresAt: number

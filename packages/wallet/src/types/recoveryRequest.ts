@@ -105,10 +105,7 @@ export type SliceWalletRecoveryFinalizations = {
  *   cancelled.
  */
 export type SliceWalletRecoveryRequestStatus =
-  | "cancelled"
-  | "executed"
-  | "proposed"
-  | "requested"
+  "cancelled" | "executed" | "proposed" | "requested"
 
 export type SliceWalletRecoveryRequestChainState = {
   chainId: number

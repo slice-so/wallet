@@ -62,11 +62,7 @@ import { getSliceSmartAccountCalls } from "./sliceSmartAccountCalls"
 import { maxAcceptedSliceCallsPerBatch } from "./sliceUserOperationLimits"
 
 type SmartAccountCallClassification =
-  | "account"
-  | "auxiliary"
-  | "invalid"
-  | "slice"
-  | "unknown"
+  "account" | "auxiliary" | "invalid" | "slice" | "unknown"
 
 const acceptedProductsModuleFunctions = [
   "addProduct",

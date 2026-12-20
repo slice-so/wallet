@@ -2,10 +2,7 @@ import type { Address, Hex } from "viem"
 import type { SliceWalletRecoveryGuardians } from "./recovery"
 
 export type SliceWalletCredentialRegistrationKind =
-  | "added"
-  | "existing_account"
-  | "initial"
-  | "sub_account"
+  "added" | "existing_account" | "initial" | "sub_account"
 
 export type SliceWalletCredentialProof = {
   authenticatorData: Hex

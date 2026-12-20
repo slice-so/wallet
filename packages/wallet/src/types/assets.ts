@@ -14,13 +14,10 @@ export type SliceWalletErc20Asset = {
 export type SliceWalletAsset = SliceWalletNativeAsset | SliceWalletErc20Asset
 
 export type SliceWalletAssetKey =
-  | `eip155:${number}/native`
-  | `eip155:${number}/erc20:${Address}`
+  `eip155:${number}/native` | `eip155:${number}/erc20:${Address}`
 
 export type SliceWalletAssetReadErrorCode =
-  | "contract_not_found"
-  | "invalid_metadata"
-  | "read_failed"
+  "contract_not_found" | "invalid_metadata" | "read_failed"
 
 export type SliceWalletAssetReadField<Value> =
   | { status: "available"; value: Value }
