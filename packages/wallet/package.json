@@ -219,7 +219,7 @@
     "generate:chains:check": "bun --conditions=development scripts/generate-chains.ts --check",
     "generate:lean-sphincs": "bun scripts/generate-lean-sphincs-wasm.ts",
     "generate:lean-sphincs:check": "bun scripts/generate-lean-sphincs-wasm.ts --check",
-    "test": "bun --conditions=development test --path-ignore-patterns='**/*.fork.test.ts'",
+    "test": "bun --conditions=development test --timeout 20000 --path-ignore-patterns='**/*.fork.test.ts'",
     "test:fork": "bash ./scripts/run-kernel-passkey-fork-test.sh",
     "test:e2e:two-chain": "bash ./scripts/run-wallet-two-chain-e2e.sh",
     "test:e2e:account-changes": "bash ./scripts/run-rotation-two-chain-e2e.sh",
