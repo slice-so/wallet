@@ -83,28 +83,31 @@ export const readSettledOperationHash = async (
  * nonce's sequence, or its signed validity had ended. Judged from one client
  * at one block, at least `sliceUserOperationReceiptVisibilityMs` behind the
  * latest. With `hashes`, an EntryPoint event for any of them in the recent
- * range keeps the answer false. If the event is older or the logs can't be
- * read, the nonce or signed validity decides.
+ * range keeps the answer false. With `onUnknown`, a used nonce without a
+ * recent event is reported separately. If either log read fails, the nonce
+ * or signed validity still decides.
  */
 export const isSliceUserOperationUnincludable = async ({
   client,
   hashes,
   onIncluded,
+  onUnknown,
   operation
 }: {
   client: Client
   hashes?: readonly Hex[]
   /** Report a held operation seen at EntryPoint even while its receipt is missing. */
   onIncluded?: () => void
+  onUnknown?: () => void
   operation: { nonce: bigint; sender: Address; validUntil?: number }
 }) => {
   const head = await getBlock(client, { blockTag: "latest" })
   const settled = await getSettledBlock(client, head)
   if (settled === null) return false
-  if (
-    operation.validUntil === undefined ||
-    settled.timestamp <= BigInt(operation.validUntil)
-  ) {
+  const expired =
+    operation.validUntil !== undefined &&
+    settled.timestamp > BigInt(operation.validUntil)
+  if (!expired || (hashes?.length && onUnknown)) {
     const settledNonce = await readContract(client, {
       abi: entryPoint09Abi,
       address: sliceWalletEntryPoint.address,
@@ -112,23 +115,36 @@ export const isSliceUserOperationUnincludable = async ({
       blockNumber: settled.number,
       functionName: "getNonce"
     })
-    if (settledNonce <= operation.nonce) return false
+    if (settledNonce <= operation.nonce) return expired
   }
   if (!hashes?.length) return true
-  const logs = await readSettledEvents(
-    client,
-    operation.sender,
-    head.number,
-    settled.number,
-    hashes
-  ).catch(() => [])
-  const ran = logs.some((log) =>
-    hashes.some(
-      (hash) => hash.toLowerCase() === log.args.userOpHash.toLowerCase()
-    )
-  )
-  if (ran) onIncluded?.()
-  return !ran
+  const events = (filter?: readonly Hex[]) =>
+    readSettledEvents(
+      client,
+      operation.sender,
+      head.number,
+      settled.number,
+      filter
+    ).catch(() => null)
+  const held = (hash: Hex) =>
+    hashes.some((candidate) => candidate.toLowerCase() === hash.toLowerCase())
+  const logs = await events(hashes)
+  if (logs === null) return true
+  if (logs.some(({ args }) => held(args.userOpHash))) {
+    onIncluded?.()
+    return false
+  }
+  if (onUnknown) {
+    const recent = await events()
+    if (recent === null) return true
+    const used = recent.find(({ args }) => args.nonce === operation.nonce)
+    if (!used) onUnknown()
+    else if (held(used.args.userOpHash)) {
+      onIncluded?.()
+      return false
+    }
+  }
+  return true
 }
 
 /**
