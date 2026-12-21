@@ -33,6 +33,8 @@ export type SliceWalletAllowanceDelta = {
   amount: string
   /** Exact base-unit allowance at the simulated block boundary. */
   current: string
+  /** Replaced grants summed up to the allowance maximum, at least the largest logged limit. Present only above the final limit. */
+  peak?: string
   spender: Address
   /** Exact base-unit allowance after the simulated calls. */
   simulated: string
@@ -61,6 +63,7 @@ export type SliceWalletNftTransfer = {
 
 export type SliceWalletNftApprovalChange = {
   approved: boolean
+  grantedThenRevoked?: true
   collection: Address
   operator: Address
 }
@@ -72,6 +75,7 @@ export type SliceWalletNftTokenApprovalChange = {
   current: Address | null
   /** Null when the calls leave no address approved. */
   simulated: Address | null
+  temporarySpenders?: readonly Address[]
   tokenId: string
 }
 
@@ -101,6 +105,9 @@ export type SliceWalletExactCallSimulation = {
   gasUsed: string
   /** Exact native accounting for a deployed account's EntryPoint operation. */
   nativeAccounting: SliceWalletNativeAccounting | null
+  /** Outflows and approvals excluded by review limits. */
+  outgoingChangesOmitted?: number
+  nftApprovalsOmitted?: number
   nftApprovals: readonly SliceWalletNftApprovalChange[]
   nftTokenApprovals: readonly SliceWalletNftTokenApprovalChange[]
   nftTransfers: readonly SliceWalletNftTransfer[]

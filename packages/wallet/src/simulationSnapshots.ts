@@ -1,14 +1,20 @@
 import {
   type Address,
   concat,
+  decodeFunctionData,
   decodeFunctionResult,
   encodeFunctionData,
   erc20Abi,
   erc721Abi,
   type Hex,
+  isAddressEqual,
+  maxUint160,
+  maxUint256,
   multicall3Abi,
   padHex,
-  toHex
+  parseAbi,
+  toHex,
+  zeroAddress
 } from "viem"
 import type {
   SliceWalletSnapshotMetadata,
@@ -27,7 +33,11 @@ import {
   sliceWalletSimulationPermit2Abi
 } from "./simulationExecution"
 import { parseSliceWalletTokenSymbol } from "./tokenMetadata"
-import type { SliceWalletSimulationAsset } from "./types"
+import type {
+  SliceWalletExactCallSimulation,
+  SliceWalletNftTokenApprovalChange,
+  SliceWalletSimulationAsset
+} from "./types"
 
 type ProtocolRecord = { readonly [key: string]: SliceWalletProtocolValue }
 
@@ -320,3 +330,231 @@ export const getSliceWalletSimulationErc20Asset = (
   symbol: metadata.get(address.toLowerCase())?.symbol ?? null,
   type: "erc20"
 })
+
+type Hints = ReturnType<
+  typeof import("./simulationAssets").collectSliceWalletSimulationAssetChanges
+>
+
+const approvalKinds = [
+  "approvals",
+  "permit2Approvals",
+  "nftTokenApprovals"
+] as const
+const grants = (hints: Hints) => ({
+  approvals: hints.limits,
+  permit2Approvals: hints.permit2Limits,
+  nftTokenApprovals: hints.tokenSpenders
+})
+
+// Select across all approval kinds before arranging reads in snapshot order.
+export const selectSimulationReads = (
+  hints: Hints,
+  targets: ReadonlySet<string>
+) => {
+  const granted = grants(hints)
+  const approvedTokens = new Set(
+    [...hints.limits.keys(), ...hints.permit2Limits.keys()].map((key) =>
+      key.slice(0, 42)
+    )
+  )
+  const candidates = ([...approvalKinds, "tokens"] as const).flatMap((kind) =>
+    [...hints[kind].keys()].map((key) => {
+      const address = key.slice(0, 42)
+      const target =
+        targets.has(address) ||
+        (kind === "permit2Approvals" &&
+          targets.has(sliceWalletPermit2Address.toLowerCase()))
+      const outgoing =
+        kind === "tokens"
+          ? hints.outgoingTokens.has(key)
+          : granted[kind].has(key)
+      const rank = outgoing
+        ? 0
+        : kind === "tokens" && approvedTokens.has(key)
+          ? 1
+          : 2
+      return { kind, key, rank: rank * 2 + Number(!target) }
+    })
+  )
+  const selected = {
+    approvals: new Set<string>(),
+    permit2Approvals: new Set<string>(),
+    nftTokenApprovals: new Set<string>(),
+    tokens: new Set<string>()
+  }
+  let reads = 0
+  let authorities = 0
+  for (const { kind, key } of candidates.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      Number(a.kind === "tokens") - Number(b.kind === "tokens") ||
+      a.key.localeCompare(b.key)
+  )) {
+    if (reads === 64) break
+    if (kind !== "tokens") {
+      if (authorities === 32) continue
+      authorities++
+    }
+    selected[kind].add(key)
+    reads++
+  }
+  const picked = <T>(map: ReadonlyMap<string, T>, keys: Set<string>) =>
+    new Map(
+      [...map]
+        .filter(([key]) => keys.has(key))
+        .sort(([a], [b]) => a.localeCompare(b))
+    )
+  return {
+    approvals: picked(hints.approvals, selected.approvals),
+    permit2Approvals: picked(hints.permit2Approvals, selected.permit2Approvals),
+    nftTokenApprovals: picked(
+      hints.nftTokenApprovals,
+      selected.nftTokenApprovals
+    ),
+    tokenAddresses: [...picked(hints.tokens, selected.tokens).values()]
+  }
+}
+
+export const omittedSimulationChanges = (
+  reads: ReturnType<typeof selectSimulationReads>,
+  discovery: Hints,
+  replay: Hints,
+  mark: (address: Address, kind: "balance" | "allowance") => void
+) => {
+  const missing = new Set<string>()
+  const tracked = new Set(
+    reads.tokenAddresses.map((address) => address.toLowerCase())
+  )
+  for (const hints of [discovery, replay]) {
+    for (const [address, kinds] of hints.unread)
+      for (const kind of kinds) mark(address, kind)
+    for (const [key, token] of hints.tokens)
+      if (!tracked.has(key)) mark(token, "balance")
+    // Transfers past the trace limit already count. Count each retained
+    // recipient whose token missed a snapshot once across both runs.
+    for (const { currency, recipient } of hints.outgoingTransfers) {
+      const token = currency?.toLowerCase()
+      if (
+        token &&
+        !tracked.has(token) &&
+        (hints === replay || !replay.outgoingTokens.has(token))
+      )
+        missing.add(`${token}:${recipient}`)
+    }
+    const granted = grants(hints)
+    for (const kind of approvalKinds) {
+      for (const [key, item] of hints[kind]) {
+        if (reads[kind].has(key)) continue
+        mark("token" in item ? item.token : item.collection, "allowance")
+        if (granted[kind].has(key)) missing.add(`${kind}:${key}`)
+      }
+    }
+  }
+  return missing.size + replay.outgoingChangesOmitted
+}
+
+const allowanceCalls = parseAbi([
+  "function approve(address spender,uint256 amount)",
+  "function increaseAllowance(address spender,uint256 amount)",
+  "function decreaseAllowance(address spender,uint256 amount)"
+])
+
+export const allowanceSettings = (
+  calls: SliceWalletExactCallSimulation["calls"],
+  hints: Hints
+) => {
+  const settings = new Map<string, bigint[]>()
+  for (const { to, data } of calls) {
+    if (!data || !hints.tokens.has(to.toLowerCase())) continue
+    try {
+      const {
+        functionName,
+        args: [spender, amount]
+      } = decodeFunctionData({ abi: allowanceCalls, data })
+      const key = `${to.toLowerCase()}:${spender.toLowerCase()}`
+      const amounts = settings.get(key) ?? []
+      amounts.push(functionName === "decreaseAllowance" ? 0n : amount)
+      settings.set(key, amounts)
+    } catch {
+      /* Other token calls do not set allowances. */
+    }
+  }
+  return settings
+}
+
+// Permit2 only logs settings. ERC-20 can also log a falling balance
+// on use. A renewed grant or an explicit later setting distinguishes them.
+export const temporaryLimit = (
+  logged: readonly bigint[] | undefined,
+  final: bigint,
+  settings?: readonly bigint[]
+) => {
+  const permit2 = settings === undefined
+  const grants = settings ?? logged ?? []
+  let replaced = grants.slice(0, -1).some((amount) => amount > 0n)
+  let total = grants.reduce((sum, value) => sum + value, 0n)
+  let maximum = 0n
+  let previous = 0n
+  let inferred = 0n
+  let grantCount = 0
+  for (const value of logged ?? []) {
+    if (value > maximum) maximum = value
+    if (value > 0n && value >= previous) {
+      if (grantCount > 0) replaced = true
+      grantCount++
+      inferred += value
+    }
+    if (value > 0n) previous = value
+  }
+  if (!replaced) return
+  // Direct increases name the increment, while their logs name the new
+  // balance. Count the logged grants only when more settings were observed.
+  if (
+    !permit2 &&
+    grantCount > grants.filter((value) => value > 0n).length &&
+    inferred > total
+  )
+    total = inferred
+  const cap = permit2 ? maxUint160 : maxUint256
+  const peak = total > cap ? cap : total > maximum ? total : maximum
+  return peak > final ? peak.toString() : undefined
+}
+
+export const reviewTokenApprovals = (
+  nftTokenApprovals: Hints["nftTokenApprovals"],
+  before: SliceWalletSnapshotValues,
+  after: SliceWalletSnapshotValues,
+  replayHints: Hints,
+  markUnresolved: (address: Address, kind: "allowance") => void
+) =>
+  [...nftTokenApprovals].flatMap<SliceWalletNftTokenApprovalChange>(
+    ([key, approval]) => {
+      const simulated = after.nftTokenApprovals.get(key)
+      if (simulated === undefined) {
+        markUnresolved(approval.collection, "allowance")
+        return []
+      }
+      // A token the calls mint has no approval to read before them.
+      const current = before.nftTokenApprovals.get(key) ?? zeroAddress
+      const temporarySpenders = replayHints.departed.has(key)
+        ? []
+        : [...(replayHints.tokenSpenders.get(key) ?? [])].filter(
+            (address) =>
+              !isAddressEqual(address, simulated) &&
+              !isAddressEqual(address, current)
+          )
+      return !temporarySpenders.length && isAddressEqual(current, simulated)
+        ? []
+        : [
+            {
+              ...(temporarySpenders.length ? { temporarySpenders } : {}),
+              collection: approval.collection,
+              current: isAddressEqual(current, zeroAddress) ? null : current,
+              simulated: isAddressEqual(simulated, zeroAddress)
+                ? null
+                : simulated,
+              tokenId: approval.tokenId.toString()
+            }
+          ]
+    }
+  )

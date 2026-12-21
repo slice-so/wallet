@@ -12,14 +12,17 @@ import {
   type Hex,
   keccak256,
   maxUint160,
+  maxUint256,
   multicall3Abi,
   padHex,
+  parseAbi,
   size,
   stringToHex,
   toBytes,
   toHex,
   zeroAddress
 } from "viem"
+import { encodeKernelCalls } from "./kernel/execution"
 import {
   sliceWalletEntryPoint,
   sliceWalletKernelAddresses,
@@ -40,6 +43,7 @@ import { SliceWalletPrefundError } from "./protocol/prefundError"
 import { getSliceWalletRootDummySignature } from "./rootValidator"
 import { parseJsonRpcPayload } from "./rpc/readPayload"
 import {
+  getSliceWalletReturnedAssets,
   getSliceWalletSimulationSignature,
   isSliceWalletSimulationSignature,
   simulateSliceWalletRootUserOperation
@@ -747,6 +751,192 @@ describe("exact wallet call simulation", () => {
     expect(decoded.args[1]).toBe(sliceWalletSimulationCaller)
   })
 
+  it("reviews peak approvals and returned transfers while leaving exact spends quiet", async () => {
+    const run = async (
+      settings: bigint[],
+      {
+        events = settings,
+        final = 0n,
+        refund = 0n,
+        other = false,
+        adjust = false
+      }: {
+        events?: bigint[]
+        final?: bigint
+        refund?: bigint
+        other?: boolean
+        adjust?: boolean
+      } = {}
+    ) => {
+      const approve = (amount: bigint, index: number) =>
+        ({
+          to: token,
+          data: encodeFunctionData({
+            abi: parseAbi([
+              "function approve(address,uint256)",
+              "function increaseAllowance(address,uint256)",
+              "function decreaseAllowance(address,uint256)"
+            ]),
+            functionName: !adjust
+              ? "approve"
+              : index === 0
+                ? "increaseAllowance"
+                : "decreaseAllowance",
+            args: [spender, amount]
+          })
+        }) as const
+      const spend = {
+        to: other ? operator : spender,
+        data: "0x12345678"
+      } as const
+      const calls = settings.map(approve)
+      const beforeSpend = settings[0] === 0n ? 2 : 1
+      const execution = encodeKernelCalls([
+        ...calls.slice(0, beforeSpend),
+        spend,
+        ...calls.slice(beforeSpend)
+      ])
+      const logs = [
+        ...events
+          .slice(0, beforeSpend)
+          .map((amount) => log(token, approvalTopic, account, spender, amount)),
+        log(token, transferTopic, account, other ? operator : recipient, 100n),
+        ...events
+          .slice(beforeSpend)
+          .map((amount) => log(token, approvalTopic, account, spender, amount)),
+        log(nativeEmitter, transferTopic, account, recipient, 100n),
+        log(nativeEmitter, transferTopic, recipient, account, refund),
+        log(token, transferTopic, recipient, account, refund)
+      ]
+      const snapshot = (after: boolean) =>
+        aggregate3Result(
+          walletSnapshot({
+            allowance: after ? final : adjust ? 110n : 0n,
+            deposit: 0n,
+            metadataReads: after,
+            native: after ? 897n + refund : 1000n,
+            tokenReads: [
+              {
+                balance: after ? 900n + refund : 1000n,
+                decimals: 6,
+                symbol: "TEST"
+              }
+            ]
+          })
+        )
+      return simulateSliceWalletRootUserOperation({
+        userOperation: { ...userOperation, callData: execution },
+        rpcUrl: "https://id.slice.so/v1/rpc/8453",
+        fetch: Object.assign(
+          async (_input: RequestInfo | URL, init?: RequestInit) => {
+            const body = JSON.parse(String(init?.body)) as SimulationRequest
+            if (body.method === "eth_getBlockByNumber")
+              return headBlockResponse(9n)
+            const malformed =
+              body.params[0].blockStateCalls[0]?.calls.length === 1
+                ? transferTopic
+                : approvalTopic
+            return respondToSimulation(
+              body,
+              [
+                ...logs,
+                {
+                  address: nft,
+                  topics: [malformed],
+                  data: encodeAbiParameters(
+                    [
+                      { type: "address" },
+                      { type: "address" },
+                      { type: "uint256" }
+                    ],
+                    [account, spender, 1n]
+                  )
+                }
+              ],
+              [() => snapshot(false), () => snapshot(true)]
+            )
+          },
+          { preconnect: fetch.preconnect }
+        )
+      })
+    }
+    const result = await run([maxUint256, 0n], { refund: 100n })
+    expect(result.allowanceDeltas).toMatchObject([
+      { peak: maxUint256.toString(), simulated: "0", spender }
+    ])
+    expect(result.unresolvedAssetChanges).toEqual([
+      { address: nft, kind: "allowance" },
+      { address: nft, kind: "balance" }
+    ])
+    expect(
+      getSliceWalletReturnedAssets(result).map(
+        ({ asset, received, transfers }) => [asset.symbol, received, transfers]
+      )
+    ).toEqual(
+      ["TEST", "ETH"].map((symbol) => [
+        symbol,
+        100n,
+        [{ amount: 100n, recipient }]
+      ])
+    )
+    expect(
+      getSliceWalletReturnedAssets(result, [
+        { currency: token, raw: 100n }
+      ]).map((group) => group.asset.symbol)
+    ).toEqual(["ETH"])
+    expect(
+      getSliceWalletReturnedAssets(result, [{ currency: token, raw: 99n }])
+    ).toHaveLength(2)
+    const small = await run([500n, 1n], { final: 1n, refund: 2n })
+    expect(small.allowanceDeltas).toMatchObject([
+      { peak: "501", simulated: "1", spender }
+    ])
+    expect(
+      getSliceWalletReturnedAssets(small).map((item) => item.received)
+    ).toEqual([2n, 2n])
+    for (const events of [
+      [0n, 100n],
+      [0n, 100n, 0n]
+    ]) {
+      const exact = await run([0n, 100n], { events })
+      expect(exact.allowanceDeltas).toEqual([])
+      expect(getSliceWalletReturnedAssets(exact)).toEqual([])
+    }
+    const single = await run([100n], { events: [100n, 0n] })
+    expect(single.allowanceDeltas).toEqual([])
+    for (const other of [false, true]) {
+      const cleared = await run([100n, 0n], { other })
+      expect(cleared.allowanceDeltas).toMatchObject([
+        { peak: "100", simulated: "0", spender }
+      ])
+    }
+    const increased = await run([10n, 15n], {
+      final: 5n,
+      events: [120n, 20n, 5n],
+      adjust: true
+    })
+    expect(increased.allowanceDeltas).toMatchObject([
+      { peak: "120", simulated: "5", spender }
+    ])
+    const capped = await run([maxUint256, 1n, 0n])
+    expect(capped.allowanceDeltas).toMatchObject([
+      { peak: maxUint256.toString(), spender }
+    ])
+    const nestedRenewal = await run([100n, 0n], {
+      final: 100n,
+      events: [100n, 0n, 100n]
+    })
+    expect(nestedRenewal.allowanceDeltas).toMatchObject([
+      { peak: "200", spender }
+    ])
+    const renewed = await run([100n, 100n, 0n], {
+      events: [100n, 0n, 100n, 0n]
+    })
+    expect(renewed.allowanceDeltas).toMatchObject([{ peak: "200", spender }])
+    const nested = await run([], { events: [100n, 100n, 0n] })
+    expect(nested.allowanceDeltas).toMatchObject([{ peak: "200", spender }])
+  })
+
   it("discloses replay activity that discovery did not hint", async () => {
     const fetchImpl = Object.assign(
       mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -1046,6 +1236,116 @@ describe("exact wallet call simulation", () => {
       permit2: [0n, 0],
       weth: 5n
     } as const satisfies Side
+
+    it("distinguishes spending a Permit2 grant from resetting it and a sale from a returned collectible", async () => {
+      const grant = {
+        ...permit2Log("approve"),
+        data: encodeAbiParameters(
+          [{ type: "uint160" }, { type: "uint48" }],
+          [25n, 1900000000]
+        )
+      }
+      const transfer = (from: Address, to: Address) => ({
+        address: nft,
+        data: "0x",
+        topics: [
+          transferTopic,
+          indexedAddress(from),
+          indexedAddress(to),
+          toHex(7n, { size: 32 })
+        ]
+      })
+      const logs = [
+        ...authorityLogs({ send: false }).slice(1),
+        grant,
+        log(token, transferTopic, account, recipient, 25n),
+        transfer(account, recipient)
+      ]
+      const spent = await simulateAuthority({
+        before: unset,
+        after: unset,
+        logs
+      })
+      expect(spent.result.allowanceDeltas).toEqual([])
+      expect(spent.result.nftTokenApprovals).toEqual([])
+      const renewed = await simulateAuthority({
+        before: unset,
+        after: unset,
+        logs: [
+          ...logs,
+          grant,
+          permit2Log("lockdown"),
+          transfer(recipient, account)
+        ]
+      })
+      expect(renewed.result.allowanceDeltas).toMatchObject([
+        { peak: "50", simulated: "0", spender }
+      ])
+      expect(renewed.result.nftTokenApprovals).toMatchObject([
+        { tokenId: "7", temporarySpenders: [nftSpender] }
+      ])
+    })
+
+    it("keeps temporary Permit2, collectible and operator grants after revocation", async () => {
+      const permit = {
+        ...permit2Log("approve"),
+        topics: [
+          keccak256(
+            stringToHex("Permit(address,address,address,uint160,uint48,uint48)")
+          ),
+          indexedAddress(account),
+          indexedAddress(token),
+          indexedAddress(spender)
+        ],
+        data: encodeAbiParameters(
+          [{ type: "uint160" }, { type: "uint48" }, { type: "uint48" }],
+          [maxUint160, 1900000000, 1]
+        )
+      }
+      for (const grant of [permit2Log("approve"), permit]) {
+        const { result } = await simulateAuthority({
+          before: unset,
+          after: unset,
+          logs: [
+            ...authorityLogs({ send: false, permit2: "lockdown" }).slice(1),
+            grant,
+            permit2Log("lockdown"),
+            {
+              address: nft,
+              data: "0x",
+              topics: [
+                approvalTopic,
+                indexedAddress(account),
+                indexedAddress(zeroAddress),
+                toHex(7n, { size: 32 })
+              ]
+            },
+            log(nft, approvalForAllTopic, account, operator, 1n),
+            log(nft, approvalForAllTopic, account, operator, 0n)
+          ]
+        })
+        expect(result.allowanceDeltas).toMatchObject([
+          { peak: maxUint160.toString(), simulated: "0", spender }
+        ])
+        expect(result.nftTokenApprovals).toEqual([
+          {
+            collection: nft,
+            tokenId: "7",
+            current: null,
+            simulated: null,
+            temporarySpenders: [nftSpender]
+          }
+        ])
+        expect(result.nftApprovals).toEqual([
+          {
+            collection: nft,
+            operator,
+            approved: false,
+            grantedThenRevoked: true
+          }
+        ])
+      }
+    })
 
     it("shows Permit2's spender, the collectible's spender and the unwrapped WETH sent on", async () => {
       const { bodies, result } = await simulateAuthority({
@@ -1576,6 +1876,8 @@ describe("exact wallet call simulation", () => {
 
     expect(result.balanceDeltas).toHaveLength(33)
     expect(result.allowanceDeltas).toHaveLength(32)
+    // The six sends beyond the trace limit also missed a balance read.
+    expect(result.outgoingChangesOmitted).toBe(46)
     expect(result.unresolvedAssetChanges).toHaveLength(46)
     expect(
       result.unresolvedAssetChanges.filter(({ kind }) => kind === "balance")

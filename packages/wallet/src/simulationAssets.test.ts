@@ -9,6 +9,10 @@ import {
   zeroAddress
 } from "viem"
 import { collectSliceWalletSimulationAssetChanges } from "./simulationAssets"
+import {
+  omittedSimulationChanges,
+  selectSimulationReads
+} from "./simulationSnapshots"
 
 const account = "0x1000000000000000000000000000000000000001"
 const counterparty = "0x2000000000000000000000000000000000000002"
@@ -494,4 +498,151 @@ describe("simulation asset discovery", () => {
     expect(changes.nftTransfers).toHaveLength(0)
     expect(changes.nftTransfersOmitted).toBe(0)
   })
+})
+
+test("keeps outgoing collectibles and called collections ahead of overflow", () => {
+  const transfer = (address: Address, from: Address, to: Address) => ({
+    address,
+    data: "0x" as const,
+    topics: [
+      topic("Transfer(address,address,uint256)"),
+      addressTopic(from),
+      addressTopic(to),
+      toHex(42n, { size: 32 })
+    ]
+  })
+  const grant = (address: Address) => ({
+    address,
+    data: toHex(1n, { size: 32 }),
+    topics: [
+      topic("ApprovalForAll(address,address,bool)"),
+      addressTopic(account),
+      addressTopic(operator)
+    ]
+  })
+  const logs = Array.from({ length: 64 }, (_, i) =>
+    toHex(i + 1, { size: 20 })
+  ).flatMap((address) => [
+    transfer(address, counterparty, account),
+    grant(address)
+  ])
+  const result = collectSliceWalletSimulationAssetChanges(
+    [...logs, transfer(erc721, account, counterparty), grant(erc1155)],
+    account,
+    new Set([erc1155, ...logs.slice(0, 126).map((log) => log.address)])
+  )
+  expect(result.nftTransfers).toHaveLength(64)
+  expect(result.nftTransfers[0]).toMatchObject({
+    collection: erc721,
+    direction: "out"
+  })
+  expect(result.nftTransfersOmitted).toBe(1)
+  expect(result.nftApprovals.size).toBe(64)
+  expect(result.nftApprovals.get(`${erc1155}:${operator}`)).toEqual({
+    collection: erc1155,
+    operator,
+    approved: true
+  })
+  const revocations = logs
+    .filter((_, index) => index % 2 === 1)
+    .map((item) => ({ ...item, data: toHex(0n, { size: 32 }) }))
+  const operators = collectSliceWalletSimulationAssetChanges(
+    [...revocations, grant(erc721)],
+    account,
+    new Set(revocations.map((item) => item.address))
+  )
+  expect(operators.nftApprovals.has(`${erc721}:${operator}`)).toBe(true)
+  expect(operators.outgoingChangesOmitted).toBe(0)
+  expect(result.nftApprovalsOmitted).toBe(1)
+  expect(result.outgoingChangesOmitted).toBe(1)
+})
+
+test("reserves snapshot reads for outgoing tokens and targeted unlimited approvals", () => {
+  const event = (address: Address, approval: boolean, out: boolean) => ({
+    address,
+    topics: [
+      topic(
+        approval
+          ? "Approval(address,address,uint256)"
+          : "Transfer(address,address,uint256)"
+      ),
+      addressTopic(out ? account : counterparty),
+      addressTopic(out ? counterparty : account)
+    ],
+    data: toHex(approval ? (1n << 256n) - 1n : 5n, { size: 32 })
+  })
+  const incoming = Array.from({ length: 64 }, (_, i) =>
+    event(toHex(i + 1, { size: 20 }), false, false)
+  )
+  const hints = collectSliceWalletSimulationAssetChanges(
+    [...incoming, event(erc20, false, true), event(erc20, true, true)],
+    account
+  )
+  const reads = selectSimulationReads(
+    hints,
+    new Set(incoming.map((log) => log.address))
+  )
+  expect(reads.tokenAddresses).toContain(erc20)
+  expect(reads.approvals.get(`${erc20}:${counterparty}`)).toEqual({
+    token: erc20,
+    spender: counterparty
+  })
+  expect(omittedSimulationChanges(reads, hints, hints, () => {})).toBe(0)
+  const grants = collectSliceWalletSimulationAssetChanges(
+    [
+      ...incoming.map(({ address }) => event(address, true, true)),
+      event(erc20, true, true)
+    ],
+    account
+  )
+  const capped = selectSimulationReads(grants, new Set([erc20]))
+  expect(capped.approvals.size).toBe(32)
+  expect(capped.approvals.has(`${erc20}:${counterparty}`)).toBe(true)
+  expect(omittedSimulationChanges(capped, grants, grants, () => {})).toBe(33)
+})
+
+test("ignores undecodable events for other accounts but reports unreadable participants", () => {
+  const unrelated = [
+    ["Transfer(address,address,uint256)", counterparty, operator],
+    ["Approval(address,address,uint256)", counterparty, operator],
+    ["ApprovalForAll(address,address,bool)", counterparty, operator],
+    [
+      "TransferSingle(address,address,address,uint256,uint256)",
+      operator,
+      counterparty,
+      operator
+    ],
+    [
+      "TransferBatch(address,address,address,uint256[],uint256[])",
+      operator,
+      counterparty,
+      operator
+    ]
+  ] as const
+  const logs = unrelated.map(
+    ([signature, ...addresses]) =>
+      ({
+        address: erc20,
+        data: "0x12",
+        topics: [topic(signature), ...addresses.map(addressTopic)]
+      }) as const
+  )
+  expect(
+    collectSliceWalletSimulationAssetChanges(logs, account).unread.size
+  ).toBe(0)
+  const unread = collectSliceWalletSimulationAssetChanges(
+    [
+      {
+        address: erc721,
+        data: "0x",
+        topics: [
+          topic("Transfer(address,address,uint256)"),
+          "0x",
+          addressTopic(operator)
+        ]
+      }
+    ],
+    account
+  )
+  expect([...unread.unread]).toEqual([[erc721, new Set(["balance"])]])
 })
