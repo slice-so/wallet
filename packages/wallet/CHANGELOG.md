@@ -1,5 +1,29 @@
 # @slicekit/wallet
 
+## 0.4.1
+
+### Patch Changes
+
+- Keep removed passkeys listed until deployed networks reach the removal version. Removing a passkey or turning recovery off also reaches networks that already hold newer settings.
+- Require review before another purchase when a payment nonce was used but recent EntryPoint events cannot confirm which operation ran.
+- Clear a grant's remaining Permit2 allowance during removal and lock connected accounts when disconnecting or revoking permissions.
+- Guardians sign a Sign-In with Ethereum message for Slice ID to list the accounts they can help recover.
+- Expose the Kernel typed-data signature parser and signing hash for verifying owner approvals.
+- The wallet permission policy type now includes `managementApprovalHash` for store management approvals.
+- Allow paymaster handlers to set an optional sponsorship limit in wei per operation.
+- Read root signers from packed approvals with either Kernel typed-data trailer and distinguish unreadable signatures in registry mode.
+- Recovery phrase searches skip invalid guardian sets, limit work per account and order matching accounts by their first install across networks.
+- Recovery setup checks that an existing permission allows every required recovery call before reusing it.
+- Keep a wallet connected after replacing a passkey’s quantum-safe key, including on networks still using the saved key or the original key.
+- Recognize wallet credential authorizations and Instant checkout terms before signing.
+- Resume the same recovery by wallet address and confirm each network before recording progress.
+- Show temporary approvals and returned transfers in transaction reviews and prioritize outgoing changes when the review reaches its limits.
+- Check that a saved creation passkey can still approve transactions before restoring a deployed wallet.
+- Require a trusted delegation authorization to verify an undeployed EIP-7702 sender.
+- Check that wallet deployment operations name the account their factory call creates.
+- Use the everyday nonce key for app operations and checkout replacements, limit paymaster requests to 64 KiB, and account for cross-chain costs when selecting relay operations.
+- Retry at a new nonce only after EntryPoint confirms that a different operation used the original nonce.
+
 ## 0.4.0
 
 ### Minor Changes
