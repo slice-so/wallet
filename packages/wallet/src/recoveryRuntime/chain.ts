@@ -45,6 +45,16 @@ const handleOpsGas =
   sliceWalletRecoveryOperationGas.preVerificationGas +
   2_900_000n
 
+export const verifyRecoveryChain = async (
+  client: SliceWalletRecoveryChain["publicClient"],
+  chainId: number
+) => {
+  if ((await client.getChainId()) !== chainId)
+    throw new Error(
+      `The RPC for ${client.chain.name} does not serve chain ${chainId}.`
+    )
+}
+
 /**
  * What each of `chainIds` holds of `account`'s root, for a recovery that
  * doesn't know its creation: whether it has code, and the released profile
@@ -140,21 +150,12 @@ export const connectSliceWalletRecoveryChain = ({
     chain: network.chain,
     transport: network.transport
   })
-  // Checked once it answers; a failed check is made again by the next read.
   let served: Promise<void> | null = null
   const verify = () => {
-    served ??= publicClient.getChainId().then(
-      (id) => {
-        if (id !== chainId)
-          throw new Error(
-            `The RPC for ${network.chain.name} does not serve chain ${chainId}.`
-          )
-      },
-      (error: unknown) => {
-        served = null
-        throw error
-      }
-    )
+    served ??= verifyRecoveryChain(publicClient, chainId).catch((error) => {
+      served = null
+      throw error
+    })
     return served
   }
   const walletClient = createWalletClient({

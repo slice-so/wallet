@@ -130,6 +130,7 @@ import { resumeSliceWalletRecoveryHandoff } from "./handoff"
 import { combineSliceWalletRecoveryTiming } from "./progress"
 import {
   checkpointSliceWalletRecoveryRequest,
+  findRecoveryCheckpoint,
   loadSliceWalletRecoverySession,
   retryExpiredRegistryChallenge,
   saveSliceWalletRecoverySession,
@@ -155,14 +156,8 @@ export const restoreSliceWalletPendingRecovery = ({
   accountIndex: number
   session: SliceWalletRecoverySession | null
 }): SliceWalletPendingRecovery | null => {
-  const sibling = session?.accounts.find(
-    (candidate) => candidate.accountIndex === accountIndex
-  )
-  if (
-    sibling?.requests === undefined ||
-    sibling.phase === "verified" ||
-    sibling.account.toLowerCase() !== account.toLowerCase()
-  ) {
+  const sibling = findRecoveryCheckpoint(session, account, accountIndex)
+  if (sibling?.requests === undefined || sibling.phase === "verified") {
     return null
   }
   return {
@@ -764,24 +759,15 @@ export const createSliceWalletRecoveryRuntime = async ({
       session: loadSession()
     })
   const loadCheckpoint = () =>
-    loadSession()?.accounts.find(
-      (candidate) =>
-        candidate.accountIndex === accountIndex &&
-        candidate.account.toLowerCase() === account.toLowerCase()
-    )
+    findRecoveryCheckpoint(loadSession(), account, accountIndex)
   /** The session that recorded this account's request. */
   const requireSession = () => {
     const session = loadSession()
-    const checkpoint = session?.accounts.find(
-      (candidate) => candidate.accountIndex === accountIndex
-    )
-    if (session === null || checkpoint === undefined) {
+    if (
+      session === null ||
+      !findRecoveryCheckpoint(session, account, accountIndex)
+    ) {
       throw new Error("The recovery checkpoint does not match this account.")
-    }
-    if (checkpoint.account.toLowerCase() !== account.toLowerCase()) {
-      throw new Error(
-        "The saved recovery checkpoint belongs to another account."
-      )
     }
     return session
   }
@@ -797,7 +783,7 @@ export const createSliceWalletRecoveryRuntime = async ({
     saveSliceWalletRecoverySession(storage, {
       ...session,
       accounts: session.accounts.map((candidate) =>
-        candidate.accountIndex === accountIndex
+        candidate.account.toLowerCase() === account.toLowerCase()
           ? { ...candidate, ...update }
           : candidate
       )
@@ -808,7 +794,7 @@ export const createSliceWalletRecoveryRuntime = async ({
     const session = loadSession()
     if (session === null) return
     const accounts = session.accounts.filter(
-      (candidate) => candidate.accountIndex !== accountIndex
+      (candidate) => candidate.account.toLowerCase() !== account.toLowerCase()
     )
     if (accounts.length === 0)
       storage.removeItem(sliceWalletRecoverySessionStorageKey)
@@ -977,6 +963,7 @@ export const createSliceWalletRecoveryRuntime = async ({
   const readRequestStates = (requests: readonly StoredRequest[]) =>
     Promise.all(
       coveredBy(requests).map(async (chain) => {
+        await chain.verify()
         const block = await chain.publicClient.getBlock()
         return {
           blockTimestamp: block.timestamp,
@@ -1005,6 +992,7 @@ export const createSliceWalletRecoveryRuntime = async ({
     for (const chain of coveredBy(requests)) {
       const request = forChain(requests, chain.chainId)
       try {
+        await chain.verify()
         if (!(await chain.readDeployed())) {
           if (chain.payer.deploy === undefined || creation === null)
             throw new Error("Its payer can't deploy the account.")
@@ -1585,11 +1573,18 @@ export const createSliceWalletRecoveryRuntime = async ({
     return loadRequests() ?? stored
   }
 
-  const readAuthorizationEpoch = () =>
-    authorizations.readEpoch(authorizationChain.publicClient, account)
+  const readAuthorizationEpoch = async () => {
+    await authorizationChain.verify()
+    return authorizations.readEpoch(authorizationChain.publicClient, account)
+  }
   /** The root on each chain the recovery ran on: the ones it verifies. */
   const readRoots = (owners: readonly Address[]) =>
-    Promise.all(recoveryChains().map((chain) => chain.readRoot(owners)))
+    Promise.all(
+      recoveryChains().map(async (chain) => {
+        await chain.verify()
+        return chain.readRoot(owners)
+      })
+    )
   /**
    * The authorization chain, once the recovery made its passkey the root
    * there: Slice ID checks sign-ins on it, and every app is signed out on
@@ -1885,6 +1880,7 @@ export const createSliceWalletRecoveryRuntime = async ({
               : forChain(stored, chain.chainId)
           return [
             (async () => {
+              if (standing === null) await chain.verify()
               const [deployed, block, balance, funding] = await Promise.all([
                 chain.readDeployed(),
                 chain.publicClient.getBlock(),
@@ -1987,6 +1983,7 @@ export const createSliceWalletRecoveryRuntime = async ({
       const recoveredRoot = await requireRecoveredRoot(
         "moving the root to Slice ID"
       )
+      await Promise.all(recoveryChains().map((chain) => chain.verify()))
       let pendingHandoff = parsePendingIdHandoff(
         storage.getItem(keys.pendingIdHandoff)
       )
@@ -2104,10 +2101,11 @@ export const createSliceWalletRecoveryRuntime = async ({
           "Execute recovery before invalidating app authorizations."
         )
       }
+      await requireAuthorizationChain().verify()
       // Sign-ins are recorded on the authorization chain, where recovery
       // made the recovered passkey the root.
       const root = await createRecoveredRootAccount(
-        requireAuthorizationChain(),
+        authorizationChain,
         recoveredRoot
       )
       await authorizationChain.assertFunded()

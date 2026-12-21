@@ -1775,6 +1775,44 @@ describe("recovery runtime", () => {
     ).toBe(true)
   })
 
+  it("does not credit a misdirected RPC with another chain's execution on resume", async () => {
+    const chains = await createChains({
+      account: keyAccount,
+      creationGuardians: keyGuardians
+    })
+    const [ethereum, baseChain] = chains
+    const options = runtimeOptions(chains)
+    const first = await createSliceWalletRecoveryRuntime({
+      ...options,
+      source: keySource
+    })
+    await first.propose()
+    advanceAll(chains, delay + 10n)
+    baseChain.faults.unreachableSends = 1
+    await expect(first.execute()).rejects.toBeInstanceOf(
+      SliceWalletRecoveryIncompleteError
+    )
+    const resumed = await createSliceWalletRecoveryRuntime({
+      ...options,
+      source: keySource,
+      connect: (id) => ({
+        ...options.connect(id),
+        transport: ethereum.network.transport
+      })
+    })
+    await expect(resumed.getStatus()).rejects.toThrow(
+      "does not serve chain 8453"
+    )
+    await expect(resumed.execute()).rejects.toThrow("does not serve chain 8453")
+    expect(readSession(options.storage)?.accounts[0]?.phase).toBe(
+      "rotation_proposed"
+    )
+    await first.execute()
+    expect(
+      (await first.getStatus()).chains.map(({ request }) => request)
+    ).toEqual(["executed", "executed"])
+  })
+
   it("recovers chains with different recovery pasts with one proposal and one execution signature, on a key none of them used", async () => {
     const chains = await createChains({
       account: keyAccount,
@@ -3417,6 +3455,53 @@ describe("recovery by a wallet, from the account's address alone", () => {
         }
       })
     ).rejects.toThrow("The network could not be reached to read the account.")
+  })
+
+  it("resumes a wallet opened by address before its account number was known", async () => {
+    const guardians = createSliceWalletRecoveryGuardians({
+      keys: [{ address: wallet.address, kind: "wallet" }],
+      threshold: 1
+    })
+    const { initConfig } = await buildRecoveryPermissionInitConfig({
+      recoveryGuardians: guardians
+    })
+    const account = await predictSliceWalletKernelAccountAddress({
+      chainId: base.id,
+      credential,
+      index: 5n,
+      recoveryGuardians: guardians
+    })
+    const chains = await createChains({ account, creationGuardians: guardians })
+    for (const chain of chains) chain.deploy()
+    const createReplacementCredential = mock(async () => replacement)
+    const options = runtimeOptions(chains, { createReplacementCredential })
+    const source = {
+      account,
+      allowedChainIds: [base.id],
+      kind: "wallet",
+      payer: privateKeyToAccount(payerKey),
+      provider: createWalletProvider().provider,
+      signerAddress: wallet.address
+    } as const
+    const first = await createSliceWalletRecoveryRuntime({ ...options, source })
+    const pending = await first.propose()
+    const later = await createSliceWalletRecoveryRuntime({
+      ...options,
+      source: {
+        ...source,
+        creation: {
+          accountIndex: 5,
+          credentialIdHash: credential.credentialIdHash,
+          credentialPublicKey: credential.publicKey,
+          factoryVersion: sliceWalletKernelV4Ep09R1DeploymentProfileId,
+          initConfig
+        }
+      }
+    })
+    expect(await later.propose()).toEqual(pending)
+    expect((await first.getStatus()).pending).toEqual(pending)
+    expect(createReplacementCredential).toHaveBeenCalledTimes(1)
+    expect(readSession(options.storage)?.accounts).toHaveLength(1)
   })
 
   it("sets the account up before journaling, so a later visit resumes from the address alone", async () => {

@@ -492,6 +492,51 @@ describe("recovery session checkpoints", () => {
       ).toBeNull()
   })
 
+  it("reconciles duplicate checkpoints without reviving an older request", () => {
+    const pending = createSession()
+    const verified = createSession("verified").accounts[0]
+    const done = { ...verified, accountIndex: 5 }
+    for (const accounts of [
+      [...pending.accounts, done],
+      [done, ...pending.accounts]
+    ]) {
+      expect(
+        parseSliceWalletRecoverySession(
+          JSON.stringify({ ...pending, accounts })
+        )?.accounts
+      ).toEqual([done])
+    }
+    const newer = {
+      ...pending.accounts[0],
+      accountIndex: 5,
+      requests: [createRequest(undefined, { requestKey: 123n })]
+    }
+    const newest = {
+      ...newer,
+      accountIndex: 2,
+      requests: [createRequest(undefined, { requestKey: 456n })]
+    }
+    for (const [accounts, expected] of [
+      [[...pending.accounts, newer], newer],
+      [[...pending.accounts, newer, newest], newest]
+    ] as const) {
+      expect(
+        parseSliceWalletRecoverySession(
+          JSON.stringify({ ...pending, accounts })
+        )?.accounts
+      ).toEqual([expected])
+    }
+    const next = checkpointSliceWalletRecoveryRequest({
+      account,
+      accountIndex: 5,
+      credential: temporaryCredential,
+      requests: [createRequest()],
+      session: pending,
+      storage: createStorage()
+    })
+    expect(next.accounts.map((row) => row.accountIndex)).toEqual([5])
+  })
+
   it("journals one request per account, a new passkey's replacing the last", () => {
     const storage = createStorage()
     const first = checkpointSliceWalletRecoveryRequest({

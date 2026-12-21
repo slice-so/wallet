@@ -5,6 +5,7 @@ import type {
   SliceWalletRecoveryNetwork,
   SliceWalletSavedRecovery
 } from "../types/recoveryRuntime"
+import { verifyRecoveryChain } from "./chain"
 import { combineSliceWalletRecoveryTiming } from "./progress"
 import {
   parseSliceWalletRecoverySession,
@@ -55,6 +56,7 @@ export const readSliceWalletSavedRecovery = async ({
           chain: network.chain,
           transport: network.transport
         })
+        await verifyRecoveryChain(client, chainId)
         const execution = splitKernelNonce(BigInt(proposal.nonce))
         const [state, config, block, nonce] = await Promise.all([
           getRecoveryState({

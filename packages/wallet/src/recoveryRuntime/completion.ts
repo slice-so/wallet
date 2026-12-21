@@ -5,18 +5,10 @@ import type {
   SliceWalletRecoverySession,
   SliceWalletRecoverySessionCredential
 } from "../types/recoveryRuntime"
-import { saveSliceWalletRecoverySession } from "./session"
-
-const selectedAccount = (
-  session: SliceWalletRecoverySession | null,
-  account: Address,
-  accountIndex: number
-) =>
-  session?.accounts.find(
-    (candidate) =>
-      candidate.accountIndex === accountIndex &&
-      candidate.account.toLowerCase() === account.toLowerCase()
-  )
+import {
+  findRecoveryCheckpoint,
+  saveSliceWalletRecoverySession
+} from "./session"
 
 /**
  * What reads the account's root on every chain a recovery ran on, asking
@@ -68,7 +60,7 @@ export const recordSliceWalletRecoveryCompletion = ({
   session: SliceWalletRecoverySession
   storage: Storage
 }) => {
-  const existing = selectedAccount(session, account, accountIndex)
+  const existing = findRecoveryCheckpoint(session, account, accountIndex)
   if (existing === undefined) {
     throw new Error("The recovery checkpoint does not match this account.")
   }
@@ -106,7 +98,7 @@ export const readSliceWalletRecoveryCompletion = async ({
   readRoots: SliceWalletRecoveryRootsRead
   session: SliceWalletRecoverySession | null
 }) => {
-  const checkpoint = selectedAccount(session, account, accountIndex)
+  const checkpoint = findRecoveryCheckpoint(session, account, accountIndex)
   const epochs = [checkpoint?.invalidatedEpoch, invalidatedEpoch].filter(
     (epoch): epoch is number => epoch !== undefined
   )

@@ -170,6 +170,19 @@ const connect = (chainId: number) => ({
 })
 
 describe("saved recovery", () => {
+  it("refuses a saved wait read from another network", async () => {
+    await expect(
+      readSliceWalletSavedRecovery({
+        chainIds: [mainnet.id, base.id],
+        connect: (id) => ({
+          ...connect(id),
+          transport: connect(mainnet.id).transport
+        }),
+        storage: storageWith(session)
+      })
+    ).rejects.toThrow("does not serve chain 8453")
+  })
+
   it("reads an unfinished recovery's waiting period without the key", async () => {
     const saved = await readSliceWalletSavedRecovery({
       chainIds: [mainnet.id, base.id],

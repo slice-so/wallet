@@ -66,6 +66,17 @@ const rollupCosts = (dataFee: bigint, operatorFee: bigint) =>
     }))
   })
 
+test("retries a failed chain check and shares a successful check per connection", async () => {
+  const { chain } = chainOf(true)
+  const read = spyOn(chain.publicClient, "getChainId")
+    .mockRejectedValueOnce(new Error("RPC unavailable"))
+    .mockResolvedValue(base.id)
+  await expect(chain.verify()).rejects.toThrow("RPC unavailable")
+  await Promise.all([chain.verify(), chain.verify()])
+  await chain.verify()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
 test("reserves Arbitrum data gas with room once and uses the actual bytes at submission", async () => {
   const { chain } = chainOf(true)
   spyOn(chain.publicClient, "estimateFeesPerGas").mockResolvedValue({

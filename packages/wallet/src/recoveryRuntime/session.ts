@@ -137,6 +137,20 @@ const isRequests = (
   )
 }
 
+// Only a recovery key derives multiple accounts by index. For a guardian,
+// the address identifies the account even before a lookup finds its index.
+export const findRecoveryCheckpoint = (
+  session: SliceWalletRecoverySession | null,
+  account: Address,
+  accountIndex: number
+) =>
+  session?.accounts.find(
+    (candidate) =>
+      (session.recoveryGuardians !== undefined ||
+        candidate.accountIndex === accountIndex) &&
+      candidate.account.toLowerCase() === account.toLowerCase()
+  )
+
 export const parseSliceWalletRecoverySession = (
   value: string | null
 ): SliceWalletRecoverySession | null => {
@@ -218,6 +232,16 @@ export const parseSliceWalletRecoverySession = (
         return null
       }
     }
+    // Older journals could hold both an address-only visit and a lookup.
+    // A verified root wins. Otherwise the last request is newest because
+    // checkpointing appends each new request and later updates keep its place.
+    parsed.accounts = parsed.accounts.filter((row, _index, rows) => {
+      const same = rows.filter(
+        (other) => other.account.toLowerCase() === row.account.toLowerCase()
+      )
+      const verified = same.find((other) => other.phase === "verified")
+      return row === (verified ?? same.at(-1))
+    })
     return parsed as SliceWalletRecoverySession
   } catch {
     return null
@@ -338,7 +362,7 @@ export const checkpointSliceWalletRecoveryRequest = ({
     ...session,
     accounts: [
       ...session.accounts.filter(
-        (candidate) => candidate.accountIndex !== accountIndex
+        (candidate) => candidate.account.toLowerCase() !== account.toLowerCase()
       ),
       {
         account,
