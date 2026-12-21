@@ -223,7 +223,7 @@
     "test:fork": "bash ./scripts/run-kernel-passkey-fork-test.sh",
     "test:e2e:two-chain": "bash ./scripts/run-wallet-two-chain-e2e.sh",
     "test:e2e:account-changes": "bash ./scripts/run-rotation-two-chain-e2e.sh",
-    "verify:chains": "bun scripts/verify-chain-deployments.ts",
+    "verify:chains": "bun --conditions=development scripts/verify-chain-deployments.ts",
     "type-check": "bun run generate:chains:check && bun run generate:lean-sphincs:check && bun check -p tsconfig.json",
     "format": "biome format --write",
     "lint": "biome lint --write && bun scripts/check-import-boundaries.ts",
