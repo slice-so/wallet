@@ -7,7 +7,7 @@
     },
     "packages/wallet": {
       "name": "@slicekit/wallet",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "@cipherman/pake-js": "0.1.1",
         "@scure/bip39": "2.5.0",

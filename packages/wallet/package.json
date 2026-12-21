@@ -211,19 +211,12 @@
     "./LICENSE-APACHE"
   ],
   "scripts": {
-    "admit:canary": "bun --conditions=development scripts/create-user-operation-canary.ts",
     "build": "bun run generate:chains:check && bun run generate:lean-sphincs:check && bun run build.ts",
     "generate:chains": "bun --conditions=development scripts/generate-chains.ts",
-    "lanes:check": "bun --conditions=development scripts/check-bundler-lanes.ts",
-    "lanes:check:local": "bash ./scripts/run-bundler-lanes-local.sh",
     "generate:chains:check": "bun --conditions=development scripts/generate-chains.ts --check",
     "generate:lean-sphincs": "bun scripts/generate-lean-sphincs-wasm.ts",
     "generate:lean-sphincs:check": "bun scripts/generate-lean-sphincs-wasm.ts --check",
-    "test": "bun --conditions=development test --timeout 20000 --path-ignore-patterns='**/*.fork.test.ts'",
-    "test:fork": "bash ./scripts/run-kernel-passkey-fork-test.sh",
-    "test:e2e:two-chain": "bash ./scripts/run-wallet-two-chain-e2e.sh",
-    "test:e2e:account-changes": "bash ./scripts/run-rotation-two-chain-e2e.sh",
-    "verify:chains": "bun --conditions=development scripts/verify-chain-deployments.ts",
+    "test": "bun --conditions=development test",
     "type-check": "bun run generate:chains:check && bun run generate:lean-sphincs:check && bun check -p tsconfig.json",
     "format": "biome format --write",
     "lint": "biome lint --write && bun scripts/check-import-boundaries.ts",
@@ -235,17 +228,20 @@
   "dependencies": {
     "@cipherman/pake-js": "0.1.1",
     "@scure/bip39": "2.5.0",
-    "@slicekit/abi": "workspace:*",
-    "ox": "catalog:",
-    "viem": "catalog:",
-    "zod": "catalog:"
+    "@slicekit/abi": "0.3.0",
+    "ox": "^1.10.7",
+    "viem": "^2.58.14",
+    "zod": "~4.6.7"
   },
   "devDependencies": {
-    "@slice/typescript-config": "workspace:*",
-    "@slicekit/commerce": "workspace:*",
-    "@types/node": "catalog:",
-    "fake-indexeddb": "catalog:",
-    "typescript": "catalog:"
+    "@types/node": "~26.6.12",
+    "fake-indexeddb": "^6.2.9",
+    "typescript": "7.1.2",
+    "bun-types": "1.5.0",
+    "esbuild": "^0.28.1",
+    "@biomejs/biome": "^2.6.11",
+    "rolldown": "1.5.1",
+    "rolldown-plugin-dts": "^0.31.0"
   },
   "repository": {
     "type": "git",
