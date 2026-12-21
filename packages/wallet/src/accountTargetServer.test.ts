@@ -268,9 +268,13 @@ describe("bringing a chain to the target from the server entry", () => {
   })
 
   test("keeps the removed list bounded from what the chains' states still hold", () => {
-    // A chain that took the removal: the tablet is gone, whatever version
-    // the chain is marked with.
-    const applied = stateOf({ owners: [owner] })
+    expect(
+      selectSliceWalletAccountTargetRemoved({
+        chains: [{ chainId, state: stateOf({ owners: [owner] }) }],
+        removed: target.removed
+      })
+    ).toEqual({ removed: target.removed })
+    const applied = stateOf({ owners: [owner], version: 1n })
     expect(
       selectSliceWalletAccountTargetRemoved({
         chains: [
@@ -286,8 +290,7 @@ describe("bringing a chain to the target from the server entry", () => {
         removed: target.removed
       })
     ).toEqual({ removed: [] })
-    // A version marker says nothing: marked, the chain still holds the
-    // tablet, and the entry stays.
+    // A higher version alone cannot drop an entry while the tablet remains.
     expect(
       selectSliceWalletAccountTargetRemoved({
         chains: [{ chainId, state: stateOf({ version: 9n }) }],

@@ -329,6 +329,13 @@ export const getSliceWalletAccountTargetSettings = ({
   }
 }
 
+const belowRemoval = (
+  state: SliceWalletAccountStateWithoutDigest,
+  version: number
+) =>
+  getSliceWalletAccountTargetMarkers({ state, targetHash: null }).version <
+  BigInt(version)
+
 /**
  * Whether a chain is in line with `target`: the same bounded read shows
  * every field applied. Its root holds exactly the target's owners, no
@@ -337,9 +344,8 @@ export const getSliceWalletAccountTargetSettings = ({
  * method's id, whatever its settings. With null, there is no target to be
  * behind.
  *
- * The chain's state says so, and only the state. The markers do not: they
- * bind a signature to a target and keep an older row from being applied,
- * and anyone can set them on a chain by sending it another chain's batch.
+ * A deployed chain must also be past every removed owner's add copy.
+ * A marker alone never proves that the settings were applied.
  * This is the one place that decides it, for the rule
  * (`resolveSliceWalletAccountTargetAction`) and for a passkey that reports
  * where a chain stands before and after a change.
@@ -363,6 +369,8 @@ export const holdsSliceWalletAccountTarget = ({
   const parsed = parseSliceWalletAccountTarget(target)
   const root = getSliceWalletAccountTargetRoot({ creation, state })
   if (
+    (state.deployed &&
+      parsed.removed.some(({ version }) => belowRemoval(state, version))) ||
     root === null ||
     !root.complete ||
     root.owners.length !== parsed.owners.length ||
@@ -490,9 +498,9 @@ export const resolveSliceWalletAccountTargetOnChain = ({
  * (`resolveSliceWalletAccountTargetOnChain`, with the row's signer).
  *
  * Authority is read from the chain's state, never from the row: a target a
- * passkey signed reaches no chain where that passkey is no owner. So is
- * whether the chain is in line: the markers bind the signature to the
- * target and keep an older row out, and say nothing of the settings.
+ * passkey signed reaches no chain where that passkey is no owner.
+ * A deployed chain is in line only when its settings match and its
+ * version has reached every owner removal. Markers alone never suffice.
  * `state` must cover the row's target, its signer and `acting`
  * (`getSliceWalletAccountTargetScope`).
  */
@@ -536,9 +544,10 @@ export const resolveSliceWalletAccountTargetAction = async ({
 
 /**
  * Keeps a removed passkey until no home chain holds it as an owner of its
- * root. Missing reads and chains without the account keep the entry. Past
- * sixteen entries, drop the oldest entries that only chains without the
- * account hold back. The current write keeps its own removals, even when
+ * root and every deployed chain has reached the removal. Missing reads and
+ * chains without the account keep the entry. Past sixteen entries, drop
+ * the oldest entries that only chains without the account hold back.
+ * The current write keeps its own removals, even when
  * every chain already applied them.
  *
  * Every state covers every entry (`getSliceWalletAccountTargetScope`). If
@@ -564,6 +573,7 @@ export const selectSliceWalletAccountTargetRemoved = ({
         ({ state }) =>
           state === null ||
           !state.deployed ||
+          belowRemoval(state, entry.version) ||
           isSliceWalletAccountTargetOwner({
             creation: undefined,
             credential: entry,

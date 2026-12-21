@@ -51,8 +51,9 @@ export const targetReadingOf = (creation: SliceWalletRelayCreation | null) => ({
  * Whether the chain `state` was read from is in line with the account's
  * `target`: the state shows every field applied
  * (`holdsSliceWalletAccountTarget`), read as a relay reads a chain
- * (`getSliceWalletRelayScope`). The chain's markers are not asked: anyone
- * can set them there by sending it another chain's batch.
+ * (`getSliceWalletRelayScope`). A deployed chain must also be past every
+ * removed owner's add copy. A marker alone never proves the settings
+ * were applied.
  */
 export const holdsSliceWalletRelayTarget = ({
   creation,

@@ -875,11 +875,30 @@ describe("the removed passkeys the next target lists", () => {
       }))
     )
 
+  test("a missed add and removal need only the markers before pruning", async () => {
+    const chain = chainWith()
+    await apply(chain, target())
+    const removed = [entry(phone, 3)]
+    const goal = target({ removed, version: 3 })
+    const { state } = await stateFor(chain, goal)
+    expect(holdsSliceWalletAccountTarget({ state, target: goal })).toBe(false)
+    const retained = async () =>
+      selectSliceWalletAccountTargetRemoved({
+        chains: await statesOf([{ chain, chainId }], removed),
+        removed,
+        retainingVersion: 4
+      })
+    expect(await retained()).toEqual({ removed })
+    const built = await apply(chain, goal)
+    expect(built.operations).toEqual([built.markers])
+    expect(await retained()).toEqual({ removed: [] })
+  })
+
   test("drop an entry once no chain holds its passkey", async () => {
     const removed = [entry(phone, 2), entry(tablet, 3)]
     const holding = chainWith([phone])
     const clean = chainWith()
-    expect(
+    const retained = async () =>
       selectSliceWalletAccountTargetRemoved({
         chains: await statesOf(
           [
@@ -890,7 +909,15 @@ describe("the removed passkeys the next target lists", () => {
         ),
         removed
       })
-    ).toEqual({ removed: [entry(phone, 2)] })
+    const markers = buildSliceWalletAccountTargetMarkerCalls({
+      account,
+      targetHash: hashSliceWalletAccountTarget(target({ removed, version: 3 })),
+      version: 3
+    })
+    expect(holding.execute(markers)).toBe(true)
+    expect(await retained()).toEqual({ removed })
+    expect(clean.execute(markers)).toBe(true)
+    expect(await retained()).toEqual({ removed: [entry(phone, 2)] })
     expect(holding.execute([removeOwnerCall(phone)])).toBe(true)
     expect(
       selectSliceWalletAccountTargetRemoved({
@@ -937,13 +964,16 @@ describe("the removed passkeys the next target lists", () => {
 
   test("keep the change being written's own removals", async () => {
     const removed = [entry(phone, 2), entry(tablet, 3)]
-    expect(
+    const chain = chainWith()
+    const retained = async () =>
       selectSliceWalletAccountTargetRemoved({
-        chains: await statesOf([{ chain: chainWith(), chainId: 1 }], removed),
+        chains: await statesOf([{ chain, chainId: 1 }], removed),
         removed,
         retainingVersion: 3
       })
-    ).toEqual({ removed: [entry(tablet, 3)] })
+    expect(await retained()).toEqual({ removed })
+    await apply(chain, target({ removed, version: 3 }))
+    expect(await retained()).toEqual({ removed: [entry(tablet, 3)] })
   })
 
   test("drop the oldest held back only by chains without the account past sixteen, and refuse while chains with it hold the list full", async () => {

@@ -156,7 +156,8 @@ export type SliceWalletRelayStep =
  *   deployed by copies that stop short of the target.
  *
  * Whether a chain is in line with the target is read from its state
- * (`holdsSliceWalletAccountTarget`), never from its markers.
+ * (`holdsSliceWalletAccountTarget`). A deployed chain must also have
+ * reached every owner removal's version.
  */
 export type SliceWalletRelayChainRefusal =
   | "behind"

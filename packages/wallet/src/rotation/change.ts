@@ -163,7 +163,10 @@ export const prepareSliceWalletAccountChange = ({
   stops = [],
   target
 }: {
-  chains: readonly SliceWalletAccountChangeChain[]
+  chains: readonly (SliceWalletAccountChangeChain & {
+    preserveAheadMarkers?: boolean
+    recoveryMethods?: readonly SliceWalletAccountTargetRecovery[]
+  })[]
   /** How the account is created: KernelFactory's call, and its owners and recovery. */
   creation: SliceWalletAccountTargetCreation & {
     call: SliceWalletAccountCreation
@@ -224,7 +227,14 @@ export const prepareSliceWalletAccountChange = ({
   ]
   const operations: SliceWalletAccountChangeOperation[] = []
   const skipped: SliceWalletAccountChangeSkip[] = []
-  for (const { chainId, evictions = [], quote, state } of chains) {
+  for (const {
+    chainId,
+    evictions = [],
+    preserveAheadMarkers = false,
+    recoveryMethods: local = [],
+    quote,
+    state
+  } of chains) {
     const skip = (reason: SliceWalletAccountChangeSkip["reason"]) => {
       skipped.push({ chainId, reason })
     }
@@ -289,7 +299,8 @@ export const prepareSliceWalletAccountChange = ({
         evictions: evicting,
         ...(factoryVersion === undefined ? {} : { factoryVersion }),
         own,
-        recoveryMethods: named,
+        preserveAheadMarkers,
+        recoveryMethods: preserveAheadMarkers ? local : [...named, ...local],
         state,
         stops,
         target

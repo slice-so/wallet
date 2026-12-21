@@ -129,6 +129,7 @@ const stepsOf = ({
   chainId,
   creation,
   factoryVersion,
+  preserve,
   recoveryMethods,
   state,
   stops,
@@ -138,6 +139,7 @@ const stepsOf = ({
   chainId: number
   creation: SliceWalletAccountTargetCreation | undefined
   factoryVersion: string | undefined
+  preserve: boolean
   recoveryMethods: readonly SliceWalletAccountTargetRecovery[]
   state: SliceWalletAccountStateWithoutDigest
   stops: readonly SliceWalletRecoveryStopRequest[]
@@ -179,7 +181,7 @@ const stepsOf = ({
   const wanted = new Set(target.owners.map(ownerIdOf))
   for (const owner of target.owners) {
     const id = ownerIdOf(owner)
-    if (root.owners.includes(id)) continue
+    if (preserve || root.owners.includes(id)) continue
     if (
       state.deployed &&
       state.root.removed.some((removed) => removed.toLowerCase() === id)
@@ -190,6 +192,7 @@ const stepsOf = ({
   for (const owner of root.owners)
     if (!wanted.has(owner)) add([ownerCall("removeOwner", owner)])
 
+  if (preserve && target.recovery !== null) return steps
   const wantedMethod = target.recovery?.permissionId.toLowerCase() ?? null
   const methods = new Map(
     [
@@ -287,8 +290,8 @@ const stepsOf = ({
  * once the operation that deploys it runs. `recoveryMethods` are the methods
  * a chain that has the account may hold besides the target's.
  *
- * It throws for a chain marked above the target or with another target at
- * its version (the row is stale there), under a raised floor, for a chain
+ * Unless preserveAheadMarkers is set, a later or conflicting marker throws.
+ * It also throws under a raised floor, for a chain
  * no owner change brings to the target (`stepsOf`), and for a state that
  * does not cover the target (`getSliceWalletAccountTargetScope`). Whether
  * the target may be applied at all is
@@ -301,6 +304,7 @@ export const buildSliceWalletAccountTargetCalls = ({
   factoryVersion,
   limit = maxAcceptedSliceCallsPerBatch,
   own = [],
+  preserveAheadMarkers: preserve = false,
   recoveryMethods = [],
   state,
   stops = [],
@@ -317,6 +321,8 @@ export const buildSliceWalletAccountTargetCalls = ({
   /** What the passkey was doing: its calls ride in the last operation. */
   own?: readonly SliceWalletAccountTargetCall[]
   recoveryMethods?: readonly SliceWalletAccountTargetRecovery[]
+  /** Only take settings off, keeping later or conflicting markers intact. */
+  preserveAheadMarkers?: boolean
   state: SliceWalletAccountStateWithoutDigest
   /**
    * Requests to end on this chain, from the account's stored stops
@@ -340,10 +346,11 @@ export const buildSliceWalletAccountTargetCalls = ({
     state,
     targetHash: null
   })
-  if (floor !== 0n || BigInt(target.version) < version)
+  if (floor !== 0n || (!preserve && BigInt(target.version) < version))
     throw new Error("The chain is not behind this target.")
-  const marked = BigInt(target.version) === version
+  const marked = preserve || BigInt(target.version) === version
   if (
+    !preserve &&
     marked &&
     getSliceWalletAccountTargetMarkers({ state, targetHash }).holdsTarget !==
       true
@@ -357,6 +364,7 @@ export const buildSliceWalletAccountTargetCalls = ({
     chainId,
     creation,
     factoryVersion,
+    preserve,
     recoveryMethods,
     state,
     stops,
