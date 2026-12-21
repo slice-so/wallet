@@ -36,6 +36,7 @@ import {
   isSameSliceWalletRecoveryGuardians,
   type SliceWalletFrameSession,
   type SliceWalletPermissionAuthorization,
+  sliceWalletOwnerKeyPattern,
   type WalletCall,
   type WalletPolicyDescriptor
 } from "../protocol/index"
@@ -434,16 +435,18 @@ const createSliceWalletChainRuntime = (
     }
   }
 
-  const createRootAccount = async (
-    credential: SliceWalletRegistryCredential
+  const toActiveWallet = async (
+    credential: SliceWalletRegistryCredentialLookup,
+    savedOwnerKey?: Hex
   ) => {
-    const { address, initConfig } =
-      await assertSliceWalletRegistryAccountIdentity({
-        chainId: config.chain.id,
-        client: publicClient,
-        credential
-      })
-    return createSliceWalletCeremonyKernelAccount({
+    const identity = await assertSliceWalletRegistryAccountIdentity({
+      ...(savedOwnerKey ? { savedOwnerKey } : {}),
+      chainId: config.chain.id,
+      client: publicClient,
+      credential
+    })
+    const { address, initConfig } = identity
+    const rootAccount = await createSliceWalletCeremonyKernelAccount({
       address,
       ceremonyBroker: config.ceremonyBroker,
       ceremonyMode: config.ceremonyMode,
@@ -474,13 +477,11 @@ const createSliceWalletChainRuntime = (
       surfaceCache: rootSurface,
       window: browserWindow
     })
-  }
-
-  const toActiveWallet = async (
-    credential: SliceWalletRegistryCredentialLookup
-  ) => {
-    const rootAccount = await createRootAccount(credential)
-    return { credential, rootAccount }
+    return {
+      credential,
+      rootAccount,
+      matchedKey: "matchedKey" in identity ? identity.matchedKey : undefined
+    }
   }
 
   const hydrate = async () => {
@@ -510,7 +511,7 @@ const createSliceWalletChainRuntime = (
         }
       }
       // Start alongside the lookup. A registry row naming a different key
-      // is discarded below. Later credentials are checked by createRootAccount.
+      // is discarded below. Later credentials are checked by toActiveWallet.
       const readCreationRoot = async (
         credential: SliceWalletRegistryCredential
       ) => {
@@ -539,30 +540,38 @@ const createSliceWalletChainRuntime = (
         credential: SliceWalletRegistryCredentialLookup,
         registryAnswered: boolean
       ) => {
-        const matches = (root: Awaited<typeof ownership>) => {
+        const matchingKey = (
+          root: Awaited<typeof ownership>,
+          candidate: SliceWalletRegistryCredential
+        ) => {
           if (root == null) return root
           try {
-            assertSliceWalletDeployedCredentialIdentity({ credential, root })
-            return true
+            return assertSliceWalletDeployedCredentialIdentity({
+              credential: candidate,
+              root
+            })
           } catch {
             return false
           }
         }
         const checkOwnership = async () => {
-          const valid = matches(await ownership)
+          const savedMatch = matchingKey(await ownership, metadata)
           // The lookup may reveal a renewal the speculative read missed.
           const key = credential.ownerKey?.toLowerCase()
           if (
-            valid !== false ||
+            savedMatch !== false ||
             !key ||
             key === metadata.publicKey.toLowerCase() ||
             key === metadata.ownerKey?.toLowerCase()
           )
-            return valid
-          return readCreationRoot(credential).then(matches, () => undefined)
+            return savedMatch
+          return readCreationRoot(credential).then(
+            (root) => matchingKey(root, credential),
+            () => undefined
+          )
         }
         let timer: ReturnType<typeof setTimeout> | undefined
-        const valid = registryAnswered
+        const creationKey = registryAnswered
           ? await Promise.race([
               checkOwnership(),
               new Promise<undefined>((resolve) => {
@@ -570,17 +579,36 @@ const createSliceWalletChainRuntime = (
               })
             ]).finally(() => clearTimeout(timer))
           : await checkOwnership()
-        if (valid === undefined && !registryAnswered) return null
-        if (valid === false) {
+        if (creationKey === undefined && !registryAnswered) return null
+        if (creationKey === false) {
           clearInvalidSnapshot()
           return null
         }
-        const resolved = await toActiveWallet(credential)
+        const resolved = await toActiveWallet(credential, metadata.ownerKey)
         if (
           config.getAccountGeneration() !== generation ||
           hydrationPromise !== pending
         ) {
           return null
+        }
+        // Keep a saved renewal while this chain still uses it.
+        const matchedKey = creationKey ?? resolved.matchedKey
+        const ownerKey = credential.ownerKey
+        if (
+          ownerKey &&
+          sliceWalletOwnerKeyPattern.test(ownerKey) &&
+          ownerKey.toLowerCase() !== metadata.ownerKey?.toLowerCase() &&
+          (!metadata.ownerKey || matchedKey !== metadata.ownerKey)
+        ) {
+          const current = readStoredSliceWalletAccount(storage)
+          if (
+            current &&
+            isAddressEqual(current.accountAddress, metadata.accountAddress) &&
+            current.credentialIdHash === metadata.credentialIdHash &&
+            current.publicKey === metadata.publicKey &&
+            current.ownerKey === metadata.ownerKey
+          )
+            writeStoredSliceWalletAccount(storage, { ...current, ownerKey })
         }
         activeWallet = resolved
         keepRootSurface()

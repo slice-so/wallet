@@ -89,10 +89,13 @@ export const readSettledOperationHash = async (
 export const isSliceUserOperationUnincludable = async ({
   client,
   hashes,
+  onIncluded,
   operation
 }: {
   client: Client
   hashes?: readonly Hex[]
+  /** Report a held operation seen at EntryPoint even while its receipt is missing. */
+  onIncluded?: () => void
   operation: { nonce: bigint; sender: Address; validUntil?: number }
 }) => {
   const head = await getBlock(client, { blockTag: "latest" })
@@ -119,11 +122,13 @@ export const isSliceUserOperationUnincludable = async ({
     settled.number,
     hashes
   ).catch(() => [])
-  return !logs.some((log) =>
+  const ran = logs.some((log) =>
     hashes.some(
       (hash) => hash.toLowerCase() === log.args.userOpHash.toLowerCase()
     )
   )
+  if (ran) onIncluded?.()
+  return !ran
 }
 
 /**
@@ -140,7 +145,7 @@ export const resolveSliceUserOperations = async <Receipt>({
   readReceipt
 }: {
   hashes: readonly Hex[]
-  isUnincludable: () => Promise<boolean>
+  isUnincludable: (onIncluded: () => void) => Promise<boolean>
   /** Null while the operation has no receipt. */
   readReceipt: (hash: Hex) => Promise<Receipt | null>
 }) => {
@@ -154,7 +159,17 @@ export const resolveSliceUserOperations = async <Receipt>({
   }
   const included = await readIncluded()
   if (included !== null) return included
-  if (!(await isUnincludable().catch(() => false)))
-    return { status: "pending" as const }
-  return (await readIncluded()) ?? { status: "dropped" as const }
+  let ran = false
+  const unincludable = await isUnincludable(() => {
+    ran = true
+  }).catch(() => false)
+  if (!unincludable && !ran) return { status: "pending" as const }
+  const receipt = await readIncluded()
+  if (receipt !== null) return receipt
+  if (!ran) return { status: "dropped" as const }
+  return {
+    status: "pending" as const,
+    /** EntryPoint recorded a held operation. Only its receipt is pending. */
+    ran: true as const
+  }
 }

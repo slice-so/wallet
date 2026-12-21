@@ -1,4 +1,4 @@
-import { type Address, isAddressEqual } from "viem"
+import { type Address, type Hex, isAddressEqual } from "viem"
 import { readSliceWalletRoot } from "../protocol/authorization"
 import {
   getSliceWalletOwnerId,
@@ -51,10 +51,20 @@ type CredentialKeys = Pick<
 >
 
 // Networks may apply the same key change at different times.
-const credentialKeys = ({ publicKey, ownerKey }: CredentialKeys) =>
-  ownerKey && ownerKey.toLowerCase() !== publicKey.toLowerCase()
-    ? [publicKey, ownerKey]
-    : [publicKey]
+const credentialKeys = (
+  { publicKey, ownerKey }: CredentialKeys,
+  savedOwnerKey?: Hex
+) => {
+  const keys = [publicKey]
+  for (const key of [ownerKey, savedOwnerKey]) {
+    if (
+      key &&
+      !keys.some((candidate) => candidate.toLowerCase() === key.toLowerCase())
+    )
+      keys.push(key)
+  }
+  return keys
+}
 
 /**
  * The owners of a deployed account's root among `credential`'s, on the
@@ -64,18 +74,22 @@ export const readSliceWalletCredentialOwnership = ({
   account,
   chainId,
   client,
-  credential
+  credential,
+  savedOwnerKey
 }: {
   account: Address
   chainId: number
   client: SliceWalletPublicClient
   credential: CredentialKeys
+  savedOwnerKey?: Hex
 }) =>
   readSliceWalletRoot({
     account,
     chainId,
     client,
-    owners: credentialKeys(credential).map((key) => getSliceWalletOwnerId(key))
+    owners: credentialKeys(credential, savedOwnerKey).map((key) =>
+      getSliceWalletOwnerId(key)
+    )
   })
 
 /**
@@ -85,26 +99,29 @@ export const readSliceWalletCredentialOwnership = ({
  */
 export const assertSliceWalletDeployedCredentialIdentity = ({
   credential,
-  root
+  root,
+  savedOwnerKey
 }: {
   credential: CredentialKeys
+  savedOwnerKey?: Hex
   root: Awaited<ReturnType<typeof readSliceWalletCredentialOwnership>>
 }) => {
   if (root.installHash === null)
     throw new Error("A Slice Wallet account must be deployed.")
-  if (
-    !credentialKeys(credential).some((publicKey) =>
-      isSliceWalletRootOwner({ owners: root.signers, publicKey })
-    )
+  const key = credentialKeys(credential, savedOwnerKey).find((publicKey) =>
+    isSliceWalletRootOwner({ owners: root.signers, publicKey })
   )
+  if (!key)
     throw new Error(
       "Deployed Slice Wallet passkey does not match local metadata."
     )
+  return key
 }
 
 export const assertSliceWalletRegistryAccountIdentity = async (
   parameters: Parameters<typeof deriveSliceWalletRegistryAccountAddress>[0] & {
     client: SliceWalletPublicClient
+    savedOwnerKey?: Hex
   }
 ) => {
   const derived = await deriveSliceWalletRegistryAccountAddress(parameters)
@@ -116,16 +133,15 @@ export const assertSliceWalletRegistryAccountIdentity = async (
     // A recovery's passkey and one added after the account's creation keep
     // the account's original address. Their registry rows prove no
     // authority; its chain must hold this key as an owner.
-    assertSliceWalletDeployedCredentialIdentity({
-      credential,
+    const matchedKey = assertSliceWalletDeployedCredentialIdentity({
+      ...parameters,
       root: await readSliceWalletCredentialOwnership({
+        ...parameters,
         account: credential.accountAddress,
-        chainId: parameters.chainId ?? client.chain?.id ?? 8453,
-        client,
-        credential
+        chainId: parameters.chainId ?? client.chain?.id ?? 8453
       })
     })
-    return { ...derived, address: credential.accountAddress }
+    return { ...derived, address: credential.accountAddress, matchedKey }
   }
   if (!isAddressEqual(derived.address, credential.accountAddress))
     throw new Error("Slice Wallet registry account does not match its root.")

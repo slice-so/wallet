@@ -1728,13 +1728,16 @@ describe("generic grants at runtime", () => {
 
   type StoredGrant = Awaited<ReturnType<typeof storeGrant>>
 
+  type GrantCredential = Omit<StoredGrant["credential"], "registrationKind"> &
+    SliceWalletRegistryCredential
+
   /** A runtime on Anvil whose signer frame answers with `frame`. */
   const createGrantRuntime = ({
     credential,
     fetch,
     frame
   }: {
-    credential: StoredGrant["credential"]
+    credential: GrantCredential
     fetch: typeof globalThis.fetch
     frame: (
       method: string,
@@ -1825,6 +1828,67 @@ describe("generic grants at runtime", () => {
     })
   }
 
+  for (const outage of [false, true]) {
+    test(`reuses a renewed key on reload with the registry ${outage ? "offline" : "online"}`, async () => {
+      const { credential, wallet } = await storeGrant("2")
+      const ownerKey = testOwnerKey(`0x04${"33".repeat(64)}`, "renewed")
+      writeStoredSliceWalletAccount(storage, {
+        ...storedAccount(account),
+        accountAddress: wallet
+      })
+      const first = creationRuntime({ ...credential, ownerKey }, ownerKey)
+      try {
+        expect(await first.runtime.getAccounts()).toEqual([wallet])
+      } finally {
+        first.runtime.destroy()
+      }
+      const second = creationRuntime(
+        { ...credential, ownerKey },
+        ownerKey,
+        outage
+      )
+      try {
+        expect(await second.runtime.getAccounts()).toEqual([wallet])
+        expect(second.held.requests).toEqual(["eth_call"])
+        expect(
+          readStoredSliceWalletGrant(storage, chain.id, wallet)
+        ).not.toBeNull()
+        expect(readStoredSliceWalletAccount(storage)?.ownerKey).toBe(ownerKey)
+      } finally {
+        second.runtime.destroy()
+      }
+    })
+  }
+
+  test.each(["initial", "added", "existing_account"] as const)(
+    "keeps the first renewed key for %s while the chain trails a second renewal",
+    async (registrationKind) => {
+      const { credential, wallet } = await storeGrant("2")
+      const first = testOwnerKey(`0x04${"33".repeat(64)}`, "first")
+      const second = testOwnerKey(`0x04${"33".repeat(64)}`, "second")
+      writeStoredSliceWalletAccount(storage, {
+        ...storedAccount(account),
+        accountAddress: wallet,
+        registrationKind,
+        ownerKey: first
+      })
+      const { runtime, held } = creationRuntime(
+        { ...credential, registrationKind, ownerKey: second },
+        first
+      )
+      try {
+        expect(await runtime.getAccounts()).toEqual([wallet])
+        expect(held.requests).toEqual(["eth_call"])
+        expect(readStoredSliceWalletAccount(storage)?.ownerKey).toBe(first)
+        expect(
+          readStoredSliceWalletGrant(storage, chain.id, wallet)
+        ).not.toBeNull()
+      } finally {
+        runtime.destroy()
+      }
+    }
+  )
+
   test("restores from the registry while the ownership RPC hangs", async () => {
     const { credential, wallet } = await storeGrant("2")
     writeStoredSliceWalletAccount(storage, {
@@ -1864,8 +1928,9 @@ describe("generic grants at runtime", () => {
   })
 
   function creationRuntime(
-    credential: StoredGrant["credential"] & { ownerKey?: Hex },
-    key: Hex
+    credential: GrantCredential,
+    key: Hex,
+    outage = false
   ) {
     const wallet = credential.accountAddress
     const held = createRootChain({
@@ -1882,7 +1947,10 @@ describe("generic grants at runtime", () => {
       fetch: Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const request = new Request(input, init)
-          if (request.url !== rpcUrl) return Response.json(credential)
+          if (request.url !== rpcUrl)
+            return outage
+              ? Response.json({ error: "offline" }, { status: 503 })
+              : Response.json(credential)
           const rpc = (await request.json()) as {
             id: number
             method: "eth_call" | "eth_getCode"
