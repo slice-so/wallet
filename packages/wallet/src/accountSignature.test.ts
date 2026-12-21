@@ -435,6 +435,40 @@ describe("the passkeys a root signature names", () => {
     ])
   })
 
+  test("registry mode reads either description and distinguishes unreadable approvals", () => {
+    const root = concat(["0x00", approval(key)])
+    const explicit = concat([slice(tail, 0, -2), toHex("Grant"), "0x0016"])
+    for (const trailer of [tail, explicit]) {
+      expect(
+        readSliceWalletRootSignaturePasskeys(
+          concat([root, trailer]),
+          "registry"
+        )
+      ).toEqual([key])
+    }
+    expect(
+      readSliceWalletRootSignaturePasskeys(concat(["0x00", ecdsa]), "registry")
+    ).toEqual([])
+    for (const signature of [
+      "0x00",
+      concat([root, "0xdead"]),
+      concat([
+        "0x00010015",
+        sliceWalletKernelAddresses.p256KeyVerifier,
+        "0xaa0000"
+      ]),
+      concat([
+        "0x00010015",
+        sliceWalletKernelAddresses.compositeKeyVerifier,
+        "0xaa0000"
+      ])
+    ] as const) {
+      expect(
+        readSliceWalletRootSignaturePasskeys(signature, "registry")
+      ).toBeNull()
+    }
+  })
+
   test("names nothing for another kind of signature", () => {
     expect(
       readSliceWalletRootSignaturePasskeys(

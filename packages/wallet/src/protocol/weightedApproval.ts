@@ -247,8 +247,8 @@ export const encodeSliceWalletKeyApproval = ({
   ])
 }
 
-/** A kind 1 approval's signer and signature. It throws on anything else. */
-export const readSliceWalletKeyApproval = (approval: Hex) => {
+/** The signer alone identifies the key, even for an opaque signature. */
+export const readSliceWalletApprovalSigner = (approval: Hex) => {
   const bytes = hexToBytes(approval)
   if (
     bytes[0] !== approvalKinds.key ||
@@ -256,10 +256,13 @@ export const readSliceWalletKeyApproval = (approval: Hex) => {
   )
     throw new Error("Not a key's packed approval.")
   const signerLength = (bytes[1] ?? 0) * 256 + (bytes[2] ?? 0)
-  return {
-    signature: slice(approval, 5 + signerLength),
-    signer: slice(approval, 3, 3 + signerLength)
-  }
+  return slice(approval, 3, 3 + signerLength)
+}
+
+/** A kind 1 approval's signer and signature. It throws on anything else. */
+export const readSliceWalletKeyApproval = (approval: Hex) => {
+  const signer = readSliceWalletApprovalSigner(approval)
+  return { signature: slice(approval, 5 + size(signer)), signer }
 }
 
 /**

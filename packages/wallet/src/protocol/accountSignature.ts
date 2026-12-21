@@ -1,6 +1,7 @@
 import { erc6492BootstrapFactoryAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
+  concat,
   decodeAbiParameters,
   decodeFunctionData,
   encodeAbiParameters,
@@ -14,6 +15,7 @@ import {
   slice,
   toFunctionSelector
 } from "viem"
+import { readSliceWalletCompositeKey } from "./compositeKey"
 import { sliceWalletKernelAddresses } from "./constants"
 import { kernelFactoryAbi } from "./kernel/abi"
 import {
@@ -26,15 +28,14 @@ import {
   sliceWalletDeploymentProfiles
 } from "./kernel/deploymentProfiles"
 import { predictKernelAddress } from "./kernel/factory"
-import { readKernelTypedDataSignTail } from "./kernel/typedDataSign"
-import { readLocalApprovalSigner } from "./localOwner"
-import { readSliceWalletOwnerKey } from "./ownerKey"
+import { kernelTypedDataSignTailStart } from "./kernel/typedDataSign"
+import { getSliceWalletLeanSphincsProfile } from "./leanSphincs"
+import { readSliceWalletLocalOwnerKey } from "./localOwner"
 import type { SliceKernelInstall } from "./types/kernel"
-import { splitSliceWalletWeightedApprovals } from "./weightedApproval"
 import {
-  decodeSliceWalletPasskeyApproval,
-  decodeSliceWalletRootApproval
-} from "./weightedRoot"
+  readSliceWalletApprovalSigner,
+  splitSliceWalletWeightedApprovals
+} from "./weightedApproval"
 
 /** ERC-6492: a signature that ends with these bytes carries a preparation. */
 const erc6492Suffix =
@@ -215,59 +216,73 @@ export const readSliceWalletAccountSignature = ({
  * without one (`PersonalSign`). `signature` is the account's own, out of any
  * ERC-6492 wrapper (`parseSliceWalletAccountSignature`).
  *
- * It checks nothing: a key named here is only one the account's root would
- * check, so a verifier can refuse a passkey it knows was removed before the
- * chain answers. Empty for anything else.
+ * Registry mode includes local owners and distinguishes an unreadable
+ * signature (null) from whole approvals naming no passkeys ([]).
  */
-export const readSliceWalletRootSignaturePasskeys = (
+export function readSliceWalletRootSignaturePasskeys(
   signature: Hex,
-  includeLocal = false
-): Hex[] => {
+  mode: "registry"
+): Hex[] | null
+export function readSliceWalletRootSignaturePasskeys(
+  signature: Hex,
+  includeLocal?: boolean
+): Hex[]
+export function readSliceWalletRootSignaturePasskeys(
+  signature: Hex,
+  mode: boolean | "registry" = false
+): Hex[] | null {
+  const unreadable = mode === "registry" ? null : []
+  if (!isRootSignature(signature) || signature.length % 2 !== 0)
+    return unreadable
   const keys = new Set<Hex>()
-  const tail = readKernelTypedDataSignTail(signature)
-  for (const candidate of tail === null
-    ? [signature]
-    : [signature, tail.signature]) {
-    if (size(candidate) < 2 || slice(candidate, 0, 1) !== rootSignatureType)
-      continue
+  const start = kernelTypedDataSignTailStart(signature)
+  let whole = false
+  // A personal signature can itself end in a plausible typed-data tail.
+  for (const end of start === null
+    ? [size(signature)]
+    : [size(signature), start]) {
+    if (end <= 1) continue
     let approvals: Hex[]
     try {
-      approvals = splitSliceWalletWeightedApprovals(slice(candidate, 1))
+      approvals = splitSliceWalletWeightedApprovals(slice(signature, 1, end))
     } catch {
       continue
     }
+    whole = true
     for (const approval of approvals) {
-      if (includeLocal) {
-        try {
-          const signer = readLocalApprovalSigner(approval)
-          if (signer) {
-            keys.add(signer)
-            continue
-          }
-        } catch {
-          // A plain passkey need not use the key approval encoding.
-        }
+      if (slice(approval, 0, 1) === "0x00") continue
+      try {
+        addApprovalKeys(keys, approval, Boolean(mode))
+      } catch {
+        return unreadable
       }
-      const passkey = readApprovalPasskey(approval)
-      if (passkey !== null) keys.add(passkey.toLowerCase() as Hex)
     }
   }
-  return [...keys]
+  return whole ? [...keys] : unreadable
 }
 
-/** The passkey an approval names: a device's or a plain passkey's, or none. */
-const readApprovalPasskey = (approval: Hex): Hex | null => {
-  try {
-    return readSliceWalletOwnerKey(
-      decodeSliceWalletRootApproval(approval).publicKey
-    ).passkey
-  } catch {
-    // Not a device's approval.
-  }
-  try {
-    return decodeSliceWalletPasskeyApproval(approval).publicKey
-  } catch {
-    // Another kind of key: no passkey of the account.
-    return null
+const addApprovalKeys = (
+  keys: Set<Hex>,
+  approval: Hex,
+  includeLocal: boolean
+) => {
+  const signer = readSliceWalletApprovalSigner(approval)
+  const pending = [signer]
+  for (const member of pending) {
+    if (size(member) === 20) continue
+    const verifier = slice(member, 0, 20)
+    if (isSliceWalletProfileContract("p256KeyVerifier", verifier)) {
+      if (size(member) !== 84) throw new Error("Not a P-256 signer.")
+      keys.add(concat(["0x04", slice(member, 20)]).toLowerCase() as Hex)
+    } else if (isSliceWalletProfileContract("compositeKeyVerifier", verifier)) {
+      pending.push(...readSliceWalletCompositeKey(slice(member, 20)).members)
+    } else if (
+      includeLocal &&
+      member === signer &&
+      getSliceWalletLeanSphincsProfile(verifier) &&
+      readSliceWalletLocalOwnerKey(member)
+    ) {
+      keys.add(member.toLowerCase() as Hex)
+    }
   }
 }

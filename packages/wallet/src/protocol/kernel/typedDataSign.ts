@@ -128,6 +128,17 @@ const isKernelContentsName = (name: string) =>
   !/^[a-z]/u.test(name) &&
   !["(", ")", ",", " ", "\0"].some((character) => name.includes(character))
 
+/** Both description modes put the same byte count after the description. */
+export const kernelTypedDataSignTailStart = (given: Hex) => {
+  const length = size(given)
+  if (length < 2) return null
+  const descriptionSize = hexToNumber(slice(given, length - 2))
+  // Two words and the length, around a description of at least one byte.
+  const start = length - (0x42 + descriptionSize)
+  if (descriptionSize === 0 || start < 0) return null
+  return start
+}
+
 /**
  * `signature` split at its `TypedDataSign` tail: what precedes the tail, and
  * what the tail carries. Null unless the signature ends with a tail in the
@@ -137,12 +148,9 @@ const isKernelContentsName = (name: string) =>
  */
 export const readKernelTypedDataSignTail = (signature: Hex) => {
   const given = signature.toLowerCase() as Hex
+  const start = kernelTypedDataSignTailStart(given)
+  if (start === null) return null
   const length = size(given)
-  if (length < 2) return null
-  const descriptionSize = hexToNumber(slice(given, length - 2))
-  // Two words and the length, around a description of at least one byte.
-  const start = length - (0x42 + descriptionSize)
-  if (descriptionSize === 0 || start < 0) return null
   const description = hexToString(slice(given, start + 64, length - 2))
   const typeEnd = description.lastIndexOf(")") + 1
   const nameEnd = description.indexOf("(")
