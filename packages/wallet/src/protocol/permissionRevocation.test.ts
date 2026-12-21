@@ -53,6 +53,7 @@ const sessionFor = (
  */
 const accountState = (installNonce: bigint, installed: boolean) =>
   ({
+    getBlock: async () => ({ number: 12n, timestamp: 1999999900n }),
     getCode: async () => "0x01",
     multicall: async ({ contracts }: { contracts: readonly unknown[] }) => [
       installNonce,
@@ -144,6 +145,58 @@ describe("revoking an app grant that sets Permit2 allowances", () => {
     "struct TokenSpenderPair { address token; address spender; }",
     "function lockdown(TokenSpenderPair[] approvals)"
   ])
+
+  test("only clears a removed grant's live allowance at the requested block", async () => {
+    const session = sessionFor(
+      "b1",
+      createPermit2AllowanceCallRules({
+        token,
+        spender,
+        validUntil: 2_000_000_000
+      })
+    )
+    for (const [amount, expiry, live] of [
+      [1n, 2000000000, true],
+      [0n, 2000000000, false],
+      [1n, 1999999899, false],
+      [1n, 2000000001, false]
+    ] as const) {
+      const client = Object.assign(accountState(4n, false), {
+        readContract: async (request: object) => {
+          expect(request).toMatchObject({
+            address: sliceWalletPermit2Address,
+            functionName: "allowance",
+            blockNumber: 12n,
+            args: [account, token, spender]
+          })
+          return [amount, expiry, 0]
+        }
+      })
+      const result = await buildSliceWalletPermissionRevocationCalls({
+        account,
+        session,
+        client,
+        blockNumber: 12n,
+        enableNonce: 3n
+      })
+      expect(result.revoked).toBe(!live)
+      expect(result.calls).toHaveLength(live ? 1 : 0)
+      if (live) {
+        expect(
+          decodeFunctionData({
+            abi: lockdownAbi,
+            data: result.calls[0]?.data ?? "0x"
+          }).args
+        ).toEqual([[{ spender, token }]])
+        expect(
+          areSliceWalletPermissionRevocationCalls({
+            calls: result.calls,
+            revocations: [result]
+          })
+        ).toBe(true)
+      }
+    }
+  })
 
   test("sets them to zero in the operation that uninstalls it", async () => {
     const revocation = await buildSliceWalletPermissionRevocationCalls({

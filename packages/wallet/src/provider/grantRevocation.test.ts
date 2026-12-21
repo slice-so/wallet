@@ -1,7 +1,9 @@
 import { describe, expect, mock, test } from "bun:test"
 import {
   type Address,
+  decodeAbiParameters,
   decodeFunctionData,
+  encodeAbiParameters,
   hexToBytes,
   isAddressEqual,
   keccak256,
@@ -20,12 +22,16 @@ import {
   encodeSliceWalletPermissionInstallCall,
   generateSliceWalletSessionKey,
   getWalletPermissionId,
+  getWalletPermissionInstallConfiguration,
   type SliceWalletFrameSession,
   signSliceWalletSessionKey,
   sliceWalletPermit2Address,
   type WalletPolicyDescriptor
 } from "../protocol/index"
-import { kernelValidationManagementAbi } from "../protocol/kernel"
+import {
+  kernelCallPolicyPermissionsAbiParameter,
+  kernelValidationManagementAbi
+} from "../protocol/kernel"
 import { encodeSliceWalletAppGrantSignerData } from "../protocol/permission"
 import { revokeSliceWalletGrantState } from "./grantRevocation"
 
@@ -172,7 +178,19 @@ describe("the revocation the provider sends", () => {
     const hook =
       installs.find(({ moduleType }) => moduleType === 11n)?.module ??
       zeroAddress
+    const configuration = getWalletPermissionInstallConfiguration(
+      session.policy
+    ).policies.find((policy) => policy.type === "call")
+    if (!configuration) throw new Error("Missing call policy")
+    const [rules] = decodeAbiParameters(
+      [kernelCallPolicyPermissionsAbiParameter],
+      configuration.configuration
+    )
+    const rule = rules.find((rule) =>
+      isAddressEqual(rule.target, sliceWalletPermit2Address)
+    )
     return {
+      getBlock: async () => ({ number: 10n, timestamp: 1800000001n }),
       getCode: async () => "0x1234",
       multicall: async ({
         allowFailure,
@@ -182,6 +200,19 @@ describe("the revocation the provider sends", () => {
         contracts: readonly { functionName: string }[]
       }) =>
         contracts.map(({ functionName }) => {
+          if (functionName === "encodedPermissions")
+            return {
+              status: "success",
+              result: rule
+                ? encodeAbiParameters(
+                    [
+                      kernelCallPolicyPermissionsAbiParameter.components[3],
+                      kernelCallPolicyPermissionsAbiParameter.components[4]
+                    ],
+                    [rule.valueLimit, rule.rules]
+                  )
+                : "0x"
+            }
           const result =
             functionName === "nonce"
               ? 4n

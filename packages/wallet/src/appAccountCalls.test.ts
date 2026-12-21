@@ -6,10 +6,14 @@ import {
 import {
   type Address,
   bytesToHex,
+  encodeAbiParameters,
   encodeFunctionData,
+  encodePacked,
   type Hex,
   hexToBytes,
   keccak256,
+  pad,
+  parseAbi,
   zeroAddress,
   zeroHash
 } from "viem"
@@ -19,6 +23,7 @@ import {
   readSliceWalletGrantRevocation
 } from "./appAccountCalls"
 import {
+  createPermit2AllowanceCallRules,
   generateSliceWalletSessionKey,
   signSliceWalletSessionKey,
   sliceWalletAuthorizationContractAddresses,
@@ -28,6 +33,7 @@ import {
 import {
   encodeKernelPermissionUninstallCalls,
   getKernelPermissionInstalls,
+  kernelCallPolicyPermissionsAbiParameter,
   kernelValidationManagementAbi
 } from "./protocol/kernel"
 import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
@@ -124,7 +130,8 @@ const recovery = permission(
  */
 const chain = (
   installed: readonly SliceKernelPermissionData[],
-  keys: Record<string, Hex | readonly [Address, Address, boolean]>
+  keys: Record<string, Hex | readonly [Address, Address, boolean]>,
+  encoded: Hex = "0x"
 ) => {
   const state = { reads: 0 }
   const client = {
@@ -139,6 +146,28 @@ const chain = (
     }) => {
       state.reads += 1
       return contracts.map(({ address, args, functionName }) => {
+        if (functionName === "encodedPermissions") {
+          if (encoded !== "0x") {
+            const [, approve] = createPermit2AllowanceCallRules({
+              token: account,
+              spender: recipient,
+              validUntil: 2_000_000_000
+            })
+            if (!approve) throw new Error("Missing Permit2 rule")
+            expect(address).toBe(sliceWalletKernelAddresses.scopedCallPolicy)
+            expect(args).toEqual([
+              pad(grant.id, { dir: "right" }),
+              keccak256(
+                encodePacked(
+                  ["bytes1", "address", "bytes4"],
+                  ["0x00", approve.target, approve.selector]
+                )
+              ),
+              account
+            ])
+          }
+          return { status: "success", result: encoded }
+        }
         if (functionName === "validationInfo") {
           const id = `0x${(args[0] as Hex).slice(4, 12)}`
           const held = installed.find(
@@ -286,6 +315,63 @@ describe("an app's calls on the account", () => {
       check(await revoke({ sign: held.sign, signer: stranger.signer }), setup)
     )
     await check(await revoke(held), setup)
+  })
+
+  test("refuses a grant whose installed call policy was not read", async () => {
+    const other = permission(grant.id, [recipient])
+    const key = await sessionKey()
+    const setup = chain([other], { [other.id]: key.configuration })
+    await refused(
+      check(await operation(uninstallsOf(other), { [other.id]: key }), setup)
+    )
+  })
+
+  test("requires a zero-value lockdown for the grant's token and spender after the signer", async () => {
+    const key = await sessionKey()
+    const keys = { [grant.id]: key.configuration }
+    const token = "0x1111111111111111111111111111111111111111"
+    const encoded = encodeAbiParameters(
+      [
+        kernelCallPolicyPermissionsAbiParameter.components[3],
+        kernelCallPolicyPermissionsAbiParameter.components[4]
+      ],
+      [
+        0n,
+        [token, recipient].map((address, i) => ({
+          condition: 0,
+          offset: BigInt(i * 32),
+          params: [pad(address as Address)]
+        }))
+      ]
+    )
+    const setup = chain([grant], keys, encoded)
+    const lockdown = (asset: Address, spender: Address) => ({
+      data: encodeFunctionData({
+        abi: parseAbi([
+          "struct Pair { address token; address spender; }",
+          "function lockdown(Pair[] approvals)"
+        ]),
+        args: [[{ token: asset, spender }]],
+        functionName: "lockdown"
+      }),
+      to: sliceWalletPermit2Address,
+      value: 0n
+    })
+    const uninstall = uninstallsOf(grant)
+    const clear = lockdown(token, recipient)
+    const signed = (calls: readonly Call[]) =>
+      operation(calls, { [grant.id]: key })
+    for (const calls of [
+      uninstall,
+      [...uninstall, lockdown(account, recipient)],
+      [...uninstall, lockdown(token, account)],
+      [clear, ...uninstall],
+      [...uninstall, { ...clear, value: 1n }]
+    ])
+      await refused(check(await signed(calls), setup))
+    const valid = await signed([...uninstall, clear])
+    await check(valid, setup)
+    await refused(check(valid, chain([grant], keys, "0x1234")))
   })
 
   test("an app revokes a grant with a spending limit: its hook first, then the rest, then Permit2's lockdown", async () => {

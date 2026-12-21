@@ -10,7 +10,7 @@ import {
   zeroAddress,
   zeroHash
 } from "viem"
-import { multicall } from "viem/actions"
+import { getBlock, multicall, readContract } from "viem/actions"
 import { getAction } from "viem/utils"
 import { sliceWalletPermit2Address } from "./constants"
 import {
@@ -195,20 +195,23 @@ export const buildSliceWalletPermissionEnableTypedData = async ({
   })
 }
 
-const permit2LockdownAbi = parseAbi([
+export const sliceWalletPermit2LockdownAbi = parseAbi([
   "struct TokenSpenderPair { address token; address spender; }",
   "function lockdown(TokenSpenderPair[] approvals)"
 ])
 
-/**
- * Permit2's `lockdown` of every allowance an app grant's rules let its key
- * set, each token and spender: an allowance outlives an uninstall until it
- * expires, so ending the grant sets them to zero. None for a grant that sets
- * no Permit2 allowance.
- */
-const encodePermit2AllowanceLockdownCalls = (
-  session: SliceWalletFrameSession
+const permit2AllowanceAbi = parseAbi([
+  "function allowance(address owner, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)"
+])
+
+/** The allowance this grant can set, and whether it still needs clearing. */
+export const getSliceWalletPermit2Revocation = (
+  policy: SliceWalletFrameSession["policy"]
 ) => {
+  const rule = policy.calls.find((call) =>
+    isAddressEqual(call.target, sliceWalletPermit2Address)
+  )
+  if (!rule) return null
   const addressAt = (
     rule: SliceWalletFrameSession["policy"]["calls"][number],
     offset: number
@@ -220,25 +223,31 @@ const encodePermit2AllowanceLockdownCalls = (
       throw new Error("A Permit2 allowance rule names its token and spender.")
     return slice(value, 12)
   }
-  const approvals = session.policy.calls
-    .filter((rule) => isAddressEqual(rule.target, sliceWalletPermit2Address))
-    .map((rule) => ({
-      spender: addressAt(rule, 32),
-      token: addressAt(rule, 0)
-    }))
-  return approvals.length === 0
-    ? []
-    : [
-        {
-          data: encodeFunctionData({
-            abi: permit2LockdownAbi,
-            args: [approvals],
-            functionName: "lockdown"
-          }),
-          to: sliceWalletPermit2Address as Address,
-          value: 0n
-        }
-      ]
+  const spender = addressAt(rule, 32)
+  const token = addressAt(rule, 0)
+  return {
+    allowance: {
+      abi: permit2AllowanceAbi,
+      address: sliceWalletPermit2Address,
+      args: [policy.account, token, spender],
+      functionName: "allowance"
+    } as const,
+    // A later expiry belongs to another grant. Permit2 includes the expiry second.
+    live: (
+      [amount, expiration]: readonly [bigint, number, number],
+      timestamp: bigint
+    ) =>
+      amount > 0n && expiration >= timestamp && expiration <= policy.validUntil,
+    lockdown: {
+      data: encodeFunctionData({
+        abi: sliceWalletPermit2LockdownAbi,
+        args: [[{ spender, token }]],
+        functionName: "lockdown"
+      }),
+      to: sliceWalletPermit2Address as Address,
+      value: 0n
+    }
+  }
 }
 
 /**
@@ -248,10 +257,11 @@ const encodePermit2AllowanceLockdownCalls = (
 const encodePermissionEndCalls = (
   account: Address,
   session: SliceWalletFrameSession,
-  permission: SliceKernelPermissionData
+  permission: SliceKernelPermissionData,
+  permit2 = getSliceWalletPermit2Revocation(session.policy)
 ) => [
   ...encodeKernelPermissionUninstallCalls(account, permission),
-  ...encodePermit2AllowanceLockdownCalls(session)
+  ...(permit2 ? [permit2.lockdown] : [])
 ]
 
 /**
@@ -376,7 +386,8 @@ const buildInstallNonceCheckpoint = ({
  * permissions may use for it (see `areSliceWalletPermissionRevocationCalls`).
  * A permission the account installed itself (`enableNonce` absent), as every
  * Instant checkout key is, has no approval: it is revoked once uninstalled,
- * and never needs the checkpoint.
+ * and never needs the checkpoint. A removed grant with a live Permit2
+ * allowance still needs its lockdown.
  */
 export const buildSliceWalletPermissionRevocationCalls = async ({
   account,
@@ -392,9 +403,18 @@ export const buildSliceWalletPermissionRevocationCalls = async ({
   session: SliceWalletFrameSession
 }) => {
   const permission = createPermissionData(session)
+  const permit2 = getSliceWalletPermit2Revocation(session.policy)
+  const block =
+    permit2 &&
+    (await getAction(
+      client,
+      getBlock,
+      "getBlock"
+    )(blockNumber === undefined ? { blockTag: "latest" } : { blockNumber }))
+  const at = blockNumber ?? block?.number
   const state = await getKernelPermissionKeyState({
     account,
-    ...(blockNumber === undefined ? {} : { blockNumber }),
+    ...(at === undefined ? {} : { blockNumber: at }),
     client,
     ...(enableNonce === undefined ? {} : { enableNonce }),
     permission
@@ -406,9 +426,33 @@ export const buildSliceWalletPermissionRevocationCalls = async ({
   })
   // An app grant's Permit2 allowances end with it, set to zero in the same
   // operation.
-  const uninstall = encodePermissionEndCalls(account, session, permission)
+  const uninstall = encodePermissionEndCalls(
+    account,
+    session,
+    permission,
+    permit2
+  )
+  const lockdown =
+    !installed &&
+    permit2 &&
+    block &&
+    block.timestamp <= session.policy.validUntil &&
+    permit2.live(
+      await getAction(
+        client,
+        readContract,
+        "readContract"
+      )({
+        ...permit2.allowance,
+        blockNumber: block.number
+      }),
+      block.timestamp
+    )
+      ? [permit2.lockdown]
+      : []
   const alternatives = {
     checkpoint: [checkpoint],
+    ...(lockdown.length ? { lockdown } : {}),
     uninstall
   } as const
   if (
@@ -424,10 +468,12 @@ export const buildSliceWalletPermissionRevocationCalls = async ({
   // permission the account installed itself has none to spend.
   const approvalSpent =
     enableNonce === undefined || state.installNonce > enableNonce
-  const revoked = state.status === "removed"
+  const revoked = state.status === "removed" && lockdown.length === 0
   return {
     alternatives,
-    calls: revoked ? [] : installed ? uninstall : [checkpoint],
+    calls: installed
+      ? uninstall
+      : [...lockdown, ...(approvalSpent ? [] : [checkpoint])],
     installed,
     /**
      * The checkpoint must burn its still unspent approval, even once it is
@@ -459,7 +505,8 @@ const matchesCallsAt = (
 /**
  * Whether one operation's calls are exactly revocations of these permissions
  * of one account, each read from the state before the operation: in the
- * listed order, each permission's uninstall calls, the account's
+ * listed order, each permission's uninstall calls (or a remaining Permit2
+ * lockdown for an uninstalled permission), the account's
  * install-nonce checkpoint before it, or both; and the checkpoint once more
  * after them all. The checkpoint is shared: it burns every approval still
  * unspent, so a permission never installed may rely on one anywhere in the
@@ -499,7 +546,10 @@ export const areSliceWalletPermissionRevocationCalls = ({
     const burned = takeCheckpoint()
     const uninstalled = matchesCallsAt(calls, offset, alternatives.uninstall)
     if (uninstalled) offset += alternatives.uninstall.length
-    if (!burned && !uninstalled) uncovered = true
+    else if (alternatives.lockdown) {
+      if (!matchesCallsAt(calls, offset, alternatives.lockdown)) return false
+      offset += alternatives.lockdown.length
+    } else if (!burned) uncovered = true
   }
   takeCheckpoint()
   return offset === calls.length && (!uncovered || checkpoints > 0)

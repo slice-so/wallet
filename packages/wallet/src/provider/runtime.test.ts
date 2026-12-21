@@ -831,6 +831,7 @@ const createRuntimeFixture = (
       prewarmConnect: mock(async () => {}),
       cancelPrewarm: mock(() => {}),
       forwardRpc: mock(async () => ({ handled: false as const })),
+      connectedAccount: undefined,
       getAccounts: mock(async () => [account]),
       getNetworkFees: mock(async () => null),
       getCallsStatus: mock(async (id: string) => {
@@ -1154,6 +1155,22 @@ describe("multichain provider runtime routing", () => {
       storedAccount(account)
     )
   })
+
+  test.each(["disconnect", "revokePermissions"] as const)(
+    "%s locks both this tab and the account another tab stored",
+    async (method) => {
+      const other = "0x2222222222222222222222222222222222222222"
+      const fixture = createRuntimeFixture(() => ({ connectedAccount: other }))
+      const runtime = createSliceWalletProviderRuntime(config, fixture)
+      runtime.getChainRuntime(base.id)
+      writeStoredSliceWalletAccount(storage, storedAccount(account))
+      await runtime[method]()
+      const lock = fixture.lockAccountByChain.get(base.id)
+      expect(lock).toHaveBeenCalledWith(account)
+      expect(lock).toHaveBeenCalledWith(other)
+      expect(lock).toHaveBeenCalledTimes(2)
+    }
+  )
 
   test("disconnect locks the account without revoking persistent grants", async () => {
     const fixture = createRuntimeFixture()
@@ -1930,7 +1947,9 @@ describe("generic grants at runtime", () => {
   function creationRuntime(
     credential: GrantCredential,
     key: Hex,
-    outage = false
+    outage = false,
+    frame: Parameters<typeof createGrantRuntime>[0]["frame"] = async () =>
+      "unlocked"
   ) {
     const wallet = credential.accountAddress
     const held = createRootChain({
@@ -1943,7 +1962,7 @@ describe("generic grants at runtime", () => {
     })
     const runtime = createGrantRuntime({
       credential,
-      frame: async () => "unlocked",
+      frame,
       fetch: Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const request = new Request(input, init)
@@ -1977,12 +1996,19 @@ describe("generic grants at runtime", () => {
       ...storedAccount(account),
       accountAddress: wallet
     })
+    const lock = mock(async (method: string) => {
+      if (method === "lockAccount") throw new Error("Frame unavailable")
+      return "unlocked" as const
+    })
     const { runtime, held } = creationRuntime(
       credential,
-      testOwnerKey(`0x04${"44".repeat(64)}`, "remaining owner")
+      testOwnerKey(`0x04${"44".repeat(64)}`, "remaining owner"),
+      false,
+      lock
     )
     try {
       expect(await runtime.getAccounts()).toEqual([])
+      expect(lock).toHaveBeenCalledWith("lockAccount", { account: wallet })
       expect(held.requests).toEqual(["eth_call"])
       expect(readStoredSliceWalletAccount(storage)).toBeNull()
       expect(readStoredSliceWalletGrant(storage, chain.id, wallet)).toBeNull()

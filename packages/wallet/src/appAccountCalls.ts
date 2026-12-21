@@ -1,5 +1,6 @@
 import {
   cosignedSessionSignerAbi,
+  scopedCallPolicyAbi,
   weightedSignerAbi
 } from "@slicekit/abi/wallet"
 import {
@@ -15,21 +16,29 @@ import {
   pad,
   size,
   slice,
+  toFunctionSelector,
   zeroAddress
 } from "viem"
 import { multicall } from "viem/actions"
 import { getAction } from "viem/utils"
-import { sliceWalletKernelAddresses } from "./protocol/index"
+import {
+  sliceWalletKernelAddresses,
+  sliceWalletPermit2Address
+} from "./protocol/index"
 import {
   getKernelPermissionHookTarget,
   getKernelPermissionValidationId,
+  kernelCallPolicyPermissionsAbiParameter,
   kernelModuleType,
   kernelPermissionExecuteSelector,
   kernelValidationInfoAbi,
   kernelValidationManagementAbi
 } from "./protocol/kernel"
 import { getSliceWalletSignerId } from "./protocol/ownerKey"
-import { encodeSliceWalletAppGrantSignerData } from "./protocol/permission"
+import {
+  encodeSliceWalletAppGrantSignerData,
+  sliceWalletPermit2LockdownAbi
+} from "./protocol/permission"
 import { verifySliceWalletSessionKeyProof } from "./protocol/sessionKey"
 import { isSliceWalletInfrastructureTarget } from "./protocol/walletInfrastructure"
 import type { SliceWalletPublicClient } from "./types/account"
@@ -197,6 +206,66 @@ export const readSliceWalletGrantRevocation = ({
   return permissions
 }
 
+const permit2RuleHash = keccak256(
+  concat([
+    "0x00",
+    sliceWalletPermit2Address,
+    toFunctionSelector("approve(address,address,uint160,uint48)")
+  ])
+)
+const lockdownSelector = toFunctionSelector(sliceWalletPermit2LockdownAbi[0])
+
+const clearsPermit2 = (
+  encoded: Hex,
+  calls: readonly { data?: Hex; to: Address; value?: bigint }[]
+) => {
+  if (encoded === "0x") return true
+  try {
+    const [, rules] = decodeAbiParameters(
+      [
+        kernelCallPolicyPermissionsAbiParameter.components[3],
+        kernelCallPolicyPermissionsAbiParameter.components[4]
+      ],
+      encoded
+    )
+    const addressAt = (offset: bigint) => {
+      const [rule, extra] = rules.filter((rule) => rule.offset === offset)
+      const word = rule?.params[0]
+      if (
+        extra ||
+        rule?.condition !== 0 ||
+        rule.params.length !== 1 ||
+        !word ||
+        !/^0x0{24}/.test(word)
+      )
+        return null
+      return slice(word, 12)
+    }
+    const token = addressAt(0n)
+    const spender = addressAt(32n)
+    if (!token || !spender) return false
+    return calls.some((call) => {
+      if (
+        !isAddressEqual(call.to, sliceWalletPermit2Address) ||
+        (call.value ?? 0n) !== 0n ||
+        !call.data?.toLowerCase().startsWith(lockdownSelector)
+      )
+        return false
+      const { args } = decodeFunctionData({
+        abi: sliceWalletPermit2LockdownAbi,
+        data: call.data
+      })
+      return args[0].some(
+        (pair) =>
+          isAddressEqual(pair.token, token) &&
+          isAddressEqual(pair.spender, spender)
+      )
+    })
+  } catch {
+    return false
+  }
+}
+
 /**
  * Refuses an app's operation that calls the account or a wallet contract,
  * unless those calls only revoke app grants the app itself holds, as the
@@ -235,14 +304,14 @@ export const assertSliceWalletAppAccountCalls = async ({
   const permissions = readSliceWalletGrantRevocation({ account, calls })
   if (permissions === null) throw new Error(sliceWalletAppAccountCallRefusal)
   if (permissions.length === 0) return
-  // One read: each permission's modules and both grant signers' records of
-  // its key.
+  // Each permission's modules, signer records and Permit2 rule in one read.
   const reads = await getAction(
     client,
     multicall,
     "multicall"
   )({
     allowFailure: true,
+    batchSize: 0,
     contracts: permissions.flatMap(({ id }) => {
       const key = pad(id, { dir: "right", size: 32 })
       return [
@@ -263,14 +332,27 @@ export const assertSliceWalletAppAccountCalls = async ({
           address: sliceWalletKernelAddresses.cosignedSessionSigner,
           args: [key, account],
           functionName: "configuration"
+        },
+        {
+          abi: scopedCallPolicyAbi,
+          address: sliceWalletKernelAddresses.scopedCallPolicy,
+          args: [key, permit2RuleHash, account],
+          functionName: "encodedPermissions"
         }
       ] as const
     })
   })
+  let afterSigner = 0
   for (const [index, { id, uninstalls }] of permissions.entries()) {
-    const [validation, appGrantKey, cosignedKey] = reads.slice(
-      index * 3,
-      index * 3 + 3
+    // Each block of account calls is contiguous and ends with its signer.
+    for (const call of calls.slice(afterSigner)) {
+      if (isAddressEqual(call.to, account)) break
+      afterSigner++
+    }
+    afterSigner += uninstalls.length
+    const [validation, appGrantKey, cosignedKey, permit2] = reads.slice(
+      index * 4,
+      index * 4 + 4
     )
     if (validation?.status !== "success")
       throw new Error(sliceWalletAppAccountCallRefusal)
@@ -356,6 +438,11 @@ export const assertSliceWalletAppAccountCalls = async ({
     if (
       !info.installed ||
       !whole ||
+      !info.policies.some((policy) =>
+        isAddressEqual(policy, sliceWalletKernelAddresses.scopedCallPolicy)
+      ) ||
+      permit2?.status !== "success" ||
+      !clearsPermit2(permit2.result as Hex, calls.slice(afterSigner)) ||
       info.policies.some((policy) =>
         nonGrantPolicies.some((other) => isAddressEqual(other, policy))
       ) ||

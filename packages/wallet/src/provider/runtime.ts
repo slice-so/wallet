@@ -492,7 +492,13 @@ const createSliceWalletChainRuntime = (
     pending = (async () => {
       const metadata = readStoredSliceWalletAccount(storage)
       if (metadata === null) return null
-      const clearInvalidSnapshot = () => {
+      const clearInvalidSnapshot = async () => {
+        if (
+          config.getAccountGeneration() !== generation ||
+          hydrationPromise !== pending
+        )
+          return
+        await lockAccount(metadata.accountAddress).catch(() => undefined)
         if (
           config.getAccountGeneration() === generation &&
           hydrationPromise === pending
@@ -581,7 +587,7 @@ const createSliceWalletChainRuntime = (
           : await checkOwnership()
         if (creationKey === undefined && !registryAnswered) return null
         if (creationKey === false) {
-          clearInvalidSnapshot()
+          await clearInvalidSnapshot()
           return null
         }
         const resolved = await toActiveWallet(credential, metadata.ownerKey)
@@ -643,7 +649,7 @@ const createSliceWalletChainRuntime = (
             )) ||
           credential.registrationKind !== metadata.registrationKind
         ) {
-          clearInvalidSnapshot()
+          await clearInvalidSnapshot()
           return null
         }
         return activate(credential, true)
@@ -653,7 +659,7 @@ const createSliceWalletChainRuntime = (
           error instanceof SliceWalletRegistryRequestError &&
           error.status < 500
         ) {
-          clearInvalidSnapshot()
+          await clearInvalidSnapshot()
           return null
         }
         try {
@@ -663,14 +669,14 @@ const createSliceWalletChainRuntime = (
             credential: metadata
           })
         } catch {
-          clearInvalidSnapshot()
+          await clearInvalidSnapshot()
           return null
         }
         try {
           // The registry didn't answer: its network fee setting reads unset.
           return await activate({ ...metadata, networkFees: null }, false)
         } catch {
-          clearInvalidSnapshot()
+          await clearInvalidSnapshot()
           return null
         }
       }
@@ -1974,6 +1980,9 @@ const createSliceWalletChainRuntime = (
      */
     getNetworkFees: async () =>
       (await requireActiveWallet()).credential.networkFees,
+    get connectedAccount() {
+      return activeWallet?.rootAccount.address
+    },
     getAccounts: async () => {
       const wallet = await hydrate()
       if (wallet === null) return []
@@ -2123,6 +2132,22 @@ export const createSliceWalletProviderRuntime = (
     runtimes.clear()
   }
 
+  const lockAccounts = (stored: Address | undefined) => {
+    const accounts = new Map<string, Address>()
+    for (const { connectedAccount } of runtimes.values()) {
+      if (connectedAccount)
+        accounts.set(connectedAccount.toLowerCase(), connectedAccount)
+    }
+    if (stored) accounts.set(stored.toLowerCase(), stored)
+    return Promise.allSettled(
+      [...accounts.values()].map((account) =>
+        (runtimes.values().next().value ?? getChainRuntime()).lockAccount(
+          account
+        )
+      )
+    )
+  }
+
   const collectFailures = (
     results: readonly PromiseSettledResult<void>[],
     fallbackMessage: string
@@ -2257,14 +2282,7 @@ export const createSliceWalletProviderRuntime = (
       ceremonyBroker.cancel()
       const { storage } = getBrowserDependencies(config)
       const account = readStoredSliceWalletAccount(storage)?.accountAddress
-      const results =
-        account === undefined
-          ? []
-          : await Promise.allSettled([
-              (runtimes.values().next().value ?? getChainRuntime()).lockAccount(
-                account
-              )
-            ])
+      const results = await lockAccounts(account)
       destroyChainRuntimes()
       clearStoredSliceWalletAccount(storage)
       const failures = collectFailures(
@@ -2321,12 +2339,7 @@ export const createSliceWalletProviderRuntime = (
           getChainRuntime(chainId).revokeGrant()
         )
       )
-      const lockResults =
-        account === undefined
-          ? []
-          : await Promise.allSettled([
-              getChainRuntime(activeChainId).lockAccount(account)
-            ])
+      const lockResults = await lockAccounts(account)
       const failures = [
         ...collectFailures(
           revocationResults,
