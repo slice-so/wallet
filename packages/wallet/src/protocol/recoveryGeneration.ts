@@ -5,7 +5,9 @@ import {
 } from "@slicekit/abi/wallet"
 import {
   type Address,
+  concat,
   decodeAbiParameters,
+  encodeAbiParameters,
   type Hex,
   isAddressEqual,
   keccak256,
@@ -16,7 +18,10 @@ import {
 } from "viem"
 import { multicall } from "viem/actions"
 import { getAction } from "viem/utils"
-import { kernelValidationInfoAbi } from "./kernel/abi"
+import {
+  kernelCallPolicyPermissionsAbiParameter,
+  kernelValidationInfoAbi
+} from "./kernel/abi"
 import { kernelEntryPoint } from "./kernel/constants"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionValidationId } from "./kernel/permission"
@@ -34,9 +39,6 @@ import type {
 
 /** ScopedCallPolicy's `Status`: 0 is an id it never installed. */
 const callPolicyUnused = 0
-
-/** What one generation reads: Kernel's record, then each module's. */
-const readsPerGeneration = 6
 
 /** TimelockPolicy's install data: legacy, or with the EntryPoint appended. */
 const timelockInstallOf = (data: Hex) => {
@@ -75,10 +77,8 @@ const timelockInstallOf = (data: Hex) => {
  * Kernel binds no configuration to a permission id: whoever installs a
  * permission at an id the account hasn't used chooses its modules and
  * their settings, so a permission at a method's id with Slice's modules
- * may still hold someone else's guardians. Left out: the call policy's
- * scope, which under the same guardians and timelock bounds only what
- * those guardians can propose, already all of the account through a root
- * rotation; and Kernel's selector grants, which no view shows.
+ * may still hold someone else's guardians. Recovery setup also checks the call
+ * policy's rules. No view shows Kernel's selector grants.
  */
 export const isSliceWalletRecoveryPermissionHeld = ({
   held,
@@ -119,7 +119,7 @@ export const isSliceWalletRecoveryPermissionHeld = ({
  * each of its three modules keeps for its id.
  *
  * - `installed`: Kernel holds the permission, configured as this
- *   generation (`isSliceWalletRecoveryPermissionHeld`).
+ *   generation, including every required call rule.
  * - `foreign`: Kernel holds another permission at its id. This generation
  *   can't be installed there, and a change that names it as an earlier
  *   method uninstalls it where its modules are Slice's.
@@ -156,6 +156,25 @@ export const readSliceWalletRecoveryGenerations = async ({
     recoveryGuardians,
     ...(recoveryTimelock === undefined ? {} : { recoveryTimelock })
   })
+  // Generations differ only in the signer salt, so decode the shared rules once.
+  const policy = permissions[0]?.policies.find(({ kind }) => kind === "call")
+  if (!policy) throw new Error("Missing recovery call policy.")
+  const [calls] = decodeAbiParameters(
+    [kernelCallPolicyPermissionsAbiParameter],
+    policy.data
+  )
+  const { components } = kernelCallPolicyPermissionsAbiParameter
+  const rules = calls.map(
+    ({ callType, target, selector, valueLimit, rules }) => ({
+      hash: keccak256(concat([callType, target, selector])),
+      encoded: encodeAbiParameters(
+        [components[3], components[4]],
+        [valueLimit, rules]
+      )
+    })
+  )
+  const moduleReads = 6
+  const readsPerGeneration = moduleReads + rules.length
   const results = await getAction(
     client,
     multicall,
@@ -202,7 +221,16 @@ export const readSliceWalletRecoveryGenerations = async ({
           address: contracts.timelockPolicy.address,
           args: [moduleId, account],
           functionName: "configuredEntryPoint"
-        }
+        },
+        ...rules.map(
+          ({ hash }) =>
+            ({
+              abi: scopedCallPolicyAbi,
+              address: policy.address,
+              args: [moduleId, hash, account],
+              functionName: "encodedPermissions"
+            }) as const
+        )
       ] as const
     })
   })
@@ -228,6 +256,13 @@ export const readSliceWalletRecoveryGenerations = async ({
       (deployed && validation?.status !== "success")
     )
       throw new Error("The account's recovery settings could not be read.")
+    let callsMatch = true
+    for (const [index, rule] of rules.entries()) {
+      const result = read(generation, moduleReads + index)
+      if (result?.status !== "success")
+        throw new Error("The account's recovery settings could not be read.")
+      if (result.result !== rule.encoded) callsMatch = false
+    }
     const info =
       validation?.status === "success"
         ? (validation.result as {
@@ -267,7 +302,8 @@ export const readSliceWalletRecoveryGenerations = async ({
       generation,
       permissionId: permission.id,
       state: held.installed
-        ? isSliceWalletRecoveryPermissionHeld({ held, permission })
+        ? callsMatch &&
+          isSliceWalletRecoveryPermissionHeld({ held, permission })
           ? "installed"
           : "foreign"
         : held.unused

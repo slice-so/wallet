@@ -8,7 +8,9 @@ import {
   type Address,
   decodeAbiParameters,
   decodeFunctionData,
+  encodeAbiParameters,
   encodeFunctionResult,
+  encodePacked,
   type Hex,
   isAddressEqual,
   keccak256,
@@ -19,7 +21,10 @@ import {
 } from "viem"
 import { entryPoint09Address } from "viem/account-abstraction"
 import { base } from "viem/chains"
-import { kernelValidationInfoAbi } from "./kernel/abi"
+import {
+  kernelCallPolicyPermissionsAbiParameter,
+  kernelValidationInfoAbi
+} from "./kernel/abi"
 import { resolveSliceWalletDeployment } from "./kernel/deploymentProfiles"
 import { getKernelPermissionValidationId } from "./kernel/permission"
 import {
@@ -69,9 +74,9 @@ type Chain = {
   /**
    * Generations Kernel holds under Slice's modules with another
    * configuration than the generation's: other guardians, or a timelock of
-   * one second.
+   * one second, or no calls.
    */
-  foreign?: Readonly<Record<number, "guardians" | "timelock">>
+  foreign?: Readonly<Record<number, "guardians" | "timelock" | "calls">>
 }
 
 /**
@@ -154,6 +159,43 @@ const createClient = (chain: Chain, calls: { count: number }) =>
               abi: scopedCallPolicyAbi,
               data: callData
             })
+            if (decoded.functionName === "encodedPermissions") {
+              const [id, hash, owner] = decoded.args
+              const generation = generationOf(id)
+              const [calls] = decodeAbiParameters(
+                [kernelCallPolicyPermissionsAbiParameter],
+                permissions[generation]?.policies[0]?.data ?? "0x"
+              )
+              const allowed =
+                owner === account &&
+                chain.policy?.[generation] === 1 &&
+                chain.foreign?.[generation] !== "calls" &&
+                calls.some(
+                  ({ callType, target, selector }) =>
+                    keccak256(
+                      encodePacked(
+                        ["bytes1", "address", "bytes4"],
+                        [callType, target, selector]
+                      )
+                    ) === hash
+                )
+              return {
+                returnData: encodeFunctionResult({
+                  abi: scopedCallPolicyAbi,
+                  functionName: "encodedPermissions",
+                  result: allowed
+                    ? encodeAbiParameters(
+                        [
+                          { type: "uint256" },
+                          kernelCallPolicyPermissionsAbiParameter.components[4]
+                        ],
+                        [0n, []]
+                      )
+                    : "0x"
+                }),
+                success: true
+              }
+            }
             if (decoded.functionName !== "status")
               throw new Error(`Unexpected policy call: ${decoded.functionName}`)
             const [id] = decoded.args
@@ -238,7 +280,11 @@ const read = async (chain: Chain) => {
     client: createClient(chain, calls),
     recoveryGuardians
   })
-  return { calls: calls.count, states: generations.map(({ state }) => state) }
+  return {
+    calls: calls.count,
+    generations,
+    states: generations.map(({ state }) => state)
+  }
 }
 
 describe("a recovery permission's generations", () => {
@@ -332,6 +378,19 @@ describe("where a recovery's generations stand on a chain", () => {
       "fresh",
       "fresh"
     ])
+  })
+
+  it("skips a generation with no recovery calls in the same read", async () => {
+    const { calls, generations, states } = await read({
+      foreign: { 0: "calls" },
+      installed: [0, 1],
+      policy: { 0: 1, 1: 1 },
+      signer: [0, 1],
+      timelock: [0, 1]
+    })
+    expect(calls).toBe(1)
+    expect(states.slice(0, 2)).toEqual(["foreign", "installed"])
+    expect(selectSliceWalletRecoveryGeneration([generations])).toBe(1)
   })
 
   it("reads another configuration at a generation's id as foreign: other guardians, or another timelock", async () => {
