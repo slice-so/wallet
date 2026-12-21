@@ -28,17 +28,30 @@ const baseOnlyContractNames: readonly string[] = [
   "slicerRegistryHook"
 ]
 
-/**
- * Whether a production chain's record holds the runtime of every contract
- * Slice deploys there, which a chain needs to be admitted. The tests read it
- * from the record, so they hold before a deployment completes and after.
- */
-const recordsEveryRuntime = (chainId: number) =>
-  Object.entries(getSliceWalletChainPolicy(chainId).contracts).every(
+const expectedAdmission = (chainId: number) => {
+  const { contracts } = getSliceWalletChainPolicy(chainId)
+  const onBase = chainId === 8453
+  const admitted = Object.entries(contracts).every(
     ([name, { runtimeCodeHash }]) =>
       runtimeCodeHash !== null ||
-      (chainId !== 8453 && baseOnlyContractNames.includes(name))
+      // leanSPHINCS pending: only authorities need the adapter and verifier.
+      name === "leanSphincsAdapter" ||
+      name === "leanSphincsVerifier" ||
+      (!onBase && baseOnlyContractNames.includes(name))
   )
+  const generic =
+    admitted &&
+    contracts.leanSphincsAdapter.runtimeCodeHash !== null &&
+    contracts.leanSphincsVerifier.runtimeCodeHash !== null
+  return {
+    admitted,
+    authorities: {
+      checkout: onBase && generic,
+      generic,
+      management: onBase && generic
+    }
+  }
+}
 
 /** The message `run` throws with, or null where it doesn't throw. */
 const refusalOf = (run: () => unknown) => {
@@ -152,7 +165,7 @@ describe("Slice Wallet chain manifest", () => {
     ).toThrow()
   })
 
-  test("admits each production chain once its record holds every runtime, with checkout and store management on Base alone", () => {
+  test("admits each production chain once its record holds the required runtimes", () => {
     // Slice's modules: call rules, recovery's timelock and guardians'
     // signer.
     const sliceModules = {
@@ -174,28 +187,13 @@ describe("Slice Wallet chain manifest", () => {
       erc6492BootstrapFactory: "0x44c4910510C26E84670478d3538eCc1a810C3B7b",
       sliceStaker: "0x6A050D4D492735F8CDec62fdB118FDbeA59daAff"
     } as const
-    // What the next deployment adds: the new call rules, timelock and
-    // guardians' signer, and the bootstrap factory of the Kernel release
-    // Slice pins.
-    const awaitingDeployment = {
-      erc6492BootstrapFactory: true,
-      scopedCallPolicy: true,
-      timelockPolicy: true,
-      weightedSigner: true
-    } as const
     for (const chainId of productionChainIds) {
       const manifest = getSliceWalletChainPolicy(chainId)
       const { contracts } = manifest
       const onBase = chainId === 8453
-      // Every runtime recorded, the Kernel release's and the root
-      // validator's among them, admits the chain.
-      const deployed = recordsEveryRuntime(chainId)
-      expect(manifest.admitted).toBe(deployed)
-      expect(manifest.authorityAdmission).toEqual({
-        checkout: onBase && deployed,
-        generic: deployed,
-        management: onBase && deployed
-      })
+      const { admitted, authorities } = expectedAdmission(chainId)
+      expect(manifest.admitted).toBe(admitted)
+      expect(manifest.authorityAdmission).toEqual(authorities)
       expect(contracts.weightedValidator.address).toBe(
         "0x83c81ad23A7dA2B73Cb81bd14A2D4CeEE3631866"
       )
@@ -206,19 +204,17 @@ describe("Slice Wallet chain manifest", () => {
       })) {
         const contract = contracts[name as keyof typeof sliceModules]
         expect(contract.address).toBe(address)
-        // Those already on every chain keep their recorded runtimes.
-        if (!(name in awaitingDeployment))
-          expect(contract.runtimeCodeHash).not.toBeNull()
+        // All these modules and contracts run on every production chain.
+        expect(contract.runtimeCodeHash).not.toBeNull()
       }
-      // The co-signed session signer awaits its deployment everywhere, and
-      // store management's hook runs on Base alone.
+      // Only Base runs the co-signed session signer and store management hook.
       expect(contracts.cosignedSessionSigner).toEqual({
         address: "0x33aDD413E552D9F691a3DDD229C9CFFD210F9c40",
-        runtimeCodeHash: null
+        runtimeCodeHash: onBase ? expect.any(String) : null
       })
       expect(contracts.slicerRegistryHook).toEqual({
         address: "0x2812B9412EE1683d6bcfF6051Cc682b6A4041af7",
-        runtimeCodeHash: null
+        runtimeCodeHash: onBase ? expect.any(String) : null
       })
       // The Staker's owner, Slice's Safe, fixes its address on every chain.
       expect(contracts.sliceStaker.owner).toBe(
@@ -239,20 +235,22 @@ describe("Slice Wallet chain manifest", () => {
     expect(new Set(validatorRuntimes).size).toBe(validatorRuntimes.length)
   })
 
-  test("opens generic authority on every admitted production chain, checkout and store management on Base alone", () => {
-    for (const chainId of productionChainIds)
+  test("requires both leanSPHINCS runtimes for authority and restricts checkout and store management to Base", () => {
+    for (const chainId of productionChainIds) {
+      const { admitted, authorities } = expectedAdmission(chainId)
       for (const authority of ["generic", "checkout", "management"] as const)
         expect(
           refusalOf(() =>
             assertSliceWalletAuthorityDeployment({ authority, chainId })
           )
         ).toBe(
-          !recordsEveryRuntime(chainId)
+          !admitted
             ? `Slice Wallet chain ${chainId} is not provisioned.`
-            : authority === "generic" || chainId === 8453
+            : authorities[authority]
               ? null
               : `Slice Wallet ${authority} authority is not verified on chain ${chainId}.`
         )
+    }
     expect(() =>
       assertSliceWalletAuthorityDeployment({
         authority: "generic",
@@ -265,10 +263,12 @@ describe("Slice Wallet chain manifest", () => {
     // Which evidence admits a chain is scripts/lib/chainAdmission.test.ts's
     // subject.
     expect(sliceWalletSupportedChainIds).toEqual(
-      productionChainIds.filter(recordsEveryRuntime)
+      productionChainIds.filter(
+        (chainId) => expectedAdmission(chainId).admitted
+      )
     )
     for (const chainId of productionChainIds)
-      if (recordsEveryRuntime(chainId))
+      if (expectedAdmission(chainId).admitted)
         expect(getSliceWalletChainManifest(chainId)).toBe(
           getSliceWalletChainPolicy(chainId)
         )
