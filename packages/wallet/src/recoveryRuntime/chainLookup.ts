@@ -2,7 +2,6 @@ import { weightedSignerAbi, weightedValidatorAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
   createPublicClient,
-  decodeFunctionData,
   encodeFunctionData,
   getAbiItem,
   getAddress,
@@ -44,6 +43,9 @@ const firstPositions = positionGap + 4
  * the one that showed it comes before them.
  */
 const accountsPerPosition = 8
+const installsPerChainAccount = 16
+const setsPerAccount = 8
+const selectorsPerTransaction = 32
 
 /** The most blocks RPCs commonly answer one log query for, widest first. */
 const blockSpans = [
@@ -99,6 +101,10 @@ const readLogs = async <Log>({
   return logs
 }
 
+type InstallDate = { time: bigint; chainId: number; index: number }
+const compareInstall = (a: InstallDate, b: InstallDate) =>
+  Number(a.time - b.time) || a.chainId - b.chainId || a.index - b.index
+
 /** Where the modules that log guardians and owners are on a chain. */
 type LoggingContracts = Pick<
   SliceWalletContractDeployments,
@@ -148,28 +154,15 @@ export const readSliceWalletRecoveryCreation = async ({
   const factories = new Set(
     sliceWalletDeploymentProfiles.map(({ addresses }) => addresses.factory)
   )
+  let matches = 0
   for (
     let at = calldata.indexOf(deploySelector);
-    at !== -1;
+    at !== -1 && matches < selectorsPerTransaction;
     at = calldata.indexOf(deploySelector, at + 1)
   ) {
     if (at % 2 !== 0) continue
-    let factoryData: Hex
-    try {
-      const call = decodeFunctionData({
-        abi: kernelFactoryAbi,
-        data: `0x${calldata.slice(at)}`
-      })
-      if (call.functionName !== "deploy") continue
-      // What follows the call in the transaction isn't part of it.
-      factoryData = encodeFunctionData({
-        abi: kernelFactoryAbi,
-        args: call.args,
-        functionName: "deploy"
-      })
-    } catch {
-      continue
-    }
+    matches++
+    const factoryData = `0x${calldata.slice(at)}` as const
     for (const factory of factories) {
       const creation = await assertSliceWalletFactoryArgs({
         account,
@@ -183,7 +176,12 @@ export const readSliceWalletRecoveryCreation = async ({
         account: getAddress(account),
         accountIndex: creation.accountIndex,
         factory,
-        factoryData,
+        // Re-encode only the validated call, without any trailing batch data.
+        factoryData: encodeFunctionData({
+          abi: kernelFactoryAbi,
+          args: [creation.packages, BigInt(creation.accountIndex)],
+          functionName: "deploy"
+        }),
         factoryVersion: creation.factoryVersion,
         initConfig: creation.initConfig
       }
@@ -236,6 +234,7 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
       chainId,
       client: createPublicClient({ chain, transport }) as PublicClient,
       head: null as bigint | null,
+      searched: new Set<Address>(),
       unread: false
     }
   })
@@ -244,7 +243,7 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
     Address,
     SliceWalletRecoveryPhraseAccount & {
       position: number
-      installs: { chain: Chain; block: bigint; hash: Hex }[]
+      installs: { chain: Chain; block: bigint; hash: Hex; index: number }[]
     }
   >()
 
@@ -271,8 +270,12 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
       toBlock: chain.head
     })
     const seen = new Map<number, Set<Address>>()
+    const grouped = new Map<
+      Address,
+      { log: (typeof logs)[number]; position: number; recoverySeed: Hex }[]
+    >()
     for (const log of logs) {
-      const { id, kernel, signer } = log.args
+      const { kernel, signer } = log.args
       const position = guardians.findIndex(({ address }) =>
         isAddressEqual(address, signer)
       )
@@ -283,46 +286,78 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
       if (!accounts.has(kernel) && accounts.size === accountsPerPosition)
         continue
       accounts.add(kernel)
-      const receipt = await client.getTransactionReceipt({
-        hash: log.transactionHash
-      })
-      const installed = parseEventLogs({
-        abi: weightedSignerAbi,
-        eventName: ["ConfigurationInstalled", "SignerAdded"],
-        logs: receipt.logs
-      }).filter(
-        ({ address, args }) =>
-          isAddressEqual(address, log.address) &&
-          args.id === id &&
-          isAddressEqual(args.kernel, kernel)
-      )
-      const configuration = installed.find(
-        (event) => event.eventName === "ConfigurationInstalled"
-      )
-      if (configuration === undefined) continue
-      const set = normalizeSliceWalletRecoveryGuardians({
-        guardians: installed.flatMap((event) =>
-          event.eventName === "SignerAdded"
-            ? [{ address: event.args.signer, weight: event.args.weight }]
-            : []
-        ),
-        threshold: configuration.args.threshold
-      })
-      const account = found.get(kernel) ?? {
-        account: kernel,
-        guardianSets: [],
-        installs: [],
-        position,
-        recoverySeed: guardian.recoverySeed
+      if (chain.searched.has(kernel)) continue
+      const group = grouped.get(kernel) ?? []
+      if (group.length === installsPerChainAccount) group.splice(1, 1)
+      group.push({ log, position, recoverySeed: guardian.recoverySeed })
+      grouped.set(kernel, group)
+    }
+    for (const [kernel, group] of grouped) {
+      if (chain.searched.size)
+        await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      chain.searched.add(kernel)
+      for (const { log, position, recoverySeed } of group) {
+        signal?.throwIfAborted()
+        const { id } = log.args
+        const receipt = await client.getTransactionReceipt({
+          hash: log.transactionHash
+        })
+        const installed = parseEventLogs({
+          abi: weightedSignerAbi,
+          eventName: ["ConfigurationInstalled", "SignerAdded"],
+          logs: receipt.logs
+        }).filter(
+          ({ address, args }) =>
+            isAddressEqual(address, log.address) &&
+            args.id === id &&
+            isAddressEqual(args.kernel, kernel)
+        )
+        const configuration = installed.find(
+          (event) => event.eventName === "ConfigurationInstalled"
+        )
+        if (configuration === undefined) continue
+        let set: ReturnType<typeof normalizeSliceWalletRecoveryGuardians>
+        try {
+          set = normalizeSliceWalletRecoveryGuardians({
+            guardians: installed.flatMap((event) =>
+              event.eventName === "SignerAdded"
+                ? [{ address: event.args.signer, weight: event.args.weight }]
+                : []
+            ),
+            threshold: configuration.args.threshold
+          })
+        } catch {
+          // WeightedSigner also accepts configurations outside Slice recovery.
+          continue
+        }
+        const account = found.get(kernel) ?? {
+          account: kernel,
+          guardianSets: [],
+          installs: [],
+          position,
+          recoverySeed
+        }
+        const sets = [...account.guardianSets]
+        if (
+          !sets.some((other) => isSameSliceWalletRecoveryGuardians(other, set))
+        ) {
+          if (sets.length === setsPerAccount) sets.splice(1, 1)
+          sets.push(set)
+        }
+        found.set(kernel, {
+          ...account,
+          guardianSets: sets,
+          installs: [
+            ...account.installs,
+            {
+              block: log.blockNumber,
+              chain,
+              hash: log.transactionHash,
+              index: log.logIndex
+            }
+          ]
+        })
       }
-      found.set(kernel, {
-        ...account,
-        guardianSets: [...account.guardianSets, set],
-        installs: [
-          ...account.installs,
-          { block: log.blockNumber, chain, hash: log.transactionHash }
-        ]
-      })
     }
   }
 
@@ -397,13 +432,50 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
     return deployed === undefined ? null : read(deployed.transactionHash)
   }
 
-  const accounts = [...found.values()].sort(
-    (left, right) => left.position - right.position
+  // Compare only the first valid install on each chain. Local block heights
+  // are sufficient unless distinct accounts compete across networks.
+  const accounts = [...found.values()]
+  const times = new Map<string, Promise<bigint>>()
+  const ordered = await Promise.all(
+    accounts.map(async (row) => {
+      const first = row.installs.filter(
+        ({ chain }, index) =>
+          row.installs.findIndex((other) => other.chain === chain) === index
+      )
+      const across = accounts.some(
+        (other) =>
+          other !== row &&
+          other.position === row.position &&
+          other.installs.some((install) =>
+            first.some((candidate) => candidate.chain !== install.chain)
+          )
+      )
+      const dates = await Promise.all(
+        first.map(async ({ chain, block, index }) => {
+          if (!across) return { time: block, index, chainId: chain.chainId }
+          const key = `${chain.chainId}:${block}`
+          const time =
+            times.get(key) ??
+            chain.client
+              .getBlock({ blockNumber: block })
+              .then((block) => block.timestamp)
+          times.set(key, time)
+          return { time: await time, index, chainId: chain.chainId }
+        })
+      )
+      return {
+        row,
+        date: dates.reduce((a, b) => (compareInstall(a, b) <= 0 ? a : b))
+      }
+    })
+  )
+  ordered.sort(
+    (a, b) => a.row.position - b.row.position || compareInstall(a.date, b.date)
   )
   return {
     accounts: await Promise.all(
-      accounts.map(
-        async ({ account, guardianSets, installs, recoverySeed }) => {
+      ordered.map(
+        async ({ row: { account, guardianSets, installs, recoverySeed } }) => {
           let creation: SliceWalletRecoveryDeployedCreation | null = null
           for (const install of installs) {
             // Without it, the account recovers where it is deployed.
@@ -414,12 +486,7 @@ export const findSliceWalletRecoveryPhraseAccounts = async ({
           return {
             account,
             ...(creation === null ? {} : { creation }),
-            guardianSets: guardianSets.filter(
-              (set, index) =>
-                guardianSets.findIndex((other) =>
-                  isSameSliceWalletRecoveryGuardians(other, set)
-                ) === index
-            ),
+            guardianSets,
             recoverySeed
           }
         }

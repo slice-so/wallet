@@ -172,6 +172,11 @@ const createChain = (
         transactionIndex: "0x0"
       }))
     switch (method) {
+      case "eth_getBlockByNumber":
+        return {
+          timestamp: numberToHex(chain.id === base.id ? 100 : 200),
+          transactions: []
+        }
       case "eth_blockNumber":
         return numberToHex(head)
       case "eth_getLogs": {
@@ -269,6 +274,103 @@ const find = (chains: readonly ReturnType<typeof createChain>[]) =>
   })
 
 describe("a recovery phrase's accounts, from the chains' logs", () => {
+  it("skips a 17-signer install and keeps reading the chain", async () => {
+    const { alone } = await guardiansAt(0)
+    const { account } = await createdWith(alone)
+    const guardians = [
+      ...alone.guardians,
+      ...Array.from({ length: 16 }, (_, i) => ({
+        address: numberToHex(i + 1, { size: 20 }),
+        weight: 1
+      }))
+    ]
+    const result = await find([
+      createChain(base, [
+        {
+          block: start,
+          hash: hashOf("01"),
+          input: "0x",
+          logs: installLogs(friend, { guardians, threshold: 1 })
+        },
+        {
+          block: start + 1n,
+          hash: hashOf("02"),
+          input: "0x",
+          logs: installLogs(account, alone)
+        }
+      ])
+    ])
+    expect(result.unread).toEqual([])
+    expect(result.accounts.map((row) => row.account)).toEqual([account])
+  })
+
+  it("bounds receipts and distinct sets while retaining the first and latest", async () => {
+    const { id } = await guardiansAt(0)
+    const chain = createChain(
+      base,
+      Array.from({ length: 40 }, (_, i) => ({
+        block: start + BigInt(i),
+        hash: numberToHex(i, { size: 32 }),
+        input: "0x" as const,
+        logs: installLogs(friend, {
+          guardians: [{ address: id, weight: i + 1 }],
+          threshold: i + 1
+        })
+      }))
+    )
+    const { accounts } = await find([chain])
+    expect(
+      chain.requests.filter((r) => r.includes("eth_getTransactionReceipt"))
+    ).toHaveLength(16)
+    expect(accounts[0]?.guardianSets.map((set) => set.threshold)).toEqual([
+      1, 34, 35, 36, 37, 38, 39, 40
+    ])
+    expect(chain.requests.some((r) => r.includes("eth_getBlockByNumber"))).toBe(
+      false
+    )
+  })
+
+  it("orders competing accounts by install time across chains", async () => {
+    const { alone } = await guardiansAt(0)
+    const { account } = await createdWith(alone)
+    const result = await find([
+      createChain(mainnet, [
+        {
+          block: start,
+          hash: hashOf("03"),
+          input: "0x",
+          logs: installLogs(friend, alone)
+        }
+      ]),
+      createChain(base, [
+        {
+          block: start + 1n,
+          hash: hashOf("04"),
+          input: "0x",
+          logs: installLogs(account, alone)
+        }
+      ])
+    ])
+    expect(result.accounts.map((row) => row.account)).toEqual([account, friend])
+  })
+
+  it("stops after 32 deployment selectors", async () => {
+    const creation = await createdWith(null)
+    const client = createPublicClient({
+      chain: base,
+      transport: createChain(base, []).transport
+    }) as PublicClient
+    const read = (count: number) =>
+      readSliceWalletRecoveryCreation({
+        account: creation.account,
+        chainId: base.id,
+        client,
+        data: `0x${creation.factoryData.slice(2, 10).repeat(count)}${creation.factoryData.slice(2)}`
+      })
+    expect(await read(31)).toMatchObject(creation)
+    expect(await read(32)).toBeNull()
+  })
+
   it("finds an account, its whole guardian set and the creation its deployment carried", async () => {
     const { id, recoverySeed } = await guardiansAt(0)
     const set = normalizeSliceWalletRecoveryGuardians({
