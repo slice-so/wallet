@@ -396,8 +396,16 @@ export const normalizeSliceWalletCheckoutGrant = (
   }
 }
 
+const checkoutTermsName = "Slice ID Instant checkout"
+const checkoutTermsType = "InstantCheckoutTerms"
+
+export const isSliceWalletCheckoutTermsTypedData = (
+  name: string,
+  primaryType: string
+) => name === checkoutTermsName && primaryType === checkoutTermsType
+
 const checkoutTermsTypes = {
-  InstantCheckoutTerms: [
+  [checkoutTermsType]: [
     { name: "account", type: "address" },
     { name: "currency", type: "string" },
     { name: "daily", type: "uint64" },
@@ -425,7 +433,7 @@ export const getSliceWalletCheckoutTermsTypedData = ({
 }) => {
   const parsed = parseSliceWalletCheckoutTerms(terms)
   return {
-    domain: { chainId, name: "Slice ID Instant checkout", version: "1" },
+    domain: { chainId, name: checkoutTermsName, version: "1" },
     message: {
       account: getAddress(account),
       currency: parsed.currency,
@@ -434,7 +442,7 @@ export const getSliceWalletCheckoutTermsTypedData = ({
       version: BigInt(parsed.version),
       salt: parsed.salt
     },
-    primaryType: "InstantCheckoutTerms" as const,
+    primaryType: checkoutTermsType as typeof checkoutTermsType,
     types: checkoutTermsTypes
   }
 }

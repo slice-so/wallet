@@ -84,6 +84,7 @@ export {
   getSliceWalletLocalOwnerRegistrationHash,
   getSliceWalletRegistryDiscoveryChallenge,
   getSliceWalletRegistryProofChallenge,
+  isSliceWalletCredentialAuthorization,
   SliceWalletRegistryRequestError
 } from "./registry"
 export * from "./rootValidator"

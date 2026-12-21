@@ -50,6 +50,13 @@ export const getSliceWalletCredentialIdHash = (credentialId: string): Hex => {
   return keccak256(bytes)
 }
 
+const rootCredential = "Slice Wallet Root Credential"
+const credentialList = "Slice Wallet Credential List"
+
+export const isSliceWalletCredentialAuthorization = (message: string) =>
+  message.startsWith(`${rootCredential}\n`) ||
+  message.startsWith(`${credentialList}\n`)
+
 export const formatSliceWalletExistingCredentialAuthorization = ({
   accountAddress,
   accountIndex,
@@ -70,7 +77,7 @@ export const formatSliceWalletExistingCredentialAuthorization = ({
   registrationKind?: "added" | "existing_account"
 }) =>
   [
-    "Slice Wallet Root Credential",
+    rootCredential,
     "",
     registrationKind === "added"
       ? "Authorize this credential as an owner added to the existing wallet."
@@ -93,7 +100,7 @@ export const formatSliceWalletCredentialListAuthorization = ({
   expiresAt
 }: Omit<SliceWalletCredentialListAuthorization, "signature">) =>
   [
-    "Slice Wallet Credential List",
+    credentialList,
     "",
     "Authorize a private list of credentials registered to this wallet.",
     "",
