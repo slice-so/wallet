@@ -1,4 +1,5 @@
 import { weightedSignerAbi } from "@slicekit/abi/wallet"
+import { getSliceServiceOrigin } from "@slicekit/wallet/service-origins"
 import {
   type Address,
   concat,
@@ -12,6 +13,7 @@ import {
   slice
 } from "viem"
 import { readContract } from "viem/actions"
+import { createSiweMessage } from "viem/siwe"
 import { getAction } from "viem/utils"
 import { verifySliceWalletCompositeSignature } from "./compositeKey"
 import { isSliceWalletProfileContract } from "./kernel/deploymentProfiles"
@@ -458,27 +460,30 @@ export const readSliceWalletRecoveryConfigurationHash = ({
     functionName: "configurationHash"
   })
 
-/**
- * What a guardian wallet signs to list the accounts it was set up for when
- * they were created: proof that it controls the address, bound to one fresh
- * registry challenge and one network.
- */
+/** Bind the guardian's account lookup to Slice ID and one registry challenge. */
 export const formatSliceWalletRecoveryWalletLookup = ({
   chainId,
   challenge,
-  guardianAddress
+  guardianAddress,
+  issuedAt,
+  origin = getSliceServiceOrigin("id")
 }: {
   chainId: number
   challenge: Hex
   guardianAddress: Address
-}) =>
-  [
-    "Slice ID Recovery",
-    "",
-    "List the Slice ID accounts this wallet can help recover.",
-    "",
-    "Version: 2",
-    `Wallet: ${guardianAddress.toLowerCase()}`,
-    `Chain ID: ${chainId}`,
-    `Challenge: ${challenge}`
-  ].join("\n")
+  issuedAt: Date
+  origin?: string
+}) => {
+  const url = new URL(origin)
+  return createSiweMessage({
+    address: getAddress(guardianAddress),
+    chainId,
+    domain: url.host,
+    issuedAt,
+    nonce: challenge,
+    ...(url.protocol === "https:" ? {} : { scheme: url.protocol.slice(0, -1) }),
+    statement: "List the Slice ID accounts this wallet can help recover.",
+    uri: url.origin,
+    version: "1"
+  })
+}

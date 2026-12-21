@@ -103,7 +103,7 @@ export const createSliceWalletRecoveryCodeSigner = async ({
   }
   return {
     /** Approve the exact recovery lookup message, outside the onchain approval domain. */
-    signLookup: (chainId: number, challenge: Hex) => {
+    signLookup: (chainId: number, challenge: Hex, issuedAt: Date) => {
       if (
         !Number.isSafeInteger(chainId) ||
         chainId < 1 ||
@@ -116,6 +116,7 @@ export const createSliceWalletRecoveryCodeSigner = async ({
           formatSliceWalletRecoveryWalletLookup({
             chainId,
             challenge,
+            issuedAt,
             guardianAddress: getSliceWalletSignerId(signer)
           })
         )

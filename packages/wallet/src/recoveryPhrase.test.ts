@@ -59,7 +59,12 @@ test("stops a phrase search after 20 unused guardians and never sends its words 
         }
         guardians.add(guardianAddress)
         return Response.json(
-          signature ? { accounts: [] } : { challenge: `0x${"22".repeat(32)}` }
+          signature
+            ? { accounts: [] }
+            : {
+                challenge: `0x${"22".repeat(32)}`,
+                issuedAt: new Date().toISOString()
+              }
         )
       },
       { preconnect: fetch.preconnect }

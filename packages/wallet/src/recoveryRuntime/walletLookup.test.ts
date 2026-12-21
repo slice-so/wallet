@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { type Hex, recoverMessageAddress } from "viem"
 import { privateKeyToAccount } from "viem/accounts"
 import { base } from "viem/chains"
+import { parseSiweMessage } from "viem/siwe"
 import { predictSliceWalletKernelAccountAddressFromInitConfig } from "../protocol/accountPrediction"
 import { sliceWalletKernelV4Ep09R1DeploymentProfileId } from "../protocol/kernel"
 import {
@@ -15,6 +16,7 @@ import {
   lookupSliceWalletRecoveryWalletAccounts
 } from "./walletLookup"
 
+const issuedAt = "2026-12-01T10:00:00.000Z"
 const wallet = privateKeyToAccount(`0x${"77".repeat(32)}`)
 const friend = privateKeyToAccount(`0x${"78".repeat(32)}`)
 // The wallet is one guardian of two needed.
@@ -49,6 +51,44 @@ describe("recovery wallet registry lookup", () => {
     ).toEqual(["walletLookup.ts"])
   })
 
+  it("binds the guardian and challenge to the Slice ID sign-in origin", () => {
+    const challenge = `0x${"0c".repeat(32)}` as const
+    const input = {
+      chainId: base.id,
+      challenge,
+      guardianAddress: wallet.address,
+      issuedAt: new Date(issuedAt)
+    }
+    expect(
+      parseSiweMessage(
+        formatSliceWalletRecoveryWalletLookup({
+          ...input,
+          origin: "https://id.slice.so"
+        })
+      )
+    ).toMatchObject({
+      address: wallet.address,
+      chainId: base.id,
+      domain: "id.slice.so",
+      issuedAt: input.issuedAt,
+      nonce: challenge,
+      uri: "https://id.slice.so",
+      version: "1"
+    })
+    expect(
+      parseSiweMessage(
+        formatSliceWalletRecoveryWalletLookup({
+          ...input,
+          origin: "http://localhost:3000"
+        })
+      )
+    ).toMatchObject({
+      domain: "localhost:3000",
+      scheme: "http",
+      uri: "http://localhost:3000"
+    })
+  })
+
   it("signs a fresh challenge and keeps only accounts its guardians derive", async () => {
     const { initConfig } = await buildRecoveryPermissionInitConfig({
       chainId: base.id,
@@ -69,7 +109,8 @@ describe("recovery wallet registry lookup", () => {
       const path = url.pathname
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>
       requests.push({ body, path })
-      if (path.endsWith("/challenges")) return Response.json({ challenge })
+      if (path.endsWith("/challenges"))
+        return Response.json({ challenge, issuedAt })
       return Response.json({
         accounts: [
           {
@@ -136,6 +177,7 @@ describe("recovery wallet registry lookup", () => {
         message: formatSliceWalletRecoveryWalletLookup({
           chainId: base.id,
           challenge,
+          issuedAt: new Date(issuedAt),
           guardianAddress: wallet.address
         }),
         signature: lookup?.signature as Hex
@@ -190,7 +232,7 @@ describe("recovery wallet registry lookup", () => {
       fetch: (async (input: URL | RequestInfo) =>
         Response.json(
           String(input).endsWith("/challenges")
-            ? { challenge: `0x${"0c".repeat(32)}` }
+            ? { issuedAt, challenge: `0x${"0c".repeat(32)}` }
             : {
                 accounts: [
                   ...expected.map(({ account }, at) =>

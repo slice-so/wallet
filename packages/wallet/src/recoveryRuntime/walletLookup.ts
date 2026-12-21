@@ -140,11 +140,12 @@ export const lookupSliceWalletRecoveryWalletAccounts = async ({
     chainId,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
     guardianAddress: getAddress(signerAddress),
-    signChallenge: (challenge) =>
+    signChallenge: (challenge, issuedAt) =>
       signMessage(
         formatSliceWalletRecoveryWalletLookup({
           chainId,
           challenge,
+          issuedAt,
           guardianAddress: signerAddress
         })
       )
@@ -160,7 +161,7 @@ const lookupRecoveryAccounts = async ({
   chainId: number
   fetch?: typeof fetch
   guardianAddress: Address
-  signChallenge: (challenge: Hex) => Promise<Hex>
+  signChallenge: (challenge: Hex, issuedAt: Date) => Promise<Hex>
   signer?: Hex
 }): Promise<SliceWalletRecoveryWalletAccount[]> => {
   const post = (path: string, body: object) =>
@@ -172,15 +173,17 @@ const lookupRecoveryAccounts = async ({
   const issued = (await post("/v1/registry/recovery-accounts/challenges", {
     chainId,
     guardianAddress
-  })) as { challenge?: unknown }
+  })) as { challenge?: string; issuedAt?: string }
   if (
     typeof issued.challenge !== "string" ||
     !isHex(issued.challenge, { strict: true }) ||
-    issued.challenge.length !== 66
+    issued.challenge.length !== 66 ||
+    typeof issued.issuedAt !== "string" ||
+    !Number.isFinite(Date.parse(issued.issuedAt))
   )
     throw new Error("The Slice ID registry issued no recovery challenge.")
   const challenge = issued.challenge
-  const signature = await signChallenge(challenge)
+  const signature = await signChallenge(challenge, new Date(issued.issuedAt))
   const answer = (await post("/v1/registry/recovery-accounts", {
     chainId,
     challenge,
@@ -277,7 +280,8 @@ export const lookupSliceWalletRecoveryKeyAccounts = async ({
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
     signer,
     guardianAddress: getSliceWalletSignerId(signer),
-    signChallenge: async (challenge) => key.signLookup(chainId, challenge)
+    signChallenge: async (challenge, issuedAt) =>
+      key.signLookup(chainId, challenge, issuedAt)
   })
 }
 
