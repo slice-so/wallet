@@ -1,7 +1,7 @@
 {
   "name": "slice-wallet-workspace",
   "private": true,
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "packages/wallet"
   ],
@@ -12,9 +12,12 @@
     "type-check": "bun run build && bun run --cwd packages/wallet type-check",
     "contracts:build": "forge build --root packages/contracts",
     "contracts:install": "cd packages/contracts && forge soldeer install",
-    "contracts:test": "forge test --root packages/contracts"
+    "contracts:test": "forge test --root packages/contracts",
+    "contracts:certora": "bash packages/contracts/scripts/certora.sh",
+    "contracts:symbolic": "bash packages/contracts/scripts/halmos.sh",
+    "contracts:certora:kernel": "bash packages/contracts/scripts/kernel-certora.sh"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "bun": ">=1.5.0"
   }
 }

@@ -18,7 +18,7 @@ import { getTestLeanSphincsSigner } from "./testOwnerKey"
 // The leanSPHINCS specification's known answer, as the contracts' tests hold it.
 const known: { message: Hex; publicKey: Hex; signature: Hex } = await Bun.file(
   new URL(
-    "../../../../contracts/wallet/test/fixtures/leanSphincs.json",
+    "../../../../contracts/test/fixtures/leanSphincs.json",
     import.meta.url
   )
 ).json()

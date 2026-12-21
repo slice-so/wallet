@@ -59,7 +59,7 @@ describe("store-scoped wallet permissions", () => {
   test("uses the install gas bounds exercised by Kernel", async () => {
     const source = await Bun.file(
       new URL(
-        "../../contracts/wallet/test/SlicerRegistryHook/StoreScopeGas.t.sol",
+        "../../contracts/test/SlicerRegistryHook/StoreScopeGas.t.sol",
         import.meta.url
       )
     ).text()

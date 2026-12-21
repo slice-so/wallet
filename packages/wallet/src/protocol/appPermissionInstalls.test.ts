@@ -17,7 +17,7 @@ import type { WalletPolicyDescriptor } from "./types/policy"
 // appPermission.test.ts checks the registry identity. permissionInstallCall.test.ts
 // checks onboarding. These are the exact calls the two Kernel suites install.
 const file = new URL(
-  "../../../contracts/wallet/test/fixtures/appPermissions.json",
+  "../../../contracts/test/fixtures/appPermissions.json",
   import.meta.url
 )
 const account = "0x1000000000000000000000000000000000000001"

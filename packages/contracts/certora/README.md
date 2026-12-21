@@ -1,14 +1,14 @@
 # Wallet conformance specs
 
-Run from `packages/contracts` with the local Certora Prover 8.22.0, Java 21 and Solidity 0.8.36.
+Run from the repository root with the local Certora Prover 8.22.0, Java 21 and Solidity 0.8.36. Use Halmos 0.3.3 for symbolic checks and `jq` for recovery and Kernel. The Kernel runner also needs `timeout` or `gtimeout` and the compiler pinned by the release manifest at `~/.svm/<version>/solc-<version>`.
 
 ```sh
-bun run test:wallet:certora
-bun run test:wallet:certora ScopedConditions
-bun run test:wallet:symbolic
+bun run contracts:certora
+bun run contracts:certora ScopedConditions
+bun run contracts:symbolic
 ```
 
-The first command runs all configurations in order. The second selects one by filename without the extension. The runner checks the version in `emv.jar` under `$CERTORA` (default `~/.local/share/certora/8.22.0`) and uses only that local jar. The third command runs the complementary Halmos checks in `wallet/test/symbolic`.
+The first command runs all configurations in order. The second selects one by filename without the extension. The runner checks the version in `emv.jar` under `$CERTORA` (default `~/.local/share/certora/8.22.0`) and uses only that local jar. The third command runs the complementary Halmos checks in `packages/contracts/test/symbolic`.
 
 All configurations use basic rule sanity checks and assume collision-free hashing with inputs up to 512 bytes. Explicit loop bounds apply to each loop, including copies and ABI encoding. Paths requiring more iterations are excluded. A rule about accepted calls states what must hold on success. It does not establish that every valid input succeeds.
 
@@ -143,7 +143,7 @@ Recovery calls `onUninstall` then `onInstall` directly. Kernel can also revoke a
 
 Validation uses abstract domain hashes and recovered signers. Halmos checks approval reuse and binding (`check_reinstall`, `check_rekey`, `check_staleProposal`, `check_removed`), rejected and padded installs (`check_install`), the cap (`check_cap`), three-owner links and quorum (`check_unlink`, `check_threeOwners`), edit sequences (`check_sequence`) and cross-account changes (`check_isolation`, `check_otherChanges`).
 
-The patches in `mutants/WeightedValidator/` use paths relative to the wallet directory. Apply one at a time in a temporary copy with `patch -p1`, then run `bash ../scripts/certora.sh WeightedValidator --rule <rule>` there.
+The patches in `mutants/WeightedValidator/` use paths relative to `packages/contracts`. Apply one at a time in a temporary copy with `patch -p1`, then run `bash scripts/certora.sh WeightedValidator --rule <rule>` there.
 
 ## CosignedSessionSigner
 
@@ -202,7 +202,7 @@ The patches in `mutants/WeightedValidator/` use paths relative to the wallet dir
 - Sixteen copy iterations cover a 512-byte ERC-6492 wrapper. The 192-byte hash bound covers the 160-byte domain, issuer text and a 65-byte inner proof. The ERC-6492 witness records an inner approval through rollback. The outer return value depends on a 36-byte revert payload whose packed and decoded hashes the prover treats differently. Halmos covers end-to-end deployment and rollback (`check_counterfactual`) and factory errors (`check_factory`).
 - Callers enforce grant validity, ancestry, attenuation, revocation and HTTP authorization.
 
-For these three contracts, apply each patch in a temporary wallet copy with `patch -p1 < certora/mutants/<Contract>/<mutation>.patch`. Run `bash ../scripts/certora.sh <configuration> --rule <rule>` there.
+For these three contracts, apply each patch in a temporary copy of `packages/contracts` with `patch -p1 < certora/mutants/<Contract>/<mutation>.patch`. Run `bash scripts/certora.sh <configuration> --rule <rule>` there.
 
 ## ParentExecutor
 
@@ -245,7 +245,7 @@ CVL multiplies the sum of pre-verification gas, both account limits and both pay
 
 For charged window `w` and period `p`, EntryPoint enforces `validAfter = max(w * p - 1, 0)` and `validUntil = (w + 1) * p - 1`, with `0 < validUntil < 2^47`.
 
-For these three modules, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary wallet copy, then run `bash ../scripts/certora.sh <Contract> --rule <rule>`.
+For these three modules, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary copy of `packages/contracts`, then run `bash scripts/certora.sh <Contract> --rule <rule>`.
 
 ## SlicerRegistryHook
 
@@ -277,7 +277,7 @@ Two iterations cover up to two re-encoded packages. KernelFactory and a symbolic
 
 Compressed calls stay with the Halmos vectors (`check_compressed`, `check_vectors`). Halmos also checks value rejection (`check_rejectValue`) and exact revert bytes (`check_deploy`, `check_deployAndCall`).
 
-For both contracts, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary wallet copy, then run `bash ../scripts/certora.sh <configuration> --rule <rule>`.
+For both contracts, apply `patch -p1 < certora/mutants/<Contract>/<mutation>.patch` in a temporary copy of `packages/contracts`, then run `bash scripts/certora.sh <configuration> --rule <rule>`.
 
 ## Recovery
 
@@ -300,11 +300,11 @@ The account starts on chain 8453 with one root owner, weight 1, threshold 1. Its
 Each `check_` has a `reach_` counterpart that runs it and then fails. Halmos must report a counterexample for every one: `reach_batch`, `reach_calls`, `reach_scope`, `reach_windowDue`, `reach_windowEarly`, `reach_windowLate`, `reach_cancel`, `reach_once`, `reach_reinstall`, `reach_replace` and `reach_owners`.
 
 ```sh
-bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic
-bun run test:wallet:symbolic --match-contract RecoveryKernelSymbolic --function reach_
+bun run contracts:symbolic --match-contract RecoveryKernelSymbolic
+bun run contracts:symbolic --match-contract RecoveryKernelSymbolic --function reach_
 ```
 
-The patches in `test/symbolic/mutants/<Contract>/` use paths relative to the wallet directory. In a temporary copy of `packages/contracts`, apply one from its wallet directory with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash ../scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.
+The patches in `test/symbolic/mutants/<Contract>/` use paths relative to `packages/contracts`. In a temporary copy of `packages/contracts`, apply one with `patch -p1 < test/symbolic/mutants/<Contract>/<mutation>.patch` and run `bash scripts/halmos.sh --match-contract RecoveryKernelSymbolic --function <check>`. It must report a counterexample.
 
 ## App permissions
 
@@ -323,11 +323,11 @@ Each `check_` has a `reach_` counterpart that runs it and then fails. Halmos mus
 The mutations patch Slice's modules. Kernel's own refusals come from its released bytecode.
 
 ```sh
-bun run test:wallet:symbolic --match-contract AppPermissionKernelSymbolic
-bun run test:wallet:symbolic --match-contract AppPermissionKernelSymbolic --function reach_
+bun run contracts:symbolic --match-contract AppPermissionKernelSymbolic
+bun run contracts:symbolic --match-contract AppPermissionKernelSymbolic --function reach_
 ```
 
-Apply each patch in `test/symbolic/mutants/AppPermissionKernel/` as for Recovery and run `bash ../scripts/halmos.sh --match-contract AppPermissionKernelSymbolic --function <check>`. It must report a counterexample.
+Apply each patch in `test/symbolic/mutants/AppPermissionKernel/` as for Recovery and run `bash scripts/halmos.sh --match-contract AppPermissionKernelSymbolic --function <check>`. It must report a counterexample.
 
 ## Mutation testing
 
@@ -344,7 +344,7 @@ Gambit 1.0.6 sampled at most ten mutations per contract with seed 42. Halmos 0.3
 Every `check_` without a mutation counterexample has a `reach_` witness that runs the check and then fails. Halmos must report a counterexample for each witness.
 
 ```sh
-bun run test:wallet:symbolic --match-contract DenySignaturePolicySymbolic --function reach_
+bun run contracts:symbolic --match-contract DenySignaturePolicySymbolic --function reach_
 ```
 
 ## ZeroDev Kernel
@@ -352,8 +352,8 @@ bun run test:wallet:symbolic --match-contract DenySignaturePolicySymbolic --func
 ZeroDev's eight Certora configurations run unchanged on the Kernel commit pinned in `deployments/addresses.json`, with the compiler settings from `deployments/kernel-v0.4.0.json`. The table uses the release run for seven configurations and `--prover-inlining` for `CheckValidation`.
 
 ```sh
-bun run test:wallet:certora:kernel
-bun run test:wallet:certora:kernel --prover-inlining CheckValidation
+bun run contracts:certora:kernel
+bun run contracts:certora:kernel --prover-inlining CheckValidation
 ```
 
 | Configuration | Verified |
