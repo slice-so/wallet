@@ -1,8 +1,13 @@
 import { assertSliceWalletAccountTargetVersion } from "./accountTargetMarkers"
 import {
   getKernelReplayableRootNonceKey,
-  getKernelRootNonceKey
+  getKernelRootNonceKey,
+  splitKernelNonce
 } from "./kernel/nonce"
+
+/** App requests use only the ordinary root sequence. */
+export const isEverydayRootNonce = (nonce: bigint) =>
+  splitKernelNonce(nonce).key === getKernelRootNonceKey()
 
 /**
  * The EntryPoint key each chain's own operation of an account change runs

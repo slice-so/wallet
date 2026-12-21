@@ -359,6 +359,12 @@ test("binds a replacement to the replaced payment's nonce and outbids its fees",
     maxPriorityFeePerGas: userOperation.maxPriorityFeePerGas,
     nonce: userOperation.nonce
   }
+  expect(() =>
+    parseSliceWalletCheckoutRequest({
+      ...request,
+      replaces: { ...replaces, nonce: 1n << 64n }
+    })
+  ).toThrow("Replaced payment is invalid")
   const replacing = parseSliceWalletCheckoutRequest({ ...request, replaces })
   expect(replacing.replaces).toEqual(replaces)
   // A replacement offers Instant checkout as any other payment.

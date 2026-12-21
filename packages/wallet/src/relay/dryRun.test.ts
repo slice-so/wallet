@@ -601,6 +601,38 @@ describe("a batch's dry run", () => {
     expect(second.runs.map(({ senders }) => senders.length)).toEqual([2, 1])
   })
 
+  test("drops the operation whose debt outweighs its higher repayment", async () => {
+    const operations = [
+      operationOf(1, { maxPriorityFeePerGas: 600n }),
+      operationOf(2, { maxPriorityFeePerGas: 500n })
+    ]
+    const { client } = nodeOf(operations, (senders) => ({
+      ran: ran(),
+      transactionGas: senders.length === 2 ? 650_000n : 330_000n
+    }))
+    const run = await dryRunSliceWalletRelayBatch({
+      beneficiary,
+      chainId,
+      client,
+      operations: operations.map((userOperation, index) => ({
+        owesWei: index === 0 ? 250_000_000n : 0n,
+        repaid: true,
+        userOperation
+      })),
+      price: {
+        baseFeePerGas: 1_000n,
+        maxFeePerGas: 2_100n,
+        maxPriorityFeePerGas: 100n
+      }
+    })
+    expect(run.dropped.map(({ operation }) => operation.userOperation)).toEqual(
+      [operations[0]]
+    )
+    expect(run.kept.map(({ operation }) => operation.userOperation)).toEqual([
+      operations[1]
+    ])
+  })
+
   test("keeps an operation that paid for other chains' work only while its batch repays that beyond its cost", async () => {
     // As above: together the batch repays 75,000,000 beyond its cost, and
     // operation 1 alone 480,000,000 against 330,000 × 1,100 + 20,000,000,

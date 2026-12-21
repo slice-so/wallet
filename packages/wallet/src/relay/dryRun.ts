@@ -13,6 +13,7 @@ import {
   getSliceWalletRelayL1Gas,
   getSliceWalletRelayOperationBatchGas,
   getSliceWalletRelayOperationHash,
+  getSliceWalletRelayOperationSize,
   getSliceWalletRelayWorth,
   readSliceWalletUserOperationEvents
 } from "./batch"
@@ -164,7 +165,7 @@ const without = <Operation extends DryRunOperation>(
  *   only while their repayments cover its cost, and what they paid for on
  *   other chains (`owesWei`) beyond it (`getSliceWalletRelayWorth`, with
  *   `readDataFee`'s fee for its data): until they do, the operation
- *   repaying least for each gas unit leaves (`fee_below_cost`);
+ *   with the lowest net repayment leaves (`fee_below_cost`);
  * - with `price`, a batch of operations another chain's paid for
  *   (`coverWei`) is sent at no more per gas than what was paid for them
  *   leaves once its data's fee is counted (`fees`), so it never costs
@@ -397,19 +398,29 @@ export const dryRunSliceWalletRelayBatch = async <
         },
         worth
       }
-    // The operation repaying least for each gas unit it was charged; the
-    // later one on a tie.
+    // Split execution cost by gas charged and the data fee by calldata
+    // bytes. On equal net repayments the later operation leaves.
+    const sizes = current.map(({ userOperation }) =>
+      BigInt(getSliceWalletRelayOperationSize(userOperation))
+    )
+    const bytes = sizes.reduce((sum, size) => sum + size, 0n)
+    const gas = accounted.reduce(
+      (sum, { event }) => sum + event.actualGasUsed,
+      0n
+    )
+    const executionCost = worth.costWei - dataFee.feeWei
     let lowest = 0
-    for (const [index, { event }] of accounted.entries()) {
-      const best = accounted[lowest]
-      if (best === undefined) break
-      const repaid = worth.repaidWei[index] ?? 0n
-      const least = worth.repaidWei[lowest] ?? 0n
-      if (
-        repaid * best.event.actualGasUsed <=
-        least * (event.actualGasUsed === 0n ? 1n : event.actualGasUsed)
-      )
+    let minimum: bigint | undefined
+    for (const [index, { event, operation }] of accounted.entries()) {
+      const net =
+        (worth.repaidWei[index] ?? 0n) -
+        (operation.owesWei ?? 0n) -
+        (gas === 0n ? 0n : (executionCost * event.actualGasUsed) / gas) -
+        (dataFee.feeWei * (sizes[index] ?? 0n)) / bytes
+      if (minimum === undefined || net <= minimum) {
         lowest = index
+        minimum = net
+      }
     }
     const leaving = accounted[lowest]?.operation
     if (leaving === undefined) break

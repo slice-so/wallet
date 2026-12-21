@@ -202,7 +202,37 @@ export const handleSlicePaymasterRequest = async (
 ) => {
   let body: JsonValue
   try {
-    body = (await request.json()) as JsonValue
+    const limit = 64 * 1024
+    const tooLarge = () =>
+      Response.json(
+        createJsonRpcError({
+          code: -32600,
+          message: "Wallet RPC request is too large"
+        }),
+        { status: 413 }
+      )
+    if (Number(request.headers.get("content-length")) > limit) return tooLarge()
+    const reader = request.body?.getReader()
+    if (!reader) throw new Error("Missing request body")
+    const bytes = new Uint8Array(limit)
+    let length = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (length + value.byteLength > limit) {
+          void reader.cancel().catch(() => {})
+          return tooLarge()
+        }
+        bytes.set(value, length)
+        length += value.byteLength
+      }
+    } finally {
+      reader.releaseLock()
+    }
+    body = JSON.parse(
+      new TextDecoder().decode(bytes.subarray(0, length))
+    ) as JsonValue
   } catch {
     return Response.json(
       createJsonRpcError({ code: -32700, message: "Parse error" }),

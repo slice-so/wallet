@@ -438,6 +438,33 @@ const handleTestPaymasterRequest = (
 ) => handleSlicePaymasterRequest(request, options)
 
 describe("slice paymaster", () => {
+  it("stops reading a paymaster request above 64 KiB", async () => {
+    const cancel = mock(() => {})
+    let chunks = 0
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (++chunks > 3) controller.close()
+          else controller.enqueue(new Uint8Array(32 * 1024))
+        },
+        cancel
+      },
+      { highWaterMark: 0 }
+    )
+    const response = await handleSlicePaymasterRequest(
+      new Request("https://shop.test/api/paymaster", { body, method: "POST" }),
+      { paymasterRpcUrl: paymasterUrl }
+    )
+    expect(response.status).toBe(413)
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32600, message: "Wallet RPC request is too large" }
+    })
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(chunks).toBe(3)
+  })
+
   it("validates application-resolved paymaster URLs", () => {
     expect(getSlicePaymasterRpcUrl(paymasterUrl)).toBe(paymasterUrl)
     expect(getSlicePaymasterRpcUrl("  ")).toBeNull()

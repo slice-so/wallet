@@ -16,6 +16,7 @@ import {
   type WalletGrantKind
 } from "../protocol/index"
 import { getWalletPermissionId } from "../protocol/policy"
+import { isEverydayRootNonce } from "../protocol/rotationNonce"
 import type {
   SliceWalletBridgeChallenge,
   SliceWalletBridgeEndResponse,
@@ -908,6 +909,9 @@ export const parseSliceWalletCeremonyRootSignRequest = (
   if (request.purpose !== "user_operation") {
     throw new Error("Root signature purpose is unsupported.")
   }
+  const userOperation = userOperationValue(request.userOperation)
+  if (!isEverydayRootNonce(userOperation.nonce))
+    throw new Error("Root operation nonce is invalid.")
   return {
     account: addressValue(input.account, "Root account"),
     chainId: integerValue(input.chainId, "Root chain id"),
@@ -925,7 +929,7 @@ export const parseSliceWalletCeremonyRootSignRequest = (
     nonce: hexValue(input.nonce, "Ceremony nonce", 32),
     request: {
       purpose: "user_operation",
-      userOperation: userOperationValue(request.userOperation)
+      userOperation
     },
     ...(sponsorshipRefusal === undefined ? {} : { sponsorshipRefusal }),
     ...(surface === undefined ? {} : { surface }),

@@ -737,6 +737,15 @@ describe("wallet ceremony protocol parser", () => {
       version: 1
     } as const satisfies SliceWalletProtocolValue
 
+    expect(() =>
+      parseSliceWalletCeremonyRootSignRequest({
+        ...request,
+        request: {
+          ...request.request,
+          userOperation: { ...request.request.userOperation, nonce: 1n << 64n }
+        }
+      })
+    ).toThrow("Root operation nonce")
     expect(
       parseSliceWalletCeremonyRootSignRequest(request).managementOffer
     ).toEqual({ signerId })

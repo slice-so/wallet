@@ -9,10 +9,10 @@ import {
   getSliceCheckoutSpendIntent,
   getSliceWalletChainManifest,
   isKernelPermissionValidationNonce,
-  isKernelRootValidationNonce,
   parseSliceWalletCheckoutLimitsProposal,
   type SliceWalletProtocolValue
 } from "../protocol/index"
+import { isEverydayRootNonce } from "../protocol/rotationNonce"
 import type {
   SliceWalletCheckoutPaymasterRequest,
   SliceWalletCheckoutPaymasterResponse,
@@ -134,9 +134,7 @@ export const parseSliceWalletCheckoutRequest = (
           const { maxFeePerGas, maxPriorityFeePerGas, nonce } = replaced
           if (
             typeof nonce !== "bigint" ||
-            nonce < 0n ||
-            nonce >= 1n << 256n ||
-            !isKernelRootValidationNonce(nonce) ||
+            !isEverydayRootNonce(nonce) ||
             typeof maxFeePerGas !== "bigint" ||
             typeof maxPriorityFeePerGas !== "bigint" ||
             maxFeePerGas <= 0n ||
