@@ -1,5 +1,184 @@
 # @slicekit/wallet
 
+## 0.4.0
+
+### Minor Changes
+
+- An account change of `kind: "key"` gives an owner's passkey a new key, such
+  as a fresh leanSPHINCS key derived with a new salt: the new key becomes
+  the owner and the old one joins the target's `removed`, so every chain adds
+  the one and removes the other. A target's removed entries may name an owner's
+  passkey under a key it no longer uses; no key is named twice.
+  `classifySliceWalletCredentialRows` reads a moved passkey under its key on
+  the account (`ownerKey`).
+- An account's profile is read from its creation and its root: `readSliceWalletRoot` reads every released root and answers the `validator` the account holds, `assertSliceWalletFactoryArgs` takes a creation under any released profile the chain runs (the recorded `factoryVersion` first, and with `account` only one that derives it), `assertSliceWalletAccountCreation`, `createsSliceWalletAccount` and `parseSliceWalletAccountSignature` take a creation that derives the account under any released profile, `verifySliceWalletRootSignature` takes the root `validator` the approval was signed under, and recovery's permission names its profile's modules. `getSliceWalletCreationProfiles`, `resolveSliceWalletRootProfile` and `sliceWalletRootValidators` resolve them.
+- An app permission's registration proof, its leanSPHINCS key's signature, is signed under the domain `Slice Wallet App Permission Key Registration v1`.
+- `getSliceWalletChainProfiles` lists every released deployment profile a chain runs, oldest first: those an account there may have been created under.
+- A checkout key signs each payment once: `signCoSignRequest` returns the key's signature of the payment's proposal, with the proposal's and the operation's hashes, and that signature is the co-sign request's proof (`coSign` takes it as `signature`). `createSliceWalletCosignedSigner` takes the key, its session and its leanSPHINCS options.
+- Checkout and store-management keys are leanSPHINCS keys under `CosignedSessionSigner`: each operation carries the key's signature of its proposal, which names the most the account pays without a paymaster, beside Slice's co-signature, and `leanSphincs` options take a `runner` that signs elsewhere, such as in a worker.
+- Use `isSliceWalletCosignedPermissionInstalled` to verify a checkout or store-management key and its co-signer alongside the installed permission modules. `resolveSliceWalletSessionIdentity` returns the signer and permission IDs derived from a session’s key and policy, or `null` if either differs from the ID in the session.
+- Allow relay propagation to cover only shortfalls while independently funded operations keep paying for themselves.
+- `DelegationVerifier.verifyEthereumGrant` takes no `eoaOnly` argument: it
+  verifies an issuer as ERC-8128 verifies an Account, by its code. The helper is
+  at `0xb834E10D8CD7B7dC0b1CA71fe8522262591eEFB0`, and `GrantSignaturePolicy`,
+  which signs grants for it, at `0x2fa575Cf8467A1077b0189a04a517906777410E9`.
+- `isSliceWalletPasskeySecretDerived` tells whether a new passkey comes from an authenticator that computes its PRF secret from the passkey's own private key (Nitrokey 3 and Nitrokey Passkey). Slice ID and the recovery tool refuse such a passkey as an owner or guardian, since its quantum-safe key would protect nothing more than the passkey's.
+- Device pairing can carry a contact encryption key for each linked account inside its authenticated reply.
+- Checkout and store-management keys go through the Slice API's `/v1/wallet-permissions/execution/key` routes (`/v1/api/wallet-permissions/execution/key` at Slice ID), and their wallet permissions name the key's scheme as `signerScheme: "lean-sphincs"`.
+- Trusted wallet hosts can review connections, grants and root signatures locally, use multiple creation owners and recover to a device key.
+- Allow wallet hosts to answer capability and call status queries without opening a signing prompt.
+- Add `createFastTestLeanSphincsSigner` to `@slicekit/wallet/testing`: a fast stand-in leanSPHINCS signer for tests, whose keys and signatures only it verifies.
+- Recovery approvals check under every released profile's verifiers, so a
+  guardian made under an earlier profile keeps answering. A recovery code's
+  guardian key may name its leanSPHINCS verifier (`verifier`), and
+  `encodeSliceWalletSessionSigner` takes the verifier to write a key under.
+- `readSliceWalletKernelRootOwners` reads each account's Kernel root and which of the keys asked of it the root holds, in one multicall, telling an address without code from a chain that didn't answer. Slice ID's sign-in with the registry out of reach finds a passkey's key on an account after it was updated.
+- Each leanSPHINCS verifier's profile names its signer's WebAssembly, the label
+  its seeds are derived under (`seedLabel`) and its sizes, and every key signs
+  with its own verifier's. `createSliceWalletLeanSphincsSigner(wasm, verifier)`
+  and `deriveSliceWalletLeanSphincsSeed(output, verifier)` take the verifier
+  (the current deployment's by default), `leanSphincs.generateKey`, `sign` and
+  `verify` take a `verifier` option, and a `SliceWalletLeanSphincsRunner` is
+  asked with the verifier of each request. `requireSliceWalletLeanSphincsProfile`
+  gives a verifier's profile or throws, and
+  `sliceWalletLeanSphincsCurrentVerifier` names the current deployment's.
+  `signSliceWalletSessionKey` takes the key's `signer` and signs under the
+  verifier it names, refusing a private key that doesn't hold its key.
+- leanSPHINCS keys follow the published scheme: 40-byte keys and 6,772-byte
+  signatures, checked on chain by the leanSPHINCS verifier
+  (`ethereum/lean-sphincs`) through Slice's ERC-7913 adapter, and signed and
+  checked off chain by Symbolic Software's `leansphincs-rs` in WebAssembly.
+  Every off-chain check of a leanSPHINCS signature is async. On Workers,
+  pass the compiled module to `leanSphincs.verify` as `{ data, signature, wasm }`
+  and to `verifySliceWalletLeanSphincs` as `leanSphincs: { wasm }`.
+  A signer that can't load throws `SliceWalletLeanSphincsLoadError`.
+  Each chain's manifest records `leanSphincsVerifier` and `leanSphincsAdapter`,
+  and a profile names its leanSPHINCS key's verifier as
+  `addresses.leanSphincsAdapter`. Short owner keys are 105 bytes, session
+  signers 60, and service account keys hold 72.
+- Support an independent extension owner at wallet creation or in a batched owner and recovery change. Add reusable fee planning for relayed operations across networks and preserve the original owner configuration in recovery backups.
+- Create a wallet with passkeys, local leanSPHINCS keys or both, and sign with either owner independently.
+- Store-management permissions can cover an explicit list of stores that the account can update on chain without replacing its key.
+- Read an account’s ETH balance and EntryPoint deposit at the same block with `readSliceWalletOperationFunds` from the protocol entry point.
+- An owner's key names its verifiers: a key under the first released
+  profile's verifiers with no salt is its passkey's then its leanSPHINCS
+  key (105 bytes), and any other is its ERC-7913 signer (`CompositeKeyVerifier`
+  then its composite key). `readSliceWalletOwnerKey` also returns the key's
+  `salt` and `verifiers`, `encodeSliceWalletOwnerKey` takes both,
+  `getSliceWalletOwnerSigner` and `readSliceWalletOwnerSigner` give an owner's
+  signer and read it back, `getSliceWalletOwnerChallenge` gives what an owner's
+  keys sign under its own CompositeKeyVerifier, and
+  `getSliceWalletOwnerVerifiers` names a released profile's. Composite keys'
+  signers, digests and checks take their verifier, and off-chain checks accept
+  every released profile's verifiers.
+- `isSliceWalletOwnerKeyUnder` says whether an owner's key names a profile's
+  verifiers.
+- `getSliceWalletOwnerPrfInput(salt)` gives the PRF input an owner's passkey is asked for: an owner key's 32-byte salt where it carries one, so a salted key's leanSPHINCS key comes from that salt's secret, and `sliceWalletLeanSphincsPrfInput` where it carries none.
+- `generateSliceWalletP256KeyPair`, `signSliceWalletP256` and `encodeSliceWalletSyntheticWebAuthnSignature` are test helpers, exported from `@slicekit/wallet/testing`.
+- `ScopedCallPolicy`, `TimelockPolicy` and `WeightedSigner` are at new addresses
+  and store a recovery method in fewer slots: creating an account with one owner
+  and one guardian takes about 28% less gas. `ScopedCallPolicy` no longer answers
+  `usedIds` and `isInitialized`.
+
+  A recovery method's call rules are listed with the root's first, so recovery
+  permission ids change, and with them the addresses the SDK predicts for new
+  accounts with recovery. `sliceWalletAccountChangeGas` follows the new costs.
+
+  No chain is admitted until the new contracts are deployed there.
+- Slice ID's portfolio shows a token held on several networks as one currency when Slice's currency metadata names the same coin for its contracts, with its logo; a portfolio currency carries an optional `logo`, a path on the origin that answered, which serves it.
+- Export `readStoredSliceWalletGrant` from the provider entry, so a wallet host can read the grant it stored for an app.
+- `getSliceWalletAccountEvictions` gives the calls that take an account's parent link (ParentExecutor) and the permissions it is given (kind `permission`) off, each only where its modules are Slice's and its uninstall fits the change's gas (a WeightedSigner of at most 16 members, a co-signed session or WebAuthn signer, Slice's scoped-call, grant-signature, domain-signature, deny-signature, timelock, gas, rate-limit and timestamp policies, and no hook), read through `withSliceWalletAccountEvictionScope`, and `prepareSliceWalletAccountChange` adds them to a chain's operation where they fit (`evictions`), which the relay and Slice ID's paymaster accept as uninstalls only; the registry answers from Slice's index an account's parent link, its grant-signing permissions and the permissions under a WeightedSigner it has no record of (`/v1/wallet-state/<account>?view=installs`: `parent`, `grantSigning`, `unrecorded`, waiting for `afterBlock`); a recovered passkey's first change in Slice ID takes the link and those permissions off with it, the unrecorded ones first, and the dashboard's Apps section lists the link and the grant-signing permissions, each with a removal.
+- `resolveSliceWalletRecoveryAccount` tries the recorded profile, then every other released profile the chain runs, and answers the `factoryVersion` whose creation derives the account, throwing the error of data no profile reads or of a chain none runs; a recovery by code, and the accounts it lists, run under that profile.
+- Recovery codes carry the account's owner key whole, its verifiers and salt
+  among it, and the leanSPHINCS verifier of the code's own key
+  (`leanSphincsVerifier`), which `createSliceWalletRecoveryCodeSigner` signs
+  under, in format version 5; codes of other formats are refused.
+- `TimelockPolicy` refuses a recovery's execution that would charge the account,
+  as it does a proposal: a paymaster pays its fee, or the fee is zero and whoever
+  submits it pays for the transaction. It is at a new address, so recovery
+  permission ids and the predicted addresses of accounts with recovery change.
+- `getSliceWalletRecoveryGuardianSigner` gives a recovery key's or passkey guardian's signer, which a registration sends as `recoveryGuardianSigners`; Slice ID sends its guardians' signers when it sets recovery up, and the registry counts a guardian whose signer it doesn't hold as classical.
+- A recovery method counts as held on a chain only where the permission at its id holds the method's own guardians, weights, threshold and timelock (`holdsSliceWalletRecoveryMethod`, `isSliceWalletRecoveryPermissionHeld`). An account change takes off any other permission under Slice's recovery modules at a named method's id (`holdsSliceWalletRecoveryModules`), and installs a method only at an id no module ever held. `readSliceWalletRecoveryGenerations` reads a generation whose id holds another configuration as `foreign`, and a recovery setup takes the next one.
+- The recovery runtime passes the host's `signOwner` the replacement owner's key
+  with its credential id (`signOwner(credentialId, publicKey)`), so the host
+  checks its leanSPHINCS signature under that key without making the key again.
+- Find and recover a recovery phrase's accounts from the chains' logs alone with `unlockSliceWalletRecoveryPhrase`, and find accounts the phrase was added to after their creation.
+- A recovery request's code is 80 bits of the whole request, 16 characters in four groups, and the approval and finish screens show the new passkey by its key's code.
+- A recovery by a wallet or guardians that doesn't know the account's creation runs under the released profile of the root the account holds where it is deployed, read in one call on each chain.
+- Register local owners, recover multi-owner accounts, and pair devices using a QR code or a typed code.
+- A relay batch's `handleOps` call data holds at most 94,000 bytes (`sliceWalletRelayLimits.batchBytes`), under the largest transaction every wallet chain's node takes: `cutSliceWalletRelayBatch` counts each queued operation's `bytes`, required in `SliceWalletRelayQueued` (its `getSliceWalletRelayOperationSize`), and leaves an operation that doesn't fit for the next batch.
+- The relay takes the operations of a key move signed by the key the passkey
+  moved from, while the stored target removes that key at its own version and
+  names the passkey under its new one. A registry credential row carries
+  `ownerKey`, the passkey's key on the account once a move replaced the one it
+  was registered with.
+- Report a low paymaster deposit separately when simulating a signed relay operation.
+- A chain's catch-up (its deployment and the copies it lacks) is paid for by
+  another chain's account change, never by the change behind it: an
+  account change on a behind chain says what its catch-up costs at most
+  (`catchUpWei`), and `coverSliceWalletAccountChangeOperations` prices it
+  into a paying chain's operation (`catchUps`), counted with the base fee an
+  eighth lower (`sliceWalletRelayLimits.paymentBaseFeeFall`).
+  `getSliceWalletRelayCatchUpCost` prices a catch-up, and
+  `getSliceWalletRelayPaidMaxFee` gives the most fee per gas a paid-for
+  transaction may be sent at. A relay batch's worth counts what it owes
+  other chains (`owedWei`), and its dry run sends paid-for operations within
+  what was paid for them (`coverWei`, `owesWei`).
+- Tell why Slice ID’s paymaster leaves a network fee to the account: `getSliceIdSponsorshipRefusal`, the `reason` of `SliceIdSponsorshipRefusedError` and `sponsorshipRefusal` on root signature requests. `pauseSliceIdSponsorship` keeps a pause another answer named.
+- App grants sign with one leanSPHINCS key under WeightedSigner: `scopedSigner` and `signSliceWalletScopedUserOperation`'s `sign` receive the approval message's bytes, a grant revocation proof names its signer, and `toSliceWalletAppGrantSigner` builds a grant's Kernel signer.
+- `getSliceWalletCancelCalls(account)` gives the calls that cancel an account's pending operation when sent under its nonce: a call to the account itself that does nothing. `isSliceWalletCancelCallData` recognizes an operation made of them.
+- A checkout request offers Instant checkout as `instantCheckout`, and an account signs its Instant checkout terms as `InstantCheckoutTerms` in the `Slice ID Instant checkout` EIP-712 domain.
+- `resolveSliceWalletKeyProfile` gives the profile an account's new keys are made under on a chain: the newest released one sharing the account's root validator and modules whose verifiers the chain runs, else the account's own. `getSliceWalletKeyProfiles` lists every profile sharing them that the chain runs.
+- A leanSPHINCS key's sizes and gas are its verifier's: `getSliceWalletLeanSphincsProfile` gives a known verifier's key and signature sizes and check gas, and `sliceWalletLeanSphincsVerifiers` lists them. A session key's signer may name any of them, and its stubs and estimate top-ups follow the one it names (`getSliceWalletCosignedSessionStubSignature`, `getSliceWalletAppGrantStubSignature` and their `…VerificationGas`); `readSliceWalletSessionSigner` returns the key and its verifier, `parseSliceWalletSessionSigner` checks a stored signer, and `sliceWalletSessionSignaturePattern` matches a signature of any known size. Owner, recovery and relay gas budgets hold the current deployment's verifier's check.
+- Each logging module in a chain's manifest lists the addresses earlier releases gave it there, with their deployment blocks (`superseded`), so accounts that installed one keep being followed.
+- Identify matching currencies across networks by contract and allow native sharing from the account and funding dialogs.
+- A recovery code's guardian is its one leanSPHINCS key, an ERC-7913 signer under the leanSPHINCS verifier: `deriveSliceWalletRecoveryLeanSphincsSeed` gives the key's seed from the code's, `createSliceWalletRecoveryCodeSigner` returns `approve` and `leanSphincsKey` and refuses a leanSPHINCS signer of another variant than the code's verifier, a `recovery-code` guardian key is `{ kind, leanSphincs }`, and `createSliceWalletRecoveryKeyGuardians` takes `{ leanSphincs }`. The recovery runtime's `code` source and `unlockSliceWalletRecoveryKey` take the `payer` that sends every transaction, and a recovery key's unlock names no signer address.
+- `getSliceWalletRecoveryPasskeyGuardianKey` salts a passkey guardian's key with its set's recovery key, so the same passkey has a different guardian id in every set.
+- `isSliceWalletRetiredServiceAccountRoot` (`@slicekit/wallet/server`) tells whether a root's owners are a retired service account's: the retired key alone, under a leanSPHINCS verifier Slice knows, so nobody signs for the account.
+- Service accounts: `getSliceWalletServiceAccount` and `createSliceWalletServiceAccount` (`@slicekit/wallet/server`) give a Slice ID account's sub-account for a leanSPHINCS key, under the verifier the key was made under, and an app's audiences and scopes, rooted at a grant permission (`getSliceWalletGrantRoot`) that signs only ERC-8395 grants within those lists, and its grant signatures: in ERC-6492 with its creation while undeployed, plain once deployed. `parseSliceWalletServiceAccountSignature` reads such a signature strictly, and `getSliceWalletServiceAccountReplacementCalls` gives the parent's calls that replace the account's key or retire it, deploying it first where needed, with Kernel's `setRoot` as `kernelSetRootAbi` (`@slicekit/wallet/kernel`). `encodeSliceWalletRootInstallData` takes a lone key's signer as an owner, and `encodeSliceWalletTypedData` gives typed data's EIP-712 encoding, which a leanSPHINCS key signs.
+- The exact call simulation reports Permit2 allowances with the spender Permit2 lets spend and their expiry, one collectible's approved address (`nftTokenApprovals`), and the balance of wrapped ETH a call wraps or unwraps.
+
+### Patch Changes
+
+- Slice ID shows indexed parent links and grant-signing keys in Apps and confirms their removal on the selected networks. Parent link removals check the parent address the account approved.
+- `CosignedSessionSigner` treats a signature whose signer length runs past it as a wrong signature, whatever length its two bytes state. Its address is `0x33aDD413E552D9F691a3DDD229C9CFFD210F9c40`, awaiting deployment on every chain.
+- A wallet simulation of a permission's first use takes an enable signature of up to 32,768 bytes: the root's approval by up to three owners, each signing with its passkey and its leanSPHINCS key.
+- `parseSliceWalletExecutionSessionDescriptor` takes only a key under a leanSPHINCS verifier Slice knows.
+- Sign-in, payments and approvals stay in the page on Safari, iPhone and Firefox, as a sheet or a bottom tray. Approvals there are confirmed in the browser's own menu, and only what Safari can't do in the page, such as creating a passkey, opens a Slice ID window, straight from the tap.
+- Under the `workerd` condition the embedded leanSPHINCS signer is left out of the bundle: Workers pass `@slicekit/wallet/lean-sphincs/signer.wasm` as `{ wasm }`, and a key made without it fails saying so.
+- `sliceWalletLeanSphincsPrfInput` is a `Uint8Array` over an `ArrayBuffer`, as `getSliceWalletOwnerPrfInput` returns it.
+- Prepare without sponsorship when the bundler refuses Slice ID’s paymaster. Where it refuses a signed operation, sign the same calls once more at its nonce for the account to pay: an execution or checkout key within its fee allowance, the passkey in Slice ID’s window, opened again with the fee.
+- When guardians send extra replies, `createSliceWalletRecoveryApprove` keeps them all and submits the eight highest-weight approvals with the requester's signature.
+- A recovery operation's call gas is 300,000, enough to rotate a root of the most owners Slice ID gives one, and `sliceWalletRecoveryFinishGas` covers a finish carrying the most approvals an operation holds, their call data and the call gas EntryPoint keeps on hand included.
+- Recovery requests and finish links carry a local key as the account's new root instead of refusing it, and `getSliceWalletPasskeyCode` gives its code.
+- Recovery budgets now cover twice the base fee plus one tip and applicable rollup fees, and relayed batches cap gas prices at what signed repayments cover.
+- Recovery approval and finish links preserve the full signer of a replacement passkey with a salted leanSPHINCS key.
+- A recovery to a local key can be finished: the saved session keeps the key as the account's verified root.
+- Update the minimum viem dependency to 2.58.14.
+- Update the minimum ox dependency to 1.10.7.
+- `registerCredential` takes the local key a recovery made an account's root, as an `existing_account` registration signed by that root.
+- The relay prices an operation's `preVerificationGas` at 21 gas a byte (`sliceWalletRelayLimits.preVerificationGas.perByteGas`), so an account change signed with a leanSPHINCS key repays the relayer its full margin.
+- Slice ID keeps passkeys tied to id.slice.so when a request starts in the extension and preserves existing passkey prompts and signatures.
+- Update installation and usage examples and document signing and session options in editor tooltips.
+- The SDKs now ship type declarations bundled with TypeScript 7 tooling, preserving the existing public exports.
+- Update the BIP-39 library used for wallet recovery phrases.
+- Wallet call results keep the operation hash and event order within a transaction, even when the bundler omits log indices.
+- Prevent Slice ID from opening a connection popup on page load when no ceremony mode is specified.
+- App requests, and the call rules of app permissions, are refused for the
+  wallet's contracts of every release: an account keeps the modules it
+  installed. `sliceWalletSupersededContractAddresses` lists the earlier
+  addresses.
+- The README is short: installation, a quick start, links to the full reference
+  and the documentation, and the package's license.
+- A relay batch's dry run runs at the next block's base fee and the fees the batch is sent with, so an operation that fails only under them leaves the batch before it is sent.
+- Permission builders reject sessions whose grant kind differs from their policy's grant kind.
+- Type declarations name viem's EntryPoint ABI and bundler client types instead
+  of writing them out, so the package is smaller.
+- The wallet README clarifies the beta's production status, audit history and verified protections for owner approvals, app permissions and recovery.
+- Bundlers no longer keep Zod's error translations with the wallet, which added up to about 400 kB of minified JavaScript.
+- Updated dependencies:
+  - @slicekit/abi@0.3.0
+
 ## 0.3.1
 
 ### Patch Changes
