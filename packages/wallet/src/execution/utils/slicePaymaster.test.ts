@@ -76,7 +76,7 @@ type TestUserOperationQuantityFields = Partial<
     | "paymasterVerificationGasLimit"
     | "preVerificationGas"
     | "verificationGasLimit",
-    Hex
+    Hex | null
   >
 >
 
@@ -438,6 +438,106 @@ const handleTestPaymasterRequest = (
 ) => handleSlicePaymasterRequest(request, options)
 
 describe("slice paymaster", () => {
+  it("checks the sponsored prefund before any reads or forwarding", async () => {
+    const fetchPaymaster = mock(async () => Response.json({ result: "0x" }))
+    const fetchSlicer = mock(async () => Response.json({}))
+    const fetchSenderAccount = mock(async () => null)
+    const callData = encodeAmbireExecuteBySender([
+      { target: productsModuleAddress, data: encodeSetProductType() }
+    ])
+    const send = (
+      entryPoint: Address,
+      quantities: TestUserOperationQuantityFields,
+      maximumCostWei?: bigint,
+      method = "pm_getPaymasterData"
+    ) => {
+      const body = createPaymasterBodyWithUserOperationQuantities({
+        callData,
+        quantities,
+        options: { entryPoint }
+      })
+      return handleTestPaymasterRequest(
+        new Request("https://shop.test/api/paymaster", {
+          method: "POST",
+          body: JSON.stringify({ ...body, method })
+        }),
+        {
+          fetchPaymaster,
+          fetchSlicer,
+          fetchSenderAccount,
+          paymasterRpcUrl: paymasterUrl,
+          ...(maximumCostWei === undefined ? {} : { maximumCostWei })
+        }
+      )
+    }
+    const stub = "pm_getPaymasterStubData"
+    const limits = {
+      callGasLimit: "0x5",
+      verificationGasLimit: "0x3",
+      preVerificationGas: "0x2",
+      maxFeePerGas: "0x2"
+    } as const
+    const modern = {
+      ...limits,
+      paymasterVerificationGasLimit: "0x4",
+      paymasterPostOpGasLimit: "0x1"
+    } as const
+    for (const response of [
+      await send(entryPoint06Address, limits, 31n),
+      await send(entryPoint07Address, modern, 29n),
+      await send(entryPoint07Address, modern, 29n, stub),
+      await send(entryPoint07Address, {}, 30n),
+      await send(entryPoint07Address, { ...limits, callGasLimit: null }, 30n),
+      await send(entryPoint07Address, { ...limits, maxFeePerGas: "0x" }, 30n),
+      await send(
+        entryPoint07Address,
+        { ...limits, callGasLimit: "0x" },
+        30n,
+        stub
+      )
+    ]) {
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({
+        jsonrpc: "2.0",
+        id: 1,
+        error: {
+          code: -32000,
+          message: "This operation costs more than Slice sponsors"
+        }
+      })
+    }
+    expect(fetchPaymaster).not.toHaveBeenCalled()
+    expect(fetchSlicer).not.toHaveBeenCalled()
+    expect(fetchSenderAccount).not.toHaveBeenCalled()
+    expect((await send(entryPoint06Address, limits, 32n)).status).toBe(200)
+    expect((await send(entryPoint07Address, modern, 30n)).status).toBe(200)
+    expect((await send(entryPoint07Address, {}, 30n, stub)).status).toBe(200)
+    const nullPaymasterLimits = {
+      paymasterVerificationGasLimit: null,
+      paymasterPostOpGasLimit: null
+    }
+    const unestimated = {
+      ...nullPaymasterLimits,
+      callGasLimit: null,
+      verificationGasLimit: null,
+      preVerificationGas: null,
+      maxFeePerGas: null
+    }
+    expect(
+      (await send(entryPoint07Address, unestimated, 30n, stub)).status
+    ).toBe(200)
+    expect(
+      (
+        await send(
+          entryPoint07Address,
+          { ...limits, ...nullPaymasterLimits },
+          30n
+        )
+      ).status
+    ).toBe(200)
+    expect((await send(entryPoint07Address, {})).status).toBe(200)
+  })
+
   it("stops reading a paymaster request above 64 KiB", async () => {
     const cancel = mock(() => {})
     let chunks = 0

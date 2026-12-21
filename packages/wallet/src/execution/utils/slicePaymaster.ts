@@ -1,4 +1,6 @@
-import type { Address } from "viem"
+import { type Address, isAddressEqual } from "viem"
+import { entryPoint06Address } from "viem/account-abstraction"
+import { getSliceWalletUserOperationGasExposure } from "../../executionSafety"
 import {
   createJsonRpcError,
   createSliceProxyResponse as createProxyResponse,
@@ -36,6 +38,7 @@ type SlicePaymasterConfig = {
   allowAcceptedPaymentTokens?: boolean
   eip7702DelegateAllowlist?: readonly Address[]
   fetchSenderAccount?: SliceSenderAccountFetch
+  maximumCostWei?: bigint
   paymasterRpcUrl?: string
   requireVerifiedSender?: boolean
 }
@@ -183,6 +186,54 @@ const forwardPaymasterRequest = async ({
   return createProxyResponse(response)
 }
 
+const withinPaymasterLimit = (
+  { method, params: [operation, entryPoint] }: SlicePaymasterSponsorshipRequest,
+  maximumCostWei: bigint
+) => {
+  const stub = method === "pm_getPaymasterStubData"
+  const quantity = (value: JsonValue | undefined, optional = stub) => {
+    if (optional && (value === undefined || value === null)) return 0n
+    return typeof value === "string" && /^0x[0-9a-f]{1,64}$/.test(value)
+      ? BigInt(value)
+      : null
+  }
+  const callGasLimit = quantity(operation.callGasLimit)
+  const preVerificationGas = quantity(operation.preVerificationGas)
+  const verificationGasLimit = quantity(operation.verificationGasLimit)
+  const maxFeePerGas = quantity(operation.maxFeePerGas)
+  const paymasterVerificationGasLimit = quantity(
+    operation.paymasterVerificationGasLimit,
+    true
+  )
+  const paymasterPostOpGasLimit = quantity(
+    operation.paymasterPostOpGasLimit,
+    true
+  )
+  if (
+    callGasLimit === null ||
+    preVerificationGas === null ||
+    verificationGasLimit === null ||
+    maxFeePerGas === null ||
+    paymasterVerificationGasLimit === null ||
+    paymasterPostOpGasLimit === null
+  )
+    return false
+
+  const legacy = isAddressEqual(entryPoint, entryPoint06Address)
+  const { maxPrefundWei } = getSliceWalletUserOperationGasExposure({
+    callGasLimit,
+    preVerificationGas,
+    maxFeePerGas,
+    // EntryPoint 0.6 reserves three verification limits for sponsored operations.
+    verificationGasLimit: legacy
+      ? 3n * verificationGasLimit
+      : verificationGasLimit,
+    paymasterVerificationGasLimit: legacy ? 0n : paymasterVerificationGasLimit,
+    paymasterPostOpGasLimit: legacy ? 0n : paymasterPostOpGasLimit
+  })
+  return maxPrefundWei <= maximumCostWei
+}
+
 export const handleSlicePaymasterRequest = async (
   request: Request,
   {
@@ -195,6 +246,7 @@ export const handleSlicePaymasterRequest = async (
     fetchPaymaster = fetch,
     fetchSenderAccount,
     fetchSlicer,
+    maximumCostWei,
     onUpstreamError,
     paymasterRpcUrl: paymasterRpcUrlOverride,
     requireVerifiedSender
@@ -284,6 +336,20 @@ export const handleSlicePaymasterRequest = async (
       paymasterRequest,
       paymasterRpcUrl
     })
+  }
+
+  if (
+    maximumCostWei !== undefined &&
+    !withinPaymasterLimit(paymasterRequest, maximumCostWei)
+  ) {
+    return Response.json(
+      createJsonRpcError({
+        code: -32000,
+        id: paymasterRequest.id,
+        message: "This operation costs more than Slice sponsors"
+      }),
+      { status: 403 }
+    )
   }
 
   if (
