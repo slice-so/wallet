@@ -30,6 +30,8 @@ export type WalletExecutionPermissionPolicy = {
   termsSalt?: Hex
   termsHash?: Hex
   checkoutInstall?: { userOperationHash: Hex; grantNonce: Hex }
+  /** Identifies an exact retry of a browser's management approval. */
+  managementApprovalHash?: Hex
   enableNonce: string
   walletPolicy: SerializedWalletPolicyDescriptor
 }
