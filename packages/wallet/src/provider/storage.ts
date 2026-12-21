@@ -61,6 +61,7 @@ type StoredAccount = Pick<
   | "creationOwners"
   | "credentialIdHash"
   | "factoryVersion"
+  | "ownerKey"
   | "publicKey"
   | "recoveryGuardians"
   | "recoveryPermissionId"
@@ -154,6 +155,7 @@ export const readStoredSliceWalletAccount = (
       "credentialIdHash",
       "factoryVersion",
       "name",
+      "ownerKey",
       "publicKey",
       "recoveryGuardians",
       "recoveryPermissionId",
@@ -178,6 +180,9 @@ export const readStoredSliceWalletAccount = (
     !Number.isFinite(Date.parse(value.createdAt)) ||
     typeof value.factoryVersion !== "string" ||
     value.factoryVersion.length === 0 ||
+    (value.ownerKey !== undefined &&
+      (!isHex(value.ownerKey, { strict: true }) ||
+        !sliceWalletOwnerKeyPattern.test(value.ownerKey))) ||
     typeof value.publicKey !== "string" ||
     (!sliceWalletOwnerKeyPattern.test(value.publicKey) &&
       !sliceWalletSessionSignerPattern.test(value.publicKey)) ||
@@ -220,6 +225,7 @@ export const readStoredSliceWalletAccount = (
     credentialIdHash: value.credentialIdHash,
     factoryVersion: resolveSliceWalletDeploymentProfileId(value.factoryVersion),
     name: value.name as string | null,
+    ...(value.ownerKey ? { ownerKey: value.ownerKey } : {}),
     publicKey: value.publicKey as Hex,
     recoveryGuardians:
       value.recoveryGuardians === null

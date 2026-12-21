@@ -667,12 +667,10 @@ const verifySliceSenderAccount = async ({
   if (snapshot.code === "0x") {
     // The marker supplies no factory. Only an authorization checked against
     // the chain and delegate allowlist above can establish delegation.
-    if (
-      userOperation.factory === eip7702FactoryMarker &&
-      userOperation.eip7702Auth === undefined
-    )
-      return "unknown"
-    return hasDeploymentArgs(userOperation) ? "verified" : "unknown"
+    return userOperation.factory === eip7702FactoryMarker &&
+      userOperation.eip7702Auth !== undefined
+      ? "verified"
+      : "unknown"
   }
 
   if (snapshot.code.toLowerCase().startsWith(eip7702CodePrefix)) {
@@ -737,8 +735,8 @@ export const isAcceptedSliceWalletSenderUserOperation = async ({
     return false
   }
 
-  // An operation that creates its sender is taken on its factory call alone
-  // (`createsSender`); any other sender must already be Slice's Kernel.
+  // An operation that creates its sender is taken on its factory call alone;
+  // any other sender must already be Slice's Kernel.
   if (userOperation.factory !== undefined)
     return (
       userOperation.factoryData !== undefined &&

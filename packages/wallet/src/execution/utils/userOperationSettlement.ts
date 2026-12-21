@@ -40,6 +40,27 @@ const getSettledBlock = async (
   return null
 }
 
+// Ten receipt windows cover roughly five minutes even on fast chains.
+const readSettledEvents = (
+  client: Client,
+  sender: Address,
+  head: bigint,
+  settled: bigint,
+  hashes?: readonly Hex[]
+) => {
+  const span = 10n * (head - settled)
+  const blocks = span < 128n ? 128n : span > 2000n ? 2000n : span
+  return getContractEvents(client, {
+    abi: entryPoint09Abi,
+    address: sliceWalletEntryPoint.address,
+    args: { sender, ...(hashes ? { userOpHash: [...hashes] } : {}) },
+    eventName: "UserOperationEvent",
+    fromBlock: settled >= blocks ? settled - blocks + 1n : 0n,
+    toBlock: settled,
+    strict: true
+  })
+}
+
 /** A recent settled operation at this nonce. An absent log proves nothing. */
 export const readSettledOperationHash = async (
   client: Client,
@@ -48,16 +69,12 @@ export const readSettledOperationHash = async (
   const head = await getBlock(client, { blockTag: "latest" })
   const settled = await getSettledBlock(client, head)
   if (settled === null) return null
-  // Bound the lookup to recent contention while a signature was pending.
-  const logs = await getContractEvents(client, {
-    abi: entryPoint09Abi,
-    address: sliceWalletEntryPoint.address,
-    args: { sender },
-    eventName: "UserOperationEvent",
-    fromBlock: settled.number > 127n ? settled.number - 127n : 0n,
-    toBlock: settled.number,
-    strict: true
-  })
+  const logs = await readSettledEvents(
+    client,
+    sender,
+    head.number,
+    settled.number
+  )
   return logs.find((log) => log.args.nonce === nonce)?.args.userOpHash ?? null
 }
 
@@ -65,33 +82,48 @@ export const readSettledOperationHash = async (
  * Whether an operation can no longer be included: the EntryPoint consumed its
  * nonce's sequence, or its signed validity had ended. Judged from one client
  * at one block, at least `sliceUserOperationReceiptVisibilityMs` behind the
- * latest, so a receipt in or before it is visible at the bundler and an
- * operation that ran is never mistaken for one that can't. An operation with
- * no expiry is settled only by a later one with its nonce key.
+ * latest. With `hashes`, an EntryPoint event for any of them in the recent
+ * range keeps the answer false. If the event is older or the logs can't be
+ * read, the nonce or signed validity decides.
  */
 export const isSliceUserOperationUnincludable = async ({
   client,
+  hashes,
   operation
 }: {
   client: Client
+  hashes?: readonly Hex[]
   operation: { nonce: bigint; sender: Address; validUntil?: number }
 }) => {
   const head = await getBlock(client, { blockTag: "latest" })
   const settled = await getSettledBlock(client, head)
   if (settled === null) return false
   if (
-    operation.validUntil !== undefined &&
-    settled.timestamp > BigInt(operation.validUntil)
+    operation.validUntil === undefined ||
+    settled.timestamp <= BigInt(operation.validUntil)
+  ) {
+    const settledNonce = await readContract(client, {
+      abi: entryPoint09Abi,
+      address: sliceWalletEntryPoint.address,
+      args: [operation.sender, operation.nonce >> 64n],
+      blockNumber: settled.number,
+      functionName: "getNonce"
+    })
+    if (settledNonce <= operation.nonce) return false
+  }
+  if (!hashes?.length) return true
+  const logs = await readSettledEvents(
+    client,
+    operation.sender,
+    head.number,
+    settled.number,
+    hashes
+  ).catch(() => [])
+  return !logs.some((log) =>
+    hashes.some(
+      (hash) => hash.toLowerCase() === log.args.userOpHash.toLowerCase()
+    )
   )
-    return true
-  const settledNonce = await readContract(client, {
-    abi: entryPoint09Abi,
-    address: sliceWalletEntryPoint.address,
-    args: [operation.sender, operation.nonce >> 64n],
-    blockNumber: settled.number,
-    functionName: "getNonce"
-  })
-  return settledNonce > operation.nonce
 }
 
 /**

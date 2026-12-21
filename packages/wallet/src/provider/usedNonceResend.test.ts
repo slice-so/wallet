@@ -46,7 +46,7 @@ const hashOf = (operation: RpcUserOperation<"0.9">) =>
   })
 
 /**
- * A Base-like chain on a clock (a block every 2 seconds) where the account's
+ * A Base-like chain on a clock (by default a block every 2 seconds) where the account's
  * nonce 0 is used at `usedAt`, and a bundler in front of it. A signature is
  * the account's: a passkey prompt for a root account, none for a permission
  * account's key, which is why a second one must never follow an operation
@@ -60,18 +60,22 @@ const hashOf = (operation: RpcUserOperation<"0.9">) =>
  *   `receiptDelay` seconds after it ran.
  */
 const setup = async ({
+  blockTime = blockTimeChain.blockTime,
   lostAnswer = false,
   otherRunsBeforeRefusal,
   readableChain = true,
   receiptDelay = 20n,
   refusal = { code: -32500, message: usedNonce }
 }: {
+  blockTime?: number
   lostAnswer?: boolean
   otherRunsBeforeRefusal?: bigint
   readableChain?: boolean
   receiptDelay?: bigint
   refusal?: { code: number; message: string }
 } = {}) => {
+  const blockAt = (time: bigint) => (time * 1000n) / BigInt(blockTime)
+  const timeAt = (block: bigint) => (block * BigInt(blockTime)) / 1000n
   let now = 10_000n
   let usedAt: bigint | null = null
   let ran: { hash: Hex; at: bigint } | null = null
@@ -109,7 +113,7 @@ const setup = async ({
     { preconnect: () => {} }
   )
   const client = createPublicClient({
-    chain: blockTimeChain,
+    chain: { ...blockTimeChain, blockTime },
     transport: custom(
       {
         request: async ({
@@ -123,17 +127,25 @@ const setup = async ({
           if (!readableChain) throw new Error("The chain is unavailable.")
           if (method === "eth_getBlockByNumber") {
             const tag = params[0] as Hex | "latest"
-            const number = tag === "latest" ? now / 2n : BigInt(tag)
+            const number = tag === "latest" ? blockAt(now) : BigInt(tag)
             return {
               hash: zeroHash,
               number: numberToHex(number),
-              timestamp: numberToHex(number * 2n),
+              timestamp: numberToHex(timeAt(number)),
               transactions: []
             }
           }
           if (method === "eth_getLogs") {
-            const { toBlock } = params[0] as { toBlock: Hex }
-            if (!nonceAt(BigInt(toBlock) * 2n)) return []
+            const { fromBlock, toBlock } = params[0] as {
+              fromBlock: Hex
+              toBlock: Hex
+            }
+            if (
+              usedAt === null ||
+              blockAt(usedAt) < BigInt(fromBlock) ||
+              blockAt(usedAt) > BigInt(toBlock)
+            )
+              return []
             return [
               {
                 address: entryPoint09Address,
@@ -162,7 +174,7 @@ const setup = async ({
             return encodeFunctionResult({
               abi: entryPoint09Abi,
               functionName: "getNonce",
-              result: nonceAt(BigInt(params[1] as Hex) * 2n)
+              result: nonceAt(timeAt(BigInt(params[1] as Hex)))
             })
           throw new Error(`Unexpected node RPC: ${method}`)
         }
@@ -187,8 +199,8 @@ const setup = async ({
     signUserOperation: async () => {
       signatures += 1
       if (signatures === 1 && otherRunsBeforeRefusal !== undefined) {
-        // The first prompt stays open a minute.
-        now += 60n
+        // The prompt stays open long enough for the other operation to run.
+        now += otherRunsBeforeRefusal > 60n ? otherRunsBeforeRefusal + 1n : 60n
         usedAt = now - otherRunsBeforeRefusal
       }
       return "0x1234"
@@ -319,6 +331,15 @@ describe("sending again on a used nonce", () => {
     expect(signatures()).toBe(2)
     expect(sent.map((operation) => BigInt(operation.nonce))).toEqual([0n, 1n])
     expect(waits).toEqual([])
+  })
+
+  it("finds another operation two minutes earlier on a 200 ms chain", async () => {
+    const { send, sent } = await setup({
+      blockTime: 200,
+      otherRunsBeforeRefusal: 120n
+    })
+    expect(await send()).toBe(acceptedHash)
+    expect(sent.map((operation) => BigInt(operation.nonce))).toEqual([0n, 1n])
   })
 
   it("waits out the receipt window for a nonce another operation used moments before", async () => {

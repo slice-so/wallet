@@ -56,9 +56,9 @@ export const readSliceWalletSavedRecovery = async ({
           chain: network.chain,
           transport: network.transport
         })
-        await verifyRecoveryChain(client, chainId)
         const execution = splitKernelNonce(BigInt(proposal.nonce))
-        const [state, config, block, nonce] = await Promise.all([
+        const [, state, config, block, nonce] = await Promise.all([
+          verifyRecoveryChain(client, chainId),
           getRecoveryState({
             account: sibling.account,
             callData: proposal.callData,

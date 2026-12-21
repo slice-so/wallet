@@ -45,6 +45,17 @@ export const deriveSliceWalletRegistryAccountAddress = async ({
   }
 }
 
+type CredentialKeys = Pick<
+  SliceWalletRegistryCredential,
+  "publicKey" | "ownerKey"
+>
+
+// Networks may apply the same key change at different times.
+const credentialKeys = ({ publicKey, ownerKey }: CredentialKeys) =>
+  ownerKey && ownerKey.toLowerCase() !== publicKey.toLowerCase()
+    ? [publicKey, ownerKey]
+    : [publicKey]
+
 /**
  * The owners of a deployed account's root among `credential`'s, on the
  * client's chain: what `assertSliceWalletDeployedCredentialIdentity` reads.
@@ -58,13 +69,13 @@ export const readSliceWalletCredentialOwnership = ({
   account: Address
   chainId: number
   client: SliceWalletPublicClient
-  credential: Pick<SliceWalletRegistryCredential, "publicKey">
+  credential: CredentialKeys
 }) =>
   readSliceWalletRoot({
     account,
     chainId,
     client,
-    owners: [getSliceWalletOwnerId(credential.publicKey)]
+    owners: credentialKeys(credential).map((key) => getSliceWalletOwnerId(key))
   })
 
 /**
@@ -76,16 +87,15 @@ export const assertSliceWalletDeployedCredentialIdentity = ({
   credential,
   root
 }: {
-  credential: Pick<SliceWalletRegistryCredential, "publicKey">
+  credential: CredentialKeys
   root: Awaited<ReturnType<typeof readSliceWalletCredentialOwnership>>
 }) => {
   if (root.installHash === null)
     throw new Error("A Slice Wallet account must be deployed.")
   if (
-    !isSliceWalletRootOwner({
-      owners: root.signers,
-      publicKey: credential.publicKey
-    })
+    !credentialKeys(credential).some((publicKey) =>
+      isSliceWalletRootOwner({ owners: root.signers, publicKey })
+    )
   )
     throw new Error(
       "Deployed Slice Wallet passkey does not match local metadata."

@@ -113,7 +113,10 @@ const sequences = new Map<number, bigint>()
  * A chain whose only state is one pending proposal and its timelock: on
  * Ethereum at 150, valid after 200; on Base at 152, valid after 230.
  */
-const connect = (chainId: number) => ({
+const connect = (
+  chainId: number,
+  observe?: (method: string) => Promise<void>
+) => ({
   batchFetch: async () => [],
   chain: chainId === base.id ? base : mainnet,
   transport: custom({
@@ -124,6 +127,7 @@ const connect = (chainId: number) => ({
       method: string
       params?: readonly unknown[]
     }) => {
+      await observe?.(method)
       if (method === "eth_chainId") return `0x${chainId.toString(16)}`
       if (method === "eth_getBlockByNumber")
         return {
@@ -170,6 +174,29 @@ const connect = (chainId: number) => ({
 })
 
 describe("saved recovery", () => {
+  it("starts the recovery reads before the network check finishes", async () => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let reading = false
+    const saved = readSliceWalletSavedRecovery({
+      chainIds: [mainnet.id, base.id],
+      storage: storageWith(session),
+      connect: (id) =>
+        connect(id, async (method) => {
+          if (method === "eth_chainId") {
+            started.resolve()
+            await release.promise
+          }
+          if (method === "eth_call") reading = true
+        })
+    })
+    await started.promise
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    release.resolve()
+    expect(reading).toBe(true)
+    await saved
+  })
+
   it("refuses a saved wait read from another network", async () => {
     await expect(
       readSliceWalletSavedRecovery({

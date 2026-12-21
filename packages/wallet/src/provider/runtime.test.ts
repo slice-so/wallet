@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test"
+import { beforeEach, describe, expect, jest, mock, test } from "bun:test"
 import { iEntryPointAbi } from "@slicekit/abi/wallet"
 import {
   type Address,
@@ -1798,23 +1798,87 @@ describe("generic grants at runtime", () => {
     }
   })
 
-  test("clears a removed creation passkey and its grant even when the registry answers", async () => {
+  for (const owner of ["original", "renewed", "saved"] as const) {
+    test(`keeps a passkey after renewal on a chain with the ${owner} key`, async () => {
+      const { credential, wallet } = await storeGrant("2")
+      const ownerKey = testOwnerKey(`0x04${"33".repeat(64)}`, "renewed")
+      writeStoredSliceWalletAccount(storage, {
+        ...storedAccount(account),
+        accountAddress: wallet,
+        ...(owner === "saved" ? { ownerKey } : {})
+      })
+      const { runtime, held } = creationRuntime(
+        { ...credential, ownerKey },
+        owner === "original" ? credential.publicKey : ownerKey
+      )
+      try {
+        expect(await runtime.getAccounts()).toEqual([wallet])
+        expect(held.requests).toEqual(
+          owner === "renewed" ? ["eth_call", "eth_call"] : ["eth_call"]
+        )
+        expect(
+          readStoredSliceWalletGrant(storage, chain.id, wallet)
+        ).not.toBeNull()
+      } finally {
+        runtime.destroy()
+      }
+    })
+  }
+
+  test("restores from the registry while the ownership RPC hangs", async () => {
     const { credential, wallet } = await storeGrant("2")
     writeStoredSliceWalletAccount(storage, {
       ...storedAccount(account),
       accountAddress: wallet
     })
+    const rpc = Promise.withResolvers<Response>()
+    const runtime = createGrantRuntime({
+      credential,
+      frame: async () => "unlocked",
+      fetch: Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) =>
+          new Request(input, init).url === rpcUrl
+            ? rpc.promise
+            : Response.json(credential),
+        { preconnect: () => {} }
+      )
+    })
+    jest.useFakeTimers()
+    try {
+      let accounts: readonly Address[] | undefined
+      const pending = runtime.getAccounts().then((value) => {
+        accounts = value
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      jest.advanceTimersByTime(1500)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(accounts).toEqual([wallet])
+      await pending
+    } finally {
+      jest.useRealTimers()
+      runtime.destroy()
+      rpc.resolve(
+        Response.json({ error: { code: -32602, message: "offline" } })
+      )
+    }
+  })
+
+  function creationRuntime(
+    credential: StoredGrant["credential"] & { ownerKey?: Hex },
+    key: Hex
+  ) {
+    const wallet = credential.accountAddress
     const held = createRootChain({
       account: wallet,
       chain,
       state: {
         deployed: true,
-        owners: [testOwnerKey(`0x04${"44".repeat(64)}`, "remaining owner")]
+        owners: [key]
       }
     })
     const runtime = createGrantRuntime({
       credential,
-      frame: async () => null,
+      frame: async () => "unlocked",
       fetch: Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const request = new Request(input, init)
@@ -1836,6 +1900,19 @@ describe("generic grants at runtime", () => {
         { preconnect: () => {} }
       )
     })
+    return { runtime, held }
+  }
+
+  test("clears a removed creation passkey and its grant even when the registry answers", async () => {
+    const { credential, wallet } = await storeGrant("2")
+    writeStoredSliceWalletAccount(storage, {
+      ...storedAccount(account),
+      accountAddress: wallet
+    })
+    const { runtime, held } = creationRuntime(
+      credential,
+      testOwnerKey(`0x04${"44".repeat(64)}`, "remaining owner")
+    )
     try {
       expect(await runtime.getAccounts()).toEqual([])
       expect(held.requests).toEqual(["eth_call"])
