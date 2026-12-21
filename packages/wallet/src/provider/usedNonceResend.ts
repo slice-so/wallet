@@ -5,8 +5,7 @@ import {
 } from "viem/account-abstraction"
 import { isSliceBundlerNonceUsedRejection } from "../execution/utils/bundlerRejection"
 import {
-  isSliceUserOperationUnincludable,
-  resolveSliceUserOperations,
+  readSettledOperationHash,
   sliceUserOperationReceiptVisibilityMs
 } from "../execution/utils/userOperationSettlement"
 
@@ -18,7 +17,7 @@ const sleep = (ms: number) =>
  * the bundler refuses it at a used nonce, the refusal doesn't say which
  * operation used it: this one may have, through a bundler whose answer was
  * lost before a fallback refused it again. So the refused operation stays the
- * call's until a settled block decides (`resolveSliceUserOperations`). Only
+ * call's until a settled block decides (`readSettledOperationHash`). Only
  * once it provably never ran, because another operation ran at its nonce
  * (one the account sent from another page while this one's prompt was open,
  * say), is it built and signed once more on the next nonce.
@@ -73,23 +72,22 @@ export const sendAgainOnUsedNonce = async ({
     const refused = signed.at(-1)
     if (refused === undefined || !isSliceBundlerNonceUsedRejection(error))
       throw error
-    const resolve = () =>
-      resolveSliceUserOperations({
-        hashes: signed
-          .filter(({ nonce }) => nonce === refused.nonce)
-          .map(({ hash }) => hash),
-        isUnincludable: () =>
-          isSliceUserOperationUnincludable({ client, operation: refused }),
-        readReceipt
-      })
-    try {
-      let resolution = await resolve()
-      if (resolution.status === "pending") {
-        await wait(sliceUserOperationReceiptVisibilityMs)
-        resolution = await resolve()
+    const hashes = signed
+      .filter(({ nonce }) => nonce === refused.nonce)
+      .map(({ hash }) => hash)
+    const resolve = async () => {
+      for (const hash of hashes) {
+        if ((await readReceipt(hash)) !== null) return hash
       }
-      if (resolution.status === "dropped") return send(account)
-      if (resolution.status === "included") return resolution.userOperationHash
+      return readSettledOperationHash(client, refused).catch(() => null)
+    }
+    try {
+      let hash = await resolve()
+      if (hash === null) {
+        await wait(sliceUserOperationReceiptVisibilityMs)
+        hash = await resolve()
+      }
+      if (hash !== null) return hashes.includes(hash) ? hash : send(account)
     } catch {
       // Its receipt couldn't be read: it may still have run.
     }

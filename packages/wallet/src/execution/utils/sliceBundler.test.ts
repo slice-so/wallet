@@ -26,6 +26,7 @@ import {
   erc7579BatchExecutionAbiParameters,
   getSliceWalletChainPolicy,
   isAcceptedSliceRecoveryCancellationUserOperation,
+  isAcceptedSliceUserOperation,
   isAcceptedSliceWalletSenderUserOperation,
   type SliceSenderAccountSnapshot,
   type SliceUserOperation,
@@ -39,7 +40,8 @@ import {
   getKernelStakerFactoryArgs,
   kernelFactoryAbi,
   kernelPermissionExecuteSelector,
-  kernelValidationManagementAbi
+  kernelValidationManagementAbi,
+  predictKernelAddress
 } from "../../protocol/kernel"
 import {
   getSliceBundlerRpcUrl,
@@ -89,19 +91,23 @@ const kernelSenderAccountSnapshot: SliceSenderAccountSnapshot = {
     size: 32
   })
 }
+const creationPackages = [
+  {
+    internalData: "0x",
+    module: sliceKernelRootValidatorAddress,
+    moduleData: "0x1234",
+    moduleType: 1n
+  }
+] as const
+const creationSender = predictKernelAddress({
+  factory: sliceKernelAddresses.factory,
+  implementation: sliceKernelAddresses.implementation,
+  nonce: 0n,
+  packages: creationPackages
+})
 const canonicalKernelFactoryData = encodeFunctionData({
   abi: kernelFactoryAbi,
-  args: [
-    [
-      {
-        internalData: "0x",
-        module: sliceKernelRootValidatorAddress,
-        moduleData: "0x1234",
-        moduleType: 1n
-      }
-    ],
-    0n
-  ],
+  args: [creationPackages, 0n],
   functionName: "deploy"
 })
 // Deployments go through the chain's Slice Staker; Anvil's is provisioned,
@@ -214,7 +220,10 @@ const createBundlerUserOperation = (
   callData: Hex,
   options: BundlerUserOperationOptions = {}
 ): SliceUserOperation => ({
-  sender,
+  sender:
+    options.factoryData === canonicalStakerFactoryArgs.factoryData
+      ? creationSender
+      : sender,
   nonce: options.nonce ?? "0x0",
   callData,
   ...(options.factory ? { factory: options.factory } : {}),
@@ -810,9 +819,7 @@ describe("slice bundler", () => {
       "0x12345678",
       canonicalStakerFactoryArgs
     )
-    // An operation that creates its sender is taken on its factory call,
-    // without reading the sender: the EntryPoint refuses it where the
-    // account already has code.
+    // The factory call determines the sender without a chain read.
     const unread = createSenderAccountFetch(kernelSenderAccountSnapshot)
     await expect(
       isAcceptedSliceWalletSenderUserOperation({
@@ -1109,6 +1116,49 @@ describe("slice bundler", () => {
     )
     expect(rejectedResponse.status).toBe(403)
     expect(rejectedFetchBundler).not.toHaveBeenCalled()
+  })
+
+  it("binds deployment data to its predicted sender without a chain read", async () => {
+    const fetchSenderAccount = createSenderAccountFetch(
+      kernelSenderAccountSnapshot
+    )
+    const policy = {
+      ...localChain,
+      entryPoint: entryPoint09Address,
+      fetchSenderAccount,
+      requireVerifiedSender: true
+    }
+    const callData = encodeSmartWalletExecute({
+      target: productsModuleAddress,
+      data: encodeSetProductType()
+    })
+    const { factory, factoryData } = canonicalStakerFactoryArgs
+    for (const [address, accepted] of [
+      [sender, false],
+      [creationSender, true]
+    ] as const) {
+      const operation = { sender: address, nonce: "0x0", callData } as const
+      const userOperation = { ...operation, factory, factoryData }
+      expect(
+        await isAcceptedSliceWalletSenderUserOperation({
+          ...policy,
+          userOperation
+        })
+      ).toBe(accepted)
+      expect(
+        await isAcceptedSliceUserOperation({ ...policy, userOperation })
+      ).toBe(accepted)
+      expect(
+        await isAcceptedSliceUserOperation({
+          ...policy,
+          userOperation: {
+            ...operation,
+            initCode: concat([factory, factoryData])
+          }
+        })
+      ).toBe(accepted)
+    }
+    expect(fetchSenderAccount).not.toHaveBeenCalled()
   })
 
   it("accepts undeployed senders with pinned factory args when verification is required", async () => {

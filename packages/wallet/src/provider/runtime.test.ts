@@ -1739,7 +1739,7 @@ describe("generic grants at runtime", () => {
     frame: (
       method: string,
       params?: { policy?: { validAfter: number } }
-    ) => Promise<StoredGrant["session"] | null>
+    ) => Promise<StoredGrant["session"] | "unlocked" | null>
   }) =>
     createSliceWalletProviderRuntime(
       {
@@ -1762,6 +1762,89 @@ describe("generic grants at runtime", () => {
         })
       }
     )
+
+  test("keeps a creation passkey connected when only the ownership read fails", async () => {
+    const { credential, wallet } = await storeGrant("2")
+    writeStoredSliceWalletAccount(storage, {
+      ...storedAccount(account),
+      accountAddress: wallet
+    })
+    let read = false
+    const runtime = createGrantRuntime({
+      credential,
+      frame: async () => "unlocked",
+      fetch: Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init)
+          if (request.url !== rpcUrl) return Response.json(credential)
+          read = true
+          return Response.json({
+            jsonrpc: "2.0",
+            id: (await request.json()).id,
+            error: { code: -32602, message: "RPC unavailable" }
+          })
+        },
+        { preconnect: () => {} }
+      )
+    })
+    try {
+      expect(await runtime.getAccounts()).toEqual([wallet])
+      expect(read).toBe(true)
+      expect(
+        readStoredSliceWalletGrant(storage, chain.id, wallet)
+      ).not.toBeNull()
+    } finally {
+      runtime.destroy()
+    }
+  })
+
+  test("clears a removed creation passkey and its grant even when the registry answers", async () => {
+    const { credential, wallet } = await storeGrant("2")
+    writeStoredSliceWalletAccount(storage, {
+      ...storedAccount(account),
+      accountAddress: wallet
+    })
+    const held = createRootChain({
+      account: wallet,
+      chain,
+      state: {
+        deployed: true,
+        owners: [testOwnerKey(`0x04${"44".repeat(64)}`, "remaining owner")]
+      }
+    })
+    const runtime = createGrantRuntime({
+      credential,
+      frame: async () => null,
+      fetch: Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init)
+          if (request.url !== rpcUrl) return Response.json(credential)
+          const rpc = (await request.json()) as {
+            id: number
+            method: "eth_call" | "eth_getCode"
+            params: [Address, string] | [{ data: Hex; to: Address }, string]
+          }
+          return Response.json({
+            id: rpc.id,
+            jsonrpc: "2.0",
+            result: await held.client.request({
+              method: rpc.method,
+              params: rpc.params
+            } as never)
+          })
+        },
+        { preconnect: () => {} }
+      )
+    })
+    try {
+      expect(await runtime.getAccounts()).toEqual([])
+      expect(held.requests).toEqual(["eth_call"])
+      expect(readStoredSliceWalletAccount(storage)).toBeNull()
+      expect(readStoredSliceWalletGrant(storage, chain.id, wallet)).toBeNull()
+    } finally {
+      runtime.destroy()
+    }
+  })
 
   test("forgets a grant whose key the account no longer holds and sends the calls with the passkey", async () => {
     // Approved at install nonce 2; an uninstall moved the account to 3.

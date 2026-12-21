@@ -506,9 +506,44 @@ const createSliceWalletChainRuntime = (
           )
         }
       }
+      // Start alongside the lookup. A registry row naming a different key
+      // is discarded below. Later credentials are checked by createRootAccount.
+      const readCreationRoot = async () => {
+        if (
+          metadata.registrationKind !== "initial" &&
+          metadata.registrationKind !== "sub_account"
+        )
+          return null
+        const root = await readSliceWalletCredentialOwnership({
+          account: metadata.accountAddress,
+          chainId: config.chain.id,
+          client: publicClient,
+          credential: metadata
+        })
+        // An empty root can also mean a deployed account changed validator.
+        if (root.installHash === null) {
+          const code = await publicClient.getCode({
+            address: metadata.accountAddress
+          })
+          if (code === undefined || code === "0x") return null
+        }
+        return root
+      }
+      const ownership = readCreationRoot().catch(() => undefined)
       const activate = async (
-        credential: SliceWalletRegistryCredentialLookup
+        credential: SliceWalletRegistryCredentialLookup,
+        registryAnswered: boolean
       ) => {
+        const root = await ownership
+        if (root === undefined && !registryAnswered) return null
+        if (root != null) {
+          try {
+            assertSliceWalletDeployedCredentialIdentity({ credential, root })
+          } catch {
+            clearInvalidSnapshot()
+            return null
+          }
+        }
         const resolved = await toActiveWallet(credential)
         if (
           config.getAccountGeneration() !== generation ||
@@ -552,7 +587,7 @@ const createSliceWalletChainRuntime = (
           clearInvalidSnapshot()
           return null
         }
-        return activate(credential)
+        return activate(credential, true)
       } catch (error) {
         if (error instanceof SliceWalletDeploymentProfileError) throw error
         if (
@@ -572,41 +607,9 @@ const createSliceWalletChainRuntime = (
           clearInvalidSnapshot()
           return null
         }
-        let code: Hex | undefined
-        try {
-          code = await publicClient.getCode({
-            address: metadata.accountAddress
-          })
-        } catch {
-          return null
-        }
-        if (code !== undefined && code !== "0x") {
-          let root: Awaited<
-            ReturnType<typeof readSliceWalletCredentialOwnership>
-          >
-          try {
-            root = await readSliceWalletCredentialOwnership({
-              account: metadata.accountAddress,
-              chainId: config.chain.id,
-              client: publicClient,
-              credential: metadata
-            })
-          } catch {
-            return null
-          }
-          try {
-            assertSliceWalletDeployedCredentialIdentity({
-              credential: metadata,
-              root
-            })
-          } catch {
-            clearInvalidSnapshot()
-            return null
-          }
-        }
         try {
           // The registry didn't answer: its network fee setting reads unset.
-          return await activate({ ...metadata, networkFees: null })
+          return await activate({ ...metadata, networkFees: null }, false)
         } catch {
           clearInvalidSnapshot()
           return null

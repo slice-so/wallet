@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test"
 import {
   createPublicClient,
   custom,
+  encodeAbiParameters,
+  encodeEventTopics,
   encodeFunctionResult,
   type Hex,
   http,
@@ -129,6 +131,33 @@ const setup = async ({
               transactions: []
             }
           }
+          if (method === "eth_getLogs") {
+            const { toBlock } = params[0] as { toBlock: Hex }
+            if (!nonceAt(BigInt(toBlock) * 2n)) return []
+            return [
+              {
+                address: entryPoint09Address,
+                topics: encodeEventTopics({
+                  abi: entryPoint09Abi,
+                  eventName: "UserOperationEvent",
+                  args: {
+                    sender: zeroAddress,
+                    userOpHash: ran?.hash ?? acceptedHash,
+                    paymaster: zeroAddress
+                  }
+                }),
+                data: encodeAbiParameters(
+                  [
+                    { type: "uint256" },
+                    { type: "bool" },
+                    { type: "uint256" },
+                    { type: "uint256" }
+                  ],
+                  [0n, true, 1n, 1n]
+                )
+              }
+            ]
+          }
           if (method === "eth_call")
             return encodeFunctionResult({
               abi: entryPoint09Abi,
@@ -250,6 +279,17 @@ describe("sending again on a used nonce", () => {
     // Its nonce was used in the last blocks: the receipt window was waited
     // out once before the receipt showed.
     expect(waits).toEqual([30_000])
+  })
+
+  it("keeps the original hash when its receipt lags a settled nonce", async () => {
+    const { send, sent, signatures } = await setup({
+      lostAnswer: true,
+      receiptDelay: 90n
+    })
+    const hash = await send()
+    expect(hash).toBe(hashOf(sent[0] as RpcUserOperation<"0.9">))
+    expect(signatures()).toBe(1)
+    expect(sent).toHaveLength(1)
   })
 
   it("answers with the refused operation while nothing settles it", async () => {

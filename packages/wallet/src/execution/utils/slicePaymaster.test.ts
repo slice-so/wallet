@@ -39,7 +39,8 @@ import {
   getKernelStakerFactoryArgs,
   kernelFactoryAbi,
   kernelPermissionExecuteSelector,
-  kernelValidationManagementAbi
+  kernelValidationManagementAbi,
+  predictKernelAddress
 } from "../../protocol/kernel"
 import {
   getSlicePaymasterRpcUrl,
@@ -134,19 +135,23 @@ const undeployedSenderAccountSnapshot: SliceSenderAccountSnapshot = {
   code: "0x",
   erc1967Implementation: pad("0x00", { size: 32 })
 }
+const creationPackages = [
+  {
+    internalData: "0x",
+    module: sliceKernelRootValidatorAddress,
+    moduleData: "0x1234",
+    moduleType: 1n
+  }
+] as const
+const creationSender = predictKernelAddress({
+  factory: sliceKernelAddresses.factory,
+  implementation: sliceKernelAddresses.implementation,
+  nonce: 0n,
+  packages: creationPackages
+})
 const canonicalKernelFactoryData = encodeFunctionData({
   abi: kernelFactoryAbi,
-  args: [
-    [
-      {
-        internalData: "0x",
-        module: sliceKernelRootValidatorAddress,
-        moduleData: "0x1234",
-        moduleType: 1n
-      }
-    ],
-    0n
-  ],
+  args: [creationPackages, 0n],
   functionName: "deploy"
 })
 // Deployments go through the chain's Slice Staker; Anvil's is provisioned,
@@ -382,7 +387,10 @@ const createPaymasterBody = (
   method: "pm_getPaymasterStubData",
   params: [
     {
-      sender,
+      sender:
+        factoryData === canonicalStakerFactoryArgs.factoryData
+          ? creationSender
+          : sender,
       nonce,
       callData,
       ...(eip7702Auth ? { eip7702Auth } : {}),
@@ -1360,6 +1368,44 @@ describe("slice paymaster", () => {
 
     expect(response.status).toBe(403)
     expect(fetchPaymaster).not.toHaveBeenCalled()
+  })
+
+  it("requires authorization for a verified code-less delegation", async () => {
+    const fetchPaymaster = mock(async () =>
+      Response.json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { paymasterAndData: "0x1234" }
+      })
+    )
+    for (const authorized of [false, true]) {
+      const body = createPaymasterBody(
+        encodeSmartWalletExecute({
+          target: productsModuleAddress,
+          data: encodeSetProductType()
+        }),
+        {
+          factory: "0x7702",
+          entryPoint: entryPoint09Address,
+          ...(authorized ? { eip7702Auth: createEip7702Auth() } : {})
+        }
+      )
+      const response = await handleTestPaymasterRequest(
+        new Request("https://shop.test/api/paymaster", {
+          body: JSON.stringify(body),
+          method: "POST"
+        }),
+        {
+          paymasterRpcUrl: paymasterUrl,
+          eip7702DelegateAllowlist: [cdpEip7702ProxyAddress],
+          fetchPaymaster,
+          fetchSenderAccount: async () => undeployedSenderAccountSnapshot,
+          requireVerifiedSender: true
+        }
+      )
+      expect(response.status).toBe(authorized ? 200 : 403)
+    }
+    expect(fetchPaymaster).toHaveBeenCalledTimes(1)
   })
 
   it("keeps EIP-7702 factory marker governed by the delegate allowlist", async () => {

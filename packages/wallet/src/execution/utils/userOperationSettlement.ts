@@ -1,6 +1,6 @@
 import type { Address, Client, Hex } from "viem"
 import { entryPoint09Abi } from "viem/account-abstraction"
-import { getBlock, readContract } from "viem/actions"
+import { getBlock, getContractEvents, readContract } from "viem/actions"
 import { sliceWalletEntryPoint } from "../../protocol/constants"
 
 /** How long after a block the bundler is taken to report its receipts. */
@@ -38,6 +38,27 @@ const getSettledBlock = async (
     lag = elapsed > 0n ? (lag * window + elapsed - 1n) / elapsed : lag * window
   }
   return null
+}
+
+/** A recent settled operation at this nonce. An absent log proves nothing. */
+export const readSettledOperationHash = async (
+  client: Client,
+  { sender, nonce }: { sender: Address; nonce: bigint }
+) => {
+  const head = await getBlock(client, { blockTag: "latest" })
+  const settled = await getSettledBlock(client, head)
+  if (settled === null) return null
+  // Bound the lookup to recent contention while a signature was pending.
+  const logs = await getContractEvents(client, {
+    abi: entryPoint09Abi,
+    address: sliceWalletEntryPoint.address,
+    args: { sender },
+    eventName: "UserOperationEvent",
+    fromBlock: settled.number > 127n ? settled.number - 127n : 0n,
+    toBlock: settled.number,
+    strict: true
+  })
+  return logs.find((log) => log.args.nonce === nonce)?.args.userOpHash ?? null
 }
 
 /**

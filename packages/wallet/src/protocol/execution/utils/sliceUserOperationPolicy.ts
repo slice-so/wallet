@@ -33,7 +33,8 @@ import {
 } from "../../kernel/deploymentProfiles"
 import {
   decodeKernelStakerFactoryArgs,
-  kernelErc1967ProxyRuntimeCode
+  kernelErc1967ProxyRuntimeCode,
+  predictKernelAddress
 } from "../../kernel/factory"
 import {
   decodeKernelNonce,
@@ -216,12 +217,14 @@ const isCanonicalSliceWalletFactoryData = ({
   entryPoint,
   factory,
   factoryData,
+  sender,
   profileId
 }: {
   chainId: number
   entryPoint: Address
   factory: Address
   factoryData: Hex
+  sender: Address
   profileId?: string
 }) => {
   const admission = sliceDeploymentAdmissions.find(
@@ -256,7 +259,16 @@ const isCanonicalSliceWalletFactoryData = ({
       root !== undefined &&
       root.moduleType === 1n &&
       root.internalData === "0x" &&
-      isAddressEqual(root.module, admission.rootValidator)
+      isAddressEqual(root.module, admission.rootValidator) &&
+      isAddressEqual(
+        sender,
+        predictKernelAddress({
+          factory: admission.factory,
+          implementation: admission.implementation,
+          nonce: deployment.args[1],
+          packages: deployment.args[0]
+        })
+      )
     )
   } catch {
     return false
@@ -556,6 +568,7 @@ const isAcceptedUserOperationFactory = ({
     return (
       userOperation.factoryData !== undefined &&
       isCanonicalSliceWalletFactoryData({
+        sender: userOperation.sender,
         chainId,
         entryPoint,
         factory: userOperation.factory,
@@ -580,6 +593,7 @@ const isAcceptedUserOperationFactory = ({
     return (
       isAddress(initCodeFactory) &&
       isCanonicalSliceWalletFactoryData({
+        sender: userOperation.sender,
         chainId,
         entryPoint,
         factory: initCodeFactory,
@@ -619,15 +633,11 @@ const hasDeploymentArgs = (userOperation: SliceUserOperation) =>
   (userOperation.initCode !== undefined && userOperation.initCode !== "0x")
 
 /**
- * Whether the operation creates its sender through a factory, not EIP-7702.
- * Its sender's code needs no read: where the account already has code, the
- * EntryPoint refuses the operation (AA10), and its factory call is checked
- * on its own.
+ * EntryPoint 0.9 ignores init code for a deployed sender. The factory
+ * check above binds either encoding to the predicted address even then.
  */
-const createsSender = (
-  userOperation: SliceUserOperation
-): userOperation is SliceUserOperation & { factory: Address } =>
-  userOperation.factory !== undefined &&
+const createsSender = (userOperation: SliceUserOperation) =>
+  hasDeploymentArgs(userOperation) &&
   userOperation.factory !== eip7702FactoryMarker
 
 /**
@@ -655,6 +665,13 @@ const verifySliceSenderAccount = async ({
   if (!snapshot) return "unknown"
 
   if (snapshot.code === "0x") {
+    // The marker supplies no factory. Only an authorization checked against
+    // the chain and delegate allowlist above can establish delegation.
+    if (
+      userOperation.factory === eip7702FactoryMarker &&
+      userOperation.eip7702Auth === undefined
+    )
+      return "unknown"
     return hasDeploymentArgs(userOperation) ? "verified" : "unknown"
   }
 
@@ -722,10 +739,11 @@ export const isAcceptedSliceWalletSenderUserOperation = async ({
 
   // An operation that creates its sender is taken on its factory call alone
   // (`createsSender`); any other sender must already be Slice's Kernel.
-  if (createsSender(userOperation))
+  if (userOperation.factory !== undefined)
     return (
       userOperation.factoryData !== undefined &&
       isCanonicalSliceWalletFactoryData({
+        sender: userOperation.sender,
         chainId: parseSliceChainId(chainId) ?? -1,
         entryPoint,
         factory: userOperation.factory,
