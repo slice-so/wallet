@@ -74,7 +74,7 @@ describe("Slice Wallet deployment profiles", () => {
   // Every account of a released profile depends on its addresses: none may
   // change, and code that acts for an existing account must read its root
   // and recovery modules from its own profile before a profile with others
-  // is added (plans/slice-id/plan_P1_slice-id-post-quantum.md, "Accounts
+  // is added (internal/plans/slice-id/plan_P1_slice-id-post-quantum.md, "Accounts
   // outlive deployments"). Verifiers may differ: an owner's key names its own.
   test("changes only the verifiers new owners name until accounts resolve their own", () => {
     const sets = new Set(
