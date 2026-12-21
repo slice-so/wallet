@@ -6,4 +6,8 @@ export * from "./kernel/nonce"
 export * from "./kernel/permission"
 export * from "./kernel/permissionState"
 export * from "./kernel/typedData"
+export {
+  getKernelTypedDataSignHash,
+  readKernelTypedDataSignTail
+} from "./kernel/typedDataSign"
 export * from "./kernel/userOperationHash"
